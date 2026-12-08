@@ -92,7 +92,7 @@ There is no read-only viewer role in v1.
 
 ### Notifications
 
-- Push when **someone adds you to a list**.
+- Push to existing members when **someone joins a list** ("Alex joined Costco"). The person joining gets none.
 - Push when **items are added** to a shared list, **batched** (one notification after 5 minutes of quiet), **on by default**, mutable per list.
 - No push for starring, shopping started, list completed or list deleted.
 - On iPhone, push requires the app to be added to the Home Screen (iOS 16.4+).
@@ -145,17 +145,17 @@ A static React PWA on S3 and CloudFront talks to one AppSync GraphQL API; everyt
 | AppSync | GraphQL API, authorization, real-time subscriptions |
 | DynamoDB | Lists, items, memberships, invites; TTL for checked items |
 | DynamoDB Streams + Lambda | Delete a photo from S3 when TTL removes its item |
-| Lambda | Invites, membership changes, account deletion, push batching |
+| Lambda | Invites, membership changes, account deletion, push batching and sending Web Push (VAPID keys in Secrets Manager) |
 | S3 (private) | Item photos, via signed upload and view URLs |
 | S3 + CloudFront | Hosting the web app with HTTPS |
 | ACM (us-east-1) | Free certificate for lists.doroshenk.com |
-| SNS / Web Push | Notifications, plus alert emails |
+| SNS | Alert emails |
 | CloudWatch | Logs (14 days), alarms, client error reports |
 
 ### Accounts, domain and data
 
 - **AWS:** new member accounts **lists-dev** and **lists-prod** under AWS Organizations, created from the existing account (which hosts Within Means). Sign-in through IAM Identity Center. Root MFA is already on.
-- **Domain:** lists.doroshenk.com. DNS stays at **Network Solutions**: a CNAME to CloudFront plus one ACM validation CNAME. No Route 53.
+- **Domain:** lists.doroshenk.com for prod, dev.lists.doroshenk.com for dev. DNS stays at **Network Solutions**: for each hostname, a CNAME to CloudFront plus an ACM validation CNAME (four records). No Route 53.
 - **Retention:** checked items TTL about 48 hours; logs 14 days; S3 lifecycle removes orphaned photos older than 3 days.
 - **Backups (prod only):** DynamoDB point-in-time recovery (35 days) plus table delete protection. Photos are not backed up. Dev has no backups.
 
@@ -239,20 +239,20 @@ Plus an **Offline / Syncing / Synced** status pill shown across screens.
 
 ## Build plan
 
-The build runs in 10 phases, online basics first and offline sync after the API is stable; John and his wife can start using Lists after phase 3.
+The build runs in 10 phases, online basics first and offline sync after the API is stable; John and his wife can start using Lists after phase 3, when it is first promoted to prod.
 
 | Phase | Name | Delivers |
 | --- | --- | --- |
 | 0 | Foundations | Dev and prod AWS accounts, billing alarms, GitHub repo and CI with OIDC, certificate and CNAME |
 | 1 | Sign-in and shell | Cognito with Google and email codes, display name setup, empty My Lists, deployed to dev |
 | 2 | Lists and items, online | Create, rename, delete lists; add, edit, check, star, delete items; clear checked; API permissions |
-| 3 | Sharing (**first usable together**) | Invite links (7-day, single-use, revocable), join and decline, members, leave, remove, transfer |
+| 3 | Sharing (**first usable together**) | Invite links (7-day, single-use, revocable), join and decline, members, leave, remove, transfer; prod hardening (PITR, delete protection), SES production access and the first prod deploy |
 | 4 | Live updates | AppSync subscriptions so changes appear on other phones in 1 to 2 seconds |
 | 5 | Offline | PWA install guide, Dexie cache and outbox, conflict rules, sync pill, Playwright offline tests |
 | 6 | Photos | Browser compression, signed upload and view URLs, private bucket, offline queue, cleanup |
-| 7 | Notifications | Web push for invites, batched items added (on by default), per-list mute |
+| 7 | Notifications | Web push when someone joins, batched items added (on by default), per-list mute |
 | 8 | Cleanup and accounts | 48-hour TTL with stream photo cleanup, orphan lifecycle rule, account deletion |
-| 9 | Prod launch | Security review, PITR and delete protection, prod approval, invite family and friends |
+| 9 | Prod launch | Security review, full prod deploy after approval, invite family and friends |
 
 Each phase is broken into TDD-sized tickets after the UI mockups are reviewed.
 
@@ -260,5 +260,5 @@ Each phase is broken into TDD-sized tickets after the UI mockups are reviewed.
 
 - [ ] Email address for alerts (kept out of the public repo)
 - [ ] Free Google Cloud project and OAuth client for Google sign-in
-- [ ] Access to Network Solutions DNS to add the two CNAME records
+- [ ] Access to Network Solutions DNS to add the four CNAME records
 - [ ] GitHub repo name
