@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Current state
+
+There is no code yet: only `README.md`, the plan in `docs/plan.md` and UI mockups in `design/`. No build, lint or test commands exist. Add them (including how to run a single test) and the code architecture here once they do.
+
+## Plan
+
+`docs/plan.md` is the spec: business rules, permissions, limits, conflict rules, architecture, security, testing and the 10-phase build plan. Read the relevant sections before building a feature. The mockups show how screens look; where they disagree with the plan (for example, the plan has emoji list icons and the mockups have line icons), ask which is right.
+
+### Stack
+
+- Frontend: React, TypeScript and Vite as a PWA; Dexie for the offline cache and outbox; Amplify JS as client libraries only.
+- Backend: AWS serverless (Cognito, AppSync, DynamoDB, S3, Lambda) defined in AWS CDK (TypeScript), with no Amplify backend.
+- Tests: Vitest, React Testing Library, CDK assertions and Playwright.
+
+### Working rules
+
+- Strict TDD: write a failing test, then the code that passes it.
+- Coverage: 80% of lines overall, 100% for sync, conflict and permission code.
+- Changes go through a PR from a branch, never a direct push to `main`. Prod deploys need John's manual approval.
+- The repo is public: no secrets, email addresses or account details in it.
+- The server checks list membership and role on every operation.
+
+## Product
+
+"Lists" is a mobile-first app for shared shopping lists that keep working in a store with no signal. It is installed to the Home Screen on iPhone (via Safari) or Android, which is what enables push notifications and offline storage.
+
+The numbers in the `design/` filenames follow the user flow. Read the relevant screens along with the plan. The rules below summarize the ones that affect the data model and sync design.
+
+### Offline and sync
+
+- Changes made offline are queued. The UI shows "Synced" or "Offline · N changes waiting", and unsynced items read "Added by you · not synced yet".
+
+### Accounts and privacy
+
+- Sign-in is Google or an emailed 6-digit code; there are no passwords.
+- Other members see only your display name (up to 30 characters) and an initials avatar, **never your email**.
+- Account deletion is immediate. Owned lists pass to their longest-standing member, and items the user added stay, attributed to "Former member".
+
+### Lists, members and invites
+
+- A list has a name, an icon, an owner and members.
+- Invites are links that work once and expire in 7 days. A pending link can be revoked, and the recipient can join or decline.
+- Notifications for added items can be muted per list.
+
+### Items
+
+- An item has a name, free-text quantity ("2 lbs", "1 dozen"), note, one photo, a star, and records of who added it and who checked it off.
+- List view order: Starred, then Items, then a collapsible Checked section with "Clear checked items". Items can be swiped to delete.
+
+### Appearance
+
+- Both light and dark themes are designed (`design/4-list-view-dark-offline.png` is the dark reference).
