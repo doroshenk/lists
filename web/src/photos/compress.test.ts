@@ -63,7 +63,12 @@ describe('compressPhoto', () => {
       encode: (size, quality) => {
         calls.push(quality);
         const length = Math.round(size.width * size.height * bytesPerPixelAtFull * quality);
-        return Promise.resolve(jpeg(jfif, exif, segment(0xdb, Array<number>(length).fill(7)), scan));
+        // The bulk goes in the image data, after the start of scan, as in a real JPEG.
+        const head = [0xff, 0xd8, ...jfif, ...exif, ...quant, ...scan];
+        const bytes = new Uint8Array(head.length + length + 2).fill(7);
+        bytes.set(head);
+        bytes.set([0xff, 0xd9], bytes.length - 2);
+        return Promise.resolve(bytes);
       },
     };
   };
