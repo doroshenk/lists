@@ -21,7 +21,8 @@ export interface Codec {
 
 export function fitWithin(size: Size, maxEdge: number): Size {
   const scale = Math.min(1, maxEdge / Math.max(size.width, size.height));
-  return { width: Math.round(size.width * scale), height: Math.round(size.height * scale) };
+  const side = (n: number) => Math.max(1, Math.round(n * scale));
+  return { width: side(size.width), height: side(size.height) };
 }
 
 const notJpeg = () => new Error('Not a valid JPEG');
@@ -37,14 +38,23 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   let i = 2;
   for (;;) {
     if (bytes[i] !== 0xff) throw notJpeg();
+    // Any number of 0xFF fill bytes may come before a marker.
+    while (bytes[i + 1] === 0xff) i++;
     const marker = bytes[i + 1];
+    // Standalone markers (TEM, RST0 to RST7) have no length.
+    if (marker === 0x01 || (marker !== undefined && marker >= 0xd0 && marker <= 0xd7)) {
+      kept.push([i, i + 2]);
+      i += 2;
+      continue;
+    }
     // Start of scan: the compressed image data runs to the end, so keep the rest as it is.
     if (marker === 0xda || marker === 0xd9) break;
     const high = bytes[i + 2];
     const low = bytes[i + 3];
     if (marker === undefined || high === undefined || low === undefined) throw notJpeg();
-    const end = i + 2 + ((high << 8) | low);
-    if (end > bytes.length) throw notJpeg();
+    const length = (high << 8) | low;
+    const end = i + 2 + length;
+    if (length < 2 || end > bytes.length) throw notJpeg();
     if (marker < 0xe1 || marker > 0xef) kept.push([i, end]);
     i = end;
   }
@@ -61,7 +71,12 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 
 export async function compressPhoto(file: Blob, codec: Codec): Promise<Blob> {
   try {
-    const size = fitWithin(await codec.decode(file), MAX_EDGE);
+    const size = fitWithin(
+      await codec.decode(file).catch(() => {
+        throw new Error("This photo format isn't supported");
+      }),
+      MAX_EDGE,
+    );
     for (const quality of QUALITIES) {
       const bytes = stripJpegMetadata(await codec.encode(size, quality));
       if (bytes.length <= MAX_BYTES) return new Blob([bytes], { type: 'image/jpeg' });
