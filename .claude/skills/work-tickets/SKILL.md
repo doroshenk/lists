@@ -63,10 +63,9 @@ that looks like a review on a public repo.
 
 - **CI failure:** read the log, fix it, push. Never weaken a test, a coverage gate or a lint rule
   just to pass.
-- **Findings:** fix each real one, push, and resolve its thread
-  (`resolveReviewThread` mutation). If you judge a finding wrong, reply in its thread saying why,
-  then resolve it, except that a finding about security, permissions, privacy, sync or conflict
-  rules, tests and coverage, or the requirements is never dismissed this way: fix it or ask John.
+- **Findings:** fix each one with a commit, push, and resolve its thread (`resolveReviewThread`
+  mutation) only once the fix is pushed. If you think a finding is wrong, do not resolve it
+  yourself: reply in its thread saying why, and treat it as a step for John (step 6).
 - Each push starts a new review. Repeat until CI passes, the latest review names the head commit
   and no thread is unresolved.
 - If the review check passes but no summary names the head commit, rerun it once with
@@ -81,7 +80,8 @@ John merges, not you, any PR that changes the controls behind self-merge: `.clau
 "Working rules" or "Working agreement" sections of CLAUDE.md, `.github/` (workflows, Dependabot
 and other automation), `docs/plan.md`, or the files that set the quality gates
 (`vitest.config.ts`, `eslint.config.js`, `tsconfig.base.json`, `.prettierrc`, and the root
-`package.json` scripts). Adding dependencies is fine. For those, once step 4 is done, put `Merge PR #N with
+`package.json` other than its dependency lists), or install settings (`pnpm-workspace.yaml`,
+`.npmrc`). Adding an ordinary dependency is fine; allowing one to run install scripts is not. For those, once step 4 is done, put `Merge PR #N with
 /merge-pr N` in the ticket's `## Steps for John` (step 6), add `needs-john`, and move on. Keep
 such changes in their own small PR so the rest of a ticket can merge on its own.
 
@@ -91,7 +91,7 @@ Otherwise:
 gh pr merge <pr> --merge --match-head-commit <headRefOid>
 ```
 
-Never use `--admin`. Then `git switch main`, `git pull --ff-only`, `git branch -d <branch>`,
+GitHub refuses unless the required checks passed on that commit. Never use `--admin`. Then `git switch main`, `git pull --ff-only`, `git branch -d <branch>`,
 `git fetch --prune`, and wait for CI on `main` to pass. If it fails, fixing `main` comes before
 anything else.
 
