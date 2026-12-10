@@ -50,8 +50,7 @@ export function can(role: Role | null, action: Action): boolean {
       return owner;
     default: {
       // Adding an action type without a case above fails to compile here.
-      const unhandled: never = action;
-      void unhandled;
+      action satisfies never;
       return false;
     }
   }
