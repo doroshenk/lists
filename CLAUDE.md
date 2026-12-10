@@ -18,6 +18,8 @@ Run from the repo root (Node 22.12+ or 24, pnpm 10).
 
 CI (`.github/workflows/ci.yml`, job `checks`) runs format, lint, type checks and coverage on every PR.
 
+Claude reviews each PR (`claude-code-review.yml`) and answers `@claude` in issues and comments (`claude.yml`). Both need the `CLAUDE_CODE_OAUTH_TOKEN` repo secret.
+
 ## Layout
 
 pnpm workspaces, each with its code and tests in `src/`:

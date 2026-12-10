@@ -38,7 +38,7 @@ describe.each([
   ['claude-code-review.yml', 'review'],
 ])('%s', (file, name) => {
   it('signs in with the subscription token and no API key', () => {
-    expect(claudeStep(job(file, name)).with?.['claude_code_oauth_token']).toBe(
+    expect(claudeStep(job(file, name)).with?.claude_code_oauth_token).toBe(
       '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}',
     );
     expect(read(file)).not.toMatch(/anthropic_api_key|ANTHROPIC_API_KEY/);
@@ -71,7 +71,7 @@ describe('claude-code-review.yml', () => {
   const review = () => job('claude-code-review.yml', 'review');
 
   it('cannot change the code it reviews', () => {
-    expect(review().permissions['contents']).toBe('read');
+    expect(review().permissions.contents).toBe('read');
   });
 
   it('skips drafts, forks and Dependabot', () => {
@@ -83,7 +83,7 @@ describe('claude-code-review.yml', () => {
   });
 
   it('leaves a summary naming the commit, which /merge-pr looks for', () => {
-    const prompt = String(claudeStep(review()).with?.['prompt']);
+    const prompt = String(claudeStep(review()).with?.prompt);
 
     expect(prompt).toContain('## Claude review');
     expect(prompt).toContain('${{ github.event.pull_request.head.sha }}');
