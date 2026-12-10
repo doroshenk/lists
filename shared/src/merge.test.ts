@@ -215,37 +215,55 @@ describe('sanitizeItem', () => {
 });
 
 describe('mergeItems', () => {
-  it('cleans items that appear on one side only, and drops ones it cannot trust', () => {
+  it('keeps both when two people add an item with the same name', () => {
+    const mine = { ...base, id: 'mine' };
+    const theirs = { ...base, id: 'theirs' };
+
+    expect(mergeItems([mine], [theirs]).items.map((i) => i.id)).toEqual(['mine', 'theirs']);
+  });
+
+  it('merges items that appear on both sides', () => {
+    const local = applyEdit(base, { note: 'local' }, stamp(200));
+    const remote = applyEdit(base, { quantity: 'remote' }, stamp(200));
+    const [merged] = mergeItems([local], [remote]).items;
+
+    expect(merged?.fields.note?.value).toBe('local');
+    expect(merged?.fields.quantity?.value).toBe('remote');
+  });
+
+  it('gives the same items in the same order whichever side is local', () => {
+    const local = [
+      { ...base, id: 'b' },
+      applyEdit({ ...base, id: 'c' }, { note: 'x' }, stamp(200)),
+    ];
+    const remote = [
+      { ...base, id: 'a' },
+      applyEdit({ ...base, id: 'c' }, { note: 'y' }, stamp(300)),
+    ];
+
+    expect(mergeItems(local, remote)).toEqual(mergeItems(remote, local));
+    expect(mergeItems(local, remote).items.map((i) => i.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('cleans items it can, and reports the ones it cannot trust instead of dropping them silently', () => {
     const dirty = {
       ...base,
       id: 'dirty',
       fields: { ...base.fields, extra: { value: 1, stamp: stamp(1) } },
     };
     const broken = { ...base, id: 'broken', created: null };
-    const merged = mergeItems([], [dirty, broken] as unknown as ItemState[]);
+    const result = mergeItems(
+      [broken] as unknown as ItemState[],
+      [dirty] as unknown as ItemState[],
+    );
 
-    expect(merged).toEqual([{ ...base, id: 'dirty' }]);
+    expect(result.items).toEqual([{ ...base, id: 'dirty' }]);
+    expect(result.rejected).toEqual([broken]);
   });
 
   it('gives the same result as merging with an empty list', () => {
     const items = [applyEdit(base, { note: 'x' }, stamp(200))];
 
     expect(mergeItems(items, [])).toEqual(mergeItems([], items));
-  });
-
-  it('keeps both when two people add an item with the same name', () => {
-    const mine = { ...base, id: 'mine' };
-    const theirs = { ...base, id: 'theirs' };
-
-    expect(mergeItems([mine], [theirs]).map((i) => i.id)).toEqual(['mine', 'theirs']);
-  });
-
-  it('merges items that appear on both sides', () => {
-    const local = applyEdit(base, { note: 'local' }, stamp(200));
-    const remote = applyEdit(base, { quantity: 'remote' }, stamp(200));
-    const [merged] = mergeItems([local], [remote]);
-
-    expect(merged?.fields.note?.value).toBe('local');
-    expect(merged?.fields.quantity?.value).toBe('remote');
   });
 });
