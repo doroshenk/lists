@@ -50,9 +50,7 @@ describe.each(['dev', 'prod'] as const)('GitHubDeployStack (%s)', (stage) => {
       {
         Effect: 'Allow',
         Action: 'sts:AssumeRole',
-        Resource: {
-          'Fn::Join': ['', ['arn:aws:iam::', { Ref: 'AWS::AccountId' }, ':role/cdk-hnb659fds-*']],
-        },
+        Resource: 'arn:aws:iam::111111111111:role/cdk-hnb659fds-*',
       },
     ]);
   });
