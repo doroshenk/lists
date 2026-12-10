@@ -26,6 +26,8 @@ pnpm workspaces, each with its code and tests in `src/`:
 - `infra/`: AWS CDK stacks.
 - `e2e/`: Playwright tests (Playwright is not set up yet).
 
+Two TypeScript versions are installed on purpose. `tsc` is TypeScript 7 (the `typescript-7` alias). The package named `typescript` is TypeScript 6, kept only because typescript-eslint needs a programming API that 7.0 lacks. Drop the aliases once typescript-eslint supports TypeScript 7.
+
 TypeScript settings are shared in `tsconfig.base.json`; Vitest and ESLint are configured once at the root.
 
 ## Plan
