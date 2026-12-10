@@ -1,0 +1,50 @@
+name: Claude review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}.
+
+            Judge it against CLAUDE.md and the relevant sections of docs/plan.md. Look for bugs,
+            security and permission gaps, broken sync or conflict rules, missing tests, and secrets
+            or personal details in this public repository. Do not report style that lint or
+            Prettier already covers.
+
+            Post each finding as an inline comment on the line it concerns.
+
+            Always finish with one top-level comment, even when there is nothing to report, in
+            exactly this shape:
+
+            ## Claude review
+            Commit: ${{ github.event.pull_request.head.sha }}
+            Findings: <number>
+
+            then one line per finding.
+          claude_args: >-
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
