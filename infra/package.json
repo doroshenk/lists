@@ -12,6 +12,7 @@
     "yaml": "^2.9.1"
   },
   "dependencies": {
+    "@aws-sdk/client-iam": "^3.1188.0",
     "aws-cdk-lib": "^2.278.0",
     "constructs": "^10.8.1"
   }

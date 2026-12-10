@@ -1,10 +1,12 @@
 import { App } from 'aws-cdk-lib';
 import { describe, expect, it } from 'vitest';
-import { buildApp } from './app-builder';
+import { buildApp, expectedAlias, fetchAccountAliases } from './app-builder';
+
+const dev = { stage: 'dev', account: '111111111111', accountAliases: ['doroshenk-lists-dev'] };
 
 describe('buildApp', () => {
   it('creates the deploy-role stack for the stage, in Ohio', () => {
-    const app = buildApp(new App(), { stage: 'dev', account: '111111111111' });
+    const app = buildApp(new App(), dev);
     const stacks = app.node.children.map((c) => c.node.id);
 
     expect(stacks).toEqual(['Lists-dev-GitHubDeploy']);
@@ -14,10 +16,33 @@ describe('buildApp', () => {
   }, 60_000);
 
   it.each([undefined, 'staging'])('refuses an unknown stage (%s)', (stage) => {
-    expect(() => buildApp(new App(), { stage, account: '111111111111' })).toThrow(/stage/);
+    expect(() => buildApp(new App(), { ...dev, stage })).toThrow(/stage/);
   });
 
   it('refuses to run without an account', () => {
-    expect(() => buildApp(new App(), { stage: 'dev', account: undefined })).toThrow(/account/);
+    expect(() => buildApp(new App(), { ...dev, account: undefined })).toThrow(/account/);
+  });
+
+  it.each([[[]], [['doroshenk-lists-prod']]])(
+    "refuses credentials for an account whose alias is not the stage's (%j)",
+    (accountAliases) => {
+      expect(() => buildApp(new App(), { ...dev, accountAliases })).toThrow(/doroshenk-lists-dev/);
+    },
+  );
+
+  it('names the expected alias after the stage', () => {
+    expect(expectedAlias('prod')).toBe('doroshenk-lists-prod');
+  });
+});
+
+describe('fetchAccountAliases', () => {
+  it('returns the aliases IAM reports', async () => {
+    const client = { send: () => Promise.resolve({ AccountAliases: ['doroshenk-lists-dev'] }) };
+
+    await expect(fetchAccountAliases(client)).resolves.toEqual(['doroshenk-lists-dev']);
+  });
+
+  it('treats a missing list as no aliases', async () => {
+    await expect(fetchAccountAliases({ send: () => Promise.resolve({}) })).resolves.toEqual([]);
   });
 });
