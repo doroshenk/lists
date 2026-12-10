@@ -1,7 +1,7 @@
-node_modules/
-coverage/
-dist/
-cdk.out/
 *.tsbuildinfo
 .env
 .env.*
+cdk.out/
+coverage/
+dist/
+node_modules/

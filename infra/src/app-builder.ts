@@ -1,0 +1,42 @@
+import type { ListAccountAliasesCommandOutput } from '@aws-sdk/client-iam';
+import { ListAccountAliasesCommand } from '@aws-sdk/client-iam';
+import { App } from 'aws-cdk-lib';
+import { GitHubDeployStack, type Stage } from './github-deploy-stack';
+
+export const REGION = 'us-east-2';
+
+const isStage = (value: unknown): value is Stage => value === 'dev' || value === 'prod';
+
+/** Each account carries an IAM alias naming its stage, which is safe to keep in a public repo. */
+export const expectedAlias = (stage: Stage): string => `doroshenk-lists-${stage}`;
+
+export async function fetchAccountAliases(client: {
+  send(command: ListAccountAliasesCommand): Promise<Partial<ListAccountAliasesCommandOutput>>;
+}): Promise<string[]> {
+  const result = await client.send(new ListAccountAliasesCommand({}));
+  return result.AccountAliases ?? [];
+}
+
+/**
+ * Builds the CDK app for one stage. The account comes from the caller's AWS credentials, so no
+ * account number is ever written into this public repo. The account's alias must name the stage,
+ * so prod code is never deployed into the dev account, or the reverse.
+ */
+export function buildApp(
+  app: App,
+  options: { stage: unknown; account: string | undefined; accountAliases: string[] },
+): App {
+  const { stage, account, accountAliases } = options;
+  if (!isStage(stage)) throw new Error(`Pass the stage with -c stage=dev or -c stage=prod`);
+  if (!account) throw new Error('No AWS account: sign in to the stage account first');
+  if (!accountAliases.includes(expectedAlias(stage)))
+    throw new Error(
+      `These credentials are not for the ${stage} account: its alias should be ${expectedAlias(stage)}`,
+    );
+
+  new GitHubDeployStack(app, `Lists-${stage}-GitHubDeploy`, {
+    stage,
+    env: { account, region: REGION },
+  });
+  return app;
+}
