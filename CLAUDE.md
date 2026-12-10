@@ -15,7 +15,7 @@ Run from the repo root (Node 22.12+ or 24, pnpm 10).
 - `pnpm test shared/src/list-name.test.ts`: one test file; add `-t "part of a test name"` for a single test.
 - `pnpm coverage`: tests with the coverage gates (80% of lines overall, 100% in `shared/`).
 - `pnpm lint`, `pnpm typecheck`, `pnpm format:check` (`pnpm format` fixes).
-- CDK, from `infra/`: `pnpm exec cdk synth -c stage=dev` (or `deploy`, `diff`). Every command needs `-c stage=dev` or `-c stage=prod` and AWS credentials for that account, for example `--profile lists-dev`. The account number comes from the credentials and is never written into the repo. Region: us-east-2.
+- CDK, from `infra/`: `pnpm exec cdk synth -c stage=dev` (or `deploy`, `diff`). Every command needs `-c stage=dev` or `-c stage=prod` and AWS credentials for that account through the environment, for example `AWS_PROFILE=lists-dev` (the app itself reads the account alias, so `--profile` alone is not enough). The app refuses to run unless the account's IAM alias is `doroshenk-lists-<stage>`. The account number comes from the credentials and is never written into the repo. Region: us-east-2.
 
 CI (`.github/workflows/ci.yml`, job `checks`) runs format, lint, type checks and coverage on every PR.
 
