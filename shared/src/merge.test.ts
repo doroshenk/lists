@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type ItemState, applyEdit, mergeItem, mergeItems } from './merge';
+import { type ItemState, applyEdit, mergeItem, mergeItems, sanitizeItem } from './merge';
 
 const stamp = (at: number, by = 'alex') => ({ at, by });
 
@@ -183,7 +183,52 @@ describe('applyEdit', () => {
   });
 });
 
+describe('sanitizeItem', () => {
+  it('keeps a well-formed item as it is', () => {
+    expect(sanitizeItem(base)).toEqual(base);
+  });
+
+  it('drops bad fields and treats only true as deleted', () => {
+    const dirty = {
+      ...base,
+      deleted: 'yes',
+      fields: { ...base.fields, price: { value: 3, stamp: stamp(1) } },
+    };
+
+    expect(sanitizeItem(dirty)).toEqual(base);
+  });
+
+  it.each([
+    null,
+    'item',
+    { ...base, id: 42 },
+    { ...base, created: { at: Number.NaN, by: 'john' } },
+    { ...base, created: { at: 1, by: 3 } },
+    { ...base, fields: null },
+  ])('rejects an item it cannot trust (%j)', (bad) => {
+    expect(sanitizeItem(bad)).toBeNull();
+  });
+});
+
 describe('mergeItems', () => {
+  it('cleans items that appear on one side only, and drops ones it cannot trust', () => {
+    const dirty = {
+      ...base,
+      id: 'dirty',
+      fields: { ...base.fields, extra: { value: 1, stamp: stamp(1) } },
+    };
+    const broken = { ...base, id: 'broken', created: null };
+    const merged = mergeItems([], [dirty, broken] as unknown as ItemState[]);
+
+    expect(merged).toEqual([{ ...base, id: 'dirty' }]);
+  });
+
+  it('gives the same result as merging with an empty list', () => {
+    const items = [applyEdit(base, { note: 'x' }, stamp(200))];
+
+    expect(mergeItems(items, [])).toEqual(mergeItems([], items));
+  });
+
   it('keeps both when two people add an item with the same name', () => {
     const mine = { ...base, id: 'mine' };
     const theirs = { ...base, id: 'theirs' };
