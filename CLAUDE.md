@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy, and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode). The API is not built yet.
+The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy, and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode) and photo compression (`web/src/photos`). The API is not built yet.
 
 ## Commands
 
@@ -20,6 +20,8 @@ Run from the repo root (Node 22.12+ or 24, pnpm 10).
 - CDK, from `infra/`: `pnpm exec cdk synth -c stage=dev` (or `deploy`, `diff`). Every command needs `-c stage=dev` or `-c stage=prod` and AWS credentials for that account through the environment, for example `AWS_PROFILE=lists-dev` (the app itself reads the account alias, so `--profile` alone is not enough). The app refuses to run unless the account's IAM alias is `doroshenk-lists-<stage>`. The account number comes from the credentials and is never written into the repo. Region: us-east-2.
 
 CI (`.github/workflows/ci.yml`, job `checks`) runs format, lint, type checks and coverage on every PR.
+
+Dependabot opens weekly update PRs; patch and minor npm ones merge themselves once `checks` passes (`dependabot-auto-merge.yml`), majors and GitHub Actions updates wait for John. They are not reviewed by Claude. CodeQL (default setup) and secret scanning with push protection are on in the repo settings.
 
 Claude reviews each PR (`claude-code-review.yml`) and answers `@claude` in issues and comments (`claude.yml`). Both need the `CLAUDE_CODE_OAUTH_TOKEN` repo secret.
 
