@@ -15,6 +15,8 @@ export interface Size {
 export interface Codec {
   decode(file: Blob): Promise<Size>;
   encode(size: Size, quality: number): Promise<Uint8Array>;
+  /** Frees the decoded image; called once compressPhoto finishes, even after an error. */
+  dispose?(): void;
 }
 
 export function fitWithin(size: Size, maxEdge: number): Size {
@@ -24,7 +26,11 @@ export function fitWithin(size: Size, maxEdge: number): Size {
 
 const notJpeg = () => new Error('Not a valid JPEG');
 
-/** Removes APP1 to APP15 segments (EXIF, GPS, XMP and the like), keeping the image itself. */
+/**
+ * Removes every APP1 to APP15 segment, keeping the image itself. That covers EXIF (with the GPS
+ * location) and XMP, and also APP2, the ICC colour profile: harmless for canvas output, which has
+ * none, but a profile-dependent wide-gamut photo would shift colour if one were ever kept.
+ */
 export function stripJpegMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw notJpeg();
   const kept: [number, number][] = [[0, 2]];
@@ -54,10 +60,14 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 }
 
 export async function compressPhoto(file: Blob, codec: Codec): Promise<Blob> {
-  const size = fitWithin(await codec.decode(file), MAX_EDGE);
-  for (const quality of QUALITIES) {
-    const bytes = stripJpegMetadata(await codec.encode(size, quality));
-    if (bytes.length <= MAX_BYTES) return new Blob([bytes], { type: 'image/jpeg' });
+  try {
+    const size = fitWithin(await codec.decode(file), MAX_EDGE);
+    for (const quality of QUALITIES) {
+      const bytes = stripJpegMetadata(await codec.encode(size, quality));
+      if (bytes.length <= MAX_BYTES) return new Blob([bytes], { type: 'image/jpeg' });
+    }
+    throw new Error('This photo is too large to upload, even after compressing it');
+  } finally {
+    codec.dispose?.();
   }
-  throw new Error('This photo is too large to upload, even after compressing it');
 }

@@ -65,7 +65,7 @@ describe('browserCodec', () => {
     await codec.decode(new Blob());
     expect(bitmap.close).toHaveBeenCalledOnce();
 
-    codec.dispose?.();
+    codec.dispose();
     expect(bitmap.close).toHaveBeenCalledTimes(2);
   });
 
