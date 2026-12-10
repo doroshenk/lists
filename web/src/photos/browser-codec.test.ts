@@ -1,13 +1,15 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browserCodec } from './browser-codec';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const stubCanvas = (context: unknown) => {
   const drawn: unknown[] = [];
-  const bitmap = { width: 4032, height: 3024 };
+  const bitmap = { width: 4032, height: 3024, close: vi.fn() };
   vi.stubGlobal(
     'createImageBitmap',
     vi.fn(() => Promise.resolve(bitmap)),
@@ -50,6 +52,55 @@ describe('browserCodec', () => {
 
   it('says so when the browser cannot draw', async () => {
     stubCanvas(null);
+    const codec = browserCodec();
+    await codec.decode(new Blob());
+
+    await expect(codec.encode({ width: 1, height: 1 }, 0.85)).rejects.toThrow(/cannot draw/);
+  });
+
+  it('releases the bitmap on dispose, and the old one when decoding again', async () => {
+    const { bitmap } = stubCanvas('draw');
+    const codec = browserCodec();
+    await codec.decode(new Blob());
+    await codec.decode(new Blob());
+    expect(bitmap.close).toHaveBeenCalledOnce();
+
+    codec.dispose?.();
+    expect(bitmap.close).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to a page canvas where OffscreenCanvas is missing (Safari before 16.4)', async () => {
+    const { bitmap } = stubCanvas('draw');
+    vi.stubGlobal('OffscreenCanvas', undefined);
+    const drawImage = vi.fn();
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({ drawImage }),
+      toBlob: (done: (blob: Blob | null) => void, type: string, quality: number) => {
+        expect([type, quality]).toEqual(['image/jpeg', 0.85]);
+        done(new Blob([new Uint8Array([4, 5])]));
+      },
+    };
+    vi.spyOn(document, 'createElement').mockReturnValue(canvas as unknown as HTMLCanvasElement);
+    const codec = browserCodec();
+    await codec.decode(new Blob());
+
+    expect([...(await codec.encode({ width: 1600, height: 1200 }, 0.85))]).toEqual([4, 5]);
+    expect([canvas.width, canvas.height]).toEqual([1600, 1200]);
+    expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 1600, 1200);
+  });
+
+  it('says so when the page canvas cannot make a JPEG', async () => {
+    stubCanvas('draw');
+    vi.stubGlobal('OffscreenCanvas', undefined);
+    const canvas = {
+      getContext: () => ({ drawImage: vi.fn() }),
+      toBlob: (done: (blob: Blob | null) => void) => {
+        done(null);
+      },
+    };
+    vi.spyOn(document, 'createElement').mockReturnValue(canvas as unknown as HTMLCanvasElement);
     const codec = browserCodec();
     await codec.decode(new Blob());
 

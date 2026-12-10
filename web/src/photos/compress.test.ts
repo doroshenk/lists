@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Codec, MAX_EDGE, compressPhoto, fitWithin, stripJpegMetadata } from './compress';
 
 // A minimal JPEG: start, a JFIF APP0, an EXIF APP1 (where GPS lives), image data, end.
@@ -101,5 +101,14 @@ describe('compressPhoto', () => {
 
   it('gives up with a clear error if even the lowest quality is too big', async () => {
     await expect(compressPhoto(file, codec(10))).rejects.toThrow(/too large/);
+  });
+  it('releases the decoded photo when it finishes, even after an error', async () => {
+    const ok = { ...codec(0.1), dispose: vi.fn() };
+    const failing = { ...codec(10), dispose: vi.fn() };
+
+    await compressPhoto(file, ok);
+    await expect(compressPhoto(file, failing)).rejects.toThrow();
+    expect(ok.dispose).toHaveBeenCalledOnce();
+    expect(failing.dispose).toHaveBeenCalledOnce();
   });
 });
