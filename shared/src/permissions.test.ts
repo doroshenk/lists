@@ -39,9 +39,25 @@ describe('can', () => {
   });
 
   it('covers every action type in the table', () => {
-    const types = new Set(table.map(([action]) => action.type));
+    // Adding an action type to Action without listing it here fails to compile.
+    const everyType = {
+      addItem: true,
+      editItem: true,
+      checkItem: true,
+      starItem: true,
+      deleteItem: true,
+      clearChecked: true,
+      renameList: true,
+      changeListIcon: true,
+      invite: true,
+      revokeInvite: true,
+      removeMember: true,
+      leaveList: true,
+      transferOwnership: true,
+      deleteList: true,
+    } satisfies Record<Action['type'], true>;
 
-    expect(types.size).toBe(14);
+    expect(new Set(table.map(([action]) => action.type))).toEqual(new Set(Object.keys(everyType)));
   });
 
   it('rejects an unknown role or action', () => {
