@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-The monorepo scaffold is in place. Code so far: list name validation and the permission rules (`can`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy, and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode) and photo compression (`web/src/photos`). The API is not built yet.
+The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy, and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode) and photo compression (`web/src/photos`). The API is not built yet.
 
 ## Commands
 
