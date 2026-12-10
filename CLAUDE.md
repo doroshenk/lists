@@ -63,3 +63,9 @@ John has authorized Claude to work through tickets on its own (`/work-tickets`):
 - Stop and ask John about: unclear or conflicting requirements and product decisions, anything touching **prod**, new costs beyond the $5 monthly budgets, and anything that cannot be undone outside this repo.
 - Steps only John can do are written on the ticket under `## Steps for John` and labelled `needs-john`; John does them in one sitting with `/human-steps`. Claude carries on with other tickets meanwhile.
 - John merges by hand with `/merge-pr <number>` when he wants to.
+
+## Product details not in the plan
+
+- Sync wording: "Synced" or "Offline · N changes waiting"; an unsynced item reads "Added by you · not synced yet".
+- Quantity examples: "2 lbs", "1 dozen".
+- The numbers in the `design/` filenames follow the user flow; `design/4-list-view-dark-offline.png` is the dark theme reference.
