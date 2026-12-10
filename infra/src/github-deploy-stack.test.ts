@@ -1,9 +1,9 @@
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { GitHubDeployStack } from './github-deploy-stack';
 
-const template = (stage: 'dev' | 'prod') =>
+const synth = (stage: 'dev' | 'prod') =>
   Template.fromStack(
     new GitHubDeployStack(new App(), `Lists-${stage}-GitHubDeploy`, {
       stage,
@@ -12,15 +12,21 @@ const template = (stage: 'dev' | 'prod') =>
   );
 
 describe.each(['dev', 'prod'] as const)('GitHubDeployStack (%s)', (stage) => {
+  let built: Template;
+  // The first synth loads aws-cdk-lib, which can take longer than a test's 5 seconds.
+  beforeAll(() => {
+    built = synth(stage);
+  }, 60_000);
+
   it('trusts GitHub Actions as an identity provider', () => {
-    template(stage).hasResourceProperties('Custom::AWSCDKOpenIdConnectProvider', {
+    built.hasResourceProperties('Custom::AWSCDKOpenIdConnectProvider', {
       Url: 'https://token.actions.githubusercontent.com',
       ClientIDList: ['sts.amazonaws.com'],
     });
   });
 
   it(`lets only this repo's ${stage} environment assume the deploy role`, () => {
-    template(stage).hasResourceProperties('AWS::IAM::Role', {
+    built.hasResourceProperties('AWS::IAM::Role', {
       RoleName: 'lists-github-deploy',
       MaxSessionDuration: 3600,
       AssumeRolePolicyDocument: {
@@ -40,10 +46,11 @@ describe.each(['dev', 'prod'] as const)('GitHubDeployStack (%s)', (stage) => {
   });
 
   it('can only hand off to the CDK bootstrap roles', () => {
-    const policies = template(stage).findResources('AWS::IAM::Policy');
+    const policies = built.findResources('AWS::IAM::Policy');
     const statements = Object.values(policies).flatMap(
-      (p: { Properties: { PolicyDocument: { Statement: unknown[] } } }) =>
-        p.Properties.PolicyDocument.Statement,
+      (p) =>
+        (p as { Properties: { PolicyDocument: { Statement: unknown[] } } }).Properties
+          .PolicyDocument.Statement,
     );
 
     expect(statements).toEqual([
@@ -56,7 +63,7 @@ describe.each(['dev', 'prod'] as const)('GitHubDeployStack (%s)', (stage) => {
   });
 
   it('has no managed policies attached', () => {
-    template(stage).hasResourceProperties('AWS::IAM::Role', {
+    built.hasResourceProperties('AWS::IAM::Role', {
       ManagedPolicyArns: Match.absent(),
     });
   });

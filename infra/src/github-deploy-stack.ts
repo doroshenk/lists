@@ -1,5 +1,10 @@
 import { Duration, Stack, type StackProps } from 'aws-cdk-lib';
-import { OpenIdConnectProvider, PolicyStatement, Role, WebIdentityPrincipal } from 'aws-cdk-lib/aws-iam';
+import {
+  OpenIdConnectProvider,
+  PolicyStatement,
+  Role,
+  WebIdentityPrincipal,
+} from 'aws-cdk-lib/aws-iam';
 import type { Construct } from 'constructs';
 
 export type Stage = 'dev' | 'prod';
