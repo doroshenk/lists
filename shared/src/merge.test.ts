@@ -111,6 +111,55 @@ describe('mergeItem: any order gives the same result', () => {
   });
 });
 
+describe('mergeItem: data from other devices is untrusted', () => {
+  const incoming = (fields: Record<string, unknown>) =>
+    JSON.parse(JSON.stringify({ ...base, fields })) as ItemState;
+
+  it('ignores a __proto__ field instead of changing the merged object', () => {
+    const hostile = JSON.parse(
+      '{"id":"item-1","created":{"at":100,"by":"john"},"deleted":false,"fields":{"__proto__":{"value":{"polluted":true},"stamp":{"at":999,"by":"x"}}}}',
+    ) as ItemState;
+    const merged = mergeItem(base, hostile);
+
+    expect(Object.getPrototypeOf(merged.fields)).toBe(Object.prototype);
+    expect(merged.fields).toEqual(base.fields);
+  });
+
+  it('ignores fields that are not item fields', () => {
+    const merged = mergeItem(base, incoming({ price: { value: 3, stamp: stamp(999) } }));
+
+    expect(merged.fields).not.toHaveProperty('price');
+  });
+
+  it.each([
+    ['name', 42],
+    ['quantity', null],
+    ['note', false],
+    ['photo', 7],
+    ['starred', 'yes'],
+    ['checked', 1],
+  ])('ignores a %s with the wrong type (%j)', (name, value) => {
+    const merged = mergeItem(base, incoming({ [name]: { value, stamp: stamp(999) } }));
+
+    expect(merged.fields).toEqual(base.fields);
+  });
+
+  it.each([{ at: 'soon', by: 'alex' }, { at: Infinity, by: 'alex' }, { at: 999, by: 7 }, null])(
+    'ignores a field with a malformed stamp (%j)',
+    (badStamp) => {
+      const merged = mergeItem(base, incoming({ name: { value: 'Cheese', stamp: badStamp } }));
+
+      expect(merged.fields.name?.value).toBe('Milk');
+    },
+  );
+
+  it('accepts a photo being removed', () => {
+    const merged = mergeItem(base, incoming({ photo: { value: null, stamp: stamp(999) } }));
+
+    expect(merged.fields.photo?.value).toBeNull();
+  });
+});
+
 describe('applyEdit', () => {
   it('stamps each changed field and leaves the others alone', () => {
     const edited = applyEdit(base, { quantity: '2' }, stamp(200));
