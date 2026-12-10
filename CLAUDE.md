@@ -4,7 +4,31 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-There is no code yet: only `README.md`, the plan in `docs/plan.md` and UI mockups in `design/`. No build, lint or test commands exist. Add them (including how to run a single test) and the code architecture here once they do.
+The monorepo scaffold is in place. The only code so far is list name validation in `shared/`; the app, API and infrastructure are not built yet.
+
+## Commands
+
+Run from the repo root (Node 22.12+ or 24, pnpm 10).
+
+- `pnpm install`: install dependencies.
+- `pnpm test`: all unit tests; `pnpm test:watch` reruns on change.
+- `pnpm test shared/src/list-name.test.ts`: one test file; add `-t "part of a test name"` for a single test.
+- `pnpm coverage`: tests with the coverage gates (80% of lines overall, 100% in `shared/`).
+- `pnpm lint`, `pnpm typecheck`, `pnpm format:check` (`pnpm format` fixes).
+
+## Layout
+
+pnpm workspaces, each with its code and tests in `src/`:
+
+- `shared/` (`@lists/shared`): rules used by both the app and the backend, including merge and conflict logic.
+- `web/`: the React PWA.
+- `api/`: Lambda and AppSync resolver code.
+- `infra/`: AWS CDK stacks.
+- `e2e/`: Playwright tests (Playwright is not set up yet).
+
+Two TypeScript versions are installed on purpose. `tsc` is TypeScript 7 (the `typescript-7` alias). The package named `typescript` is TypeScript 6, kept only because typescript-eslint needs a programming API that 7.0 lacks. Drop the aliases once typescript-eslint supports TypeScript 7.
+
+TypeScript settings are shared in `tsconfig.base.json`; Vitest and ESLint are configured once at the root.
 
 ## Plan
 

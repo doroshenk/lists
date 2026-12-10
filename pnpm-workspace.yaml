@@ -1,0 +1,6 @@
+packages:
+  - infra
+  - api
+  - web
+  - shared
+  - e2e

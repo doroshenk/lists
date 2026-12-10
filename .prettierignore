@@ -1,0 +1,7 @@
+*.md
+design/
+docs/
+pnpm-lock.yaml
+coverage/
+dist/
+cdk.out/
