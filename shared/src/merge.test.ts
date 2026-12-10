@@ -82,6 +82,10 @@ describe('mergeItem: the conflict table in docs/plan.md', () => {
     expect(mergeItem(base, later).created).toEqual(stamp(100, 'john'));
   });
 
+  it('refuses to merge a malformed item', () => {
+    expect(() => mergeItem(base, null as unknown as ItemState)).toThrow(/malformed/);
+  });
+
   it('refuses to merge two different items', () => {
     expect(() => mergeItem(base, { ...base, id: 'item-2' })).toThrow(/different items/);
   });

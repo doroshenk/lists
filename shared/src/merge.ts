@@ -76,7 +76,31 @@ function validField(
   return FIELD_TYPES[name](value) && isStamp(stamp) ? { value, stamp } : undefined;
 }
 
-export function mergeItem(a: ItemState, b: ItemState): ItemState {
+/**
+ * Returns a clean copy of an item from another device or the network, or null if it cannot be
+ * trusted at all (no string id, no valid creation stamp, or no fields object).
+ */
+export function sanitizeItem(input: unknown): ItemState | null {
+  if (typeof input !== 'object' || input === null) return null;
+  // Read as untyped data: nothing about it is known yet.
+  const { id, created, deleted, fields: rawFields } = input as Record<string, unknown>;
+  if (!isString(id) || !isStamp(created)) return null;
+  if (typeof rawFields !== 'object' || rawFields === null) return null;
+  const stamp = { at: created.at, by: created.by };
+  if (deleted === true) return { id, created: stamp, deleted: true, fields: {} };
+
+  const fields: Partial<Record<keyof ItemValues, Field<unknown>>> = {};
+  for (const name of FIELD_NAMES) {
+    const field = validField(rawFields, name);
+    if (field) fields[name] = field;
+  }
+  return { id, created: stamp, deleted: false, fields: fields as ItemState['fields'] };
+}
+
+export function mergeItem(left: ItemState, right: ItemState): ItemState {
+  const a = sanitizeItem(left);
+  const b = sanitizeItem(right);
+  if (!a || !b) throw new Error('Cannot merge a malformed item');
   if (a.id !== b.id) throw new Error(`Cannot merge different items: ${a.id} and ${b.id}`);
   const created = earlier(a.created, b.created);
   if (a.deleted || b.deleted) return { id: a.id, created, deleted: true, fields: {} };
@@ -103,8 +127,10 @@ export function applyEdit(item: ItemState, changes: Partial<ItemValues>, stamp: 
 
 /** Merges two copies of a list's items. Items are matched by id, so same-named adds are both kept. */
 export function mergeItems(local: ItemState[], remote: ItemState[]): ItemState[] {
-  const byId = new Map(local.map((item) => [item.id, item]));
-  for (const item of remote) {
+  const byId = new Map<string, ItemState>();
+  for (const input of [...local, ...remote]) {
+    const item = sanitizeItem(input);
+    if (!item) continue;
     const ours = byId.get(item.id);
     byId.set(item.id, ours ? mergeItem(ours, item) : item);
   }
