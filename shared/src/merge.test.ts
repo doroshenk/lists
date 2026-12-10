@@ -97,6 +97,7 @@ describe('mergeItem: any order gives the same result', () => {
     applyEdit(base, { checked: true }, stamp(250, 'alex')),
     applyEdit(base, { name: 'Soy milk', note: 'unsweetened' }, stamp(300, 'alex')),
     applyEdit(base, { starred: false, quantity: '1' }, stamp(275, 'john')),
+    { ...base, deleted: true, fields: {} },
   ];
 
   it('is commutative', () => {
@@ -192,14 +193,18 @@ describe('sanitizeItem', () => {
     expect(sanitizeItem(base)).toEqual(base);
   });
 
-  it('drops bad fields and treats only true as deleted', () => {
-    const dirty = {
-      ...base,
-      deleted: 'yes',
-      fields: { ...base.fields, price: { value: 3, stamp: stamp(1) } },
-    };
+  it('drops fields that are not item fields', () => {
+    const dirty = { ...base, fields: { ...base.fields, price: { value: 3, stamp: stamp(1) } } };
 
     expect(sanitizeItem(dirty)).toEqual(base);
+  });
+
+  it('keeps a tombstone and drops its fields', () => {
+    expect(sanitizeItem({ ...base, deleted: true })).toEqual({
+      ...base,
+      deleted: true,
+      fields: {},
+    });
   });
 
   it.each([
@@ -209,6 +214,11 @@ describe('sanitizeItem', () => {
     { ...base, created: { at: Number.NaN, by: 'john' } },
     { ...base, created: { at: 1, by: 3 } },
     { ...base, fields: null },
+    { ...base, deleted: 'yes' },
+    { ...base, deleted: 'true' },
+    { ...base, deleted: 1 },
+    { ...base, deleted: null },
+    { id: base.id, created: base.created, fields: base.fields },
   ])('rejects an item it cannot trust (%j)', (bad) => {
     expect(sanitizeItem(bad)).toBeNull();
   });
