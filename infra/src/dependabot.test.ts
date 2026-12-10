@@ -68,6 +68,12 @@ describe('dependabot-auto-merge.yml', () => {
     expect(merge?.if).not.toContain('semver-major');
   });
 
+  it('never auto-merges GitHub Actions updates, which change .github/ and so wait for John', () => {
+    const merge = job().steps.find((s) => s.run?.includes('gh pr merge'));
+
+    expect(merge?.if).toContain("steps.metadata.outputs.package-ecosystem == 'npm_and_yarn'");
+  });
+
   it('has only the access merging needs', () => {
     expect(workflow().permissions).toEqual({ contents: 'write', 'pull-requests': 'write' });
   });
