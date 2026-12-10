@@ -2,6 +2,17 @@ import type { Codec, Size } from './compress';
 
 const cannotDraw = () => new Error('This browser cannot draw images');
 
+/** JPEG has no transparency, so paint white first or transparent pixels turn black. */
+function paint(
+  context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+  bitmap: ImageBitmap,
+  size: Size,
+) {
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, size.width, size.height);
+  context.drawImage(bitmap, 0, 0, size.width, size.height);
+}
+
 /** Draws the bitmap at the given size and returns it as JPEG bytes. */
 async function toJpeg(bitmap: ImageBitmap, size: Size, quality: number): Promise<Uint8Array> {
   // OffscreenCanvas is missing in Safari before 16.4, so fall back to a page canvas there.
@@ -9,7 +20,7 @@ async function toJpeg(bitmap: ImageBitmap, size: Size, quality: number): Promise
     const canvas = new OffscreenCanvas(size.width, size.height);
     const context = canvas.getContext('2d');
     if (!context) throw cannotDraw();
-    context.drawImage(bitmap, 0, 0, size.width, size.height);
+    paint(context, bitmap, size);
     const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
     return new Uint8Array(await blob.arrayBuffer());
   }
@@ -18,7 +29,7 @@ async function toJpeg(bitmap: ImageBitmap, size: Size, quality: number): Promise
   canvas.height = size.height;
   const context = canvas.getContext('2d');
   if (!context) throw cannotDraw();
-  context.drawImage(bitmap, 0, 0, size.width, size.height);
+  paint(context, bitmap, size);
   const blob = await new Promise<Blob | null>((done) => {
     canvas.toBlob(done, 'image/jpeg', quality);
   });
