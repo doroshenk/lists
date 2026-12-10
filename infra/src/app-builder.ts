@@ -1,9 +1,12 @@
 import type { ListAccountAliasesCommandOutput } from '@aws-sdk/client-iam';
-import { ListAccountAliasesCommand } from '@aws-sdk/client-iam';
+import { IAMClient, ListAccountAliasesCommand } from '@aws-sdk/client-iam';
 import { App } from 'aws-cdk-lib';
 import { GitHubDeployStack, type Stage } from './github-deploy-stack';
 
 export const REGION = 'us-east-2';
+
+/** An IAM client that does not depend on AWS_REGION or the profile's region being set. */
+export const createIamClient = (): IAMClient => new IAMClient({ region: REGION });
 
 const isStage = (value: unknown): value is Stage => value === 'dev' || value === 'prod';
 
