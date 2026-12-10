@@ -86,8 +86,9 @@ export function sanitizeItem(input: unknown): ItemState | null {
   const { id, created, deleted, fields: rawFields } = input as Record<string, unknown>;
   if (!isString(id) || !isStamp(created)) return null;
   if (typeof rawFields !== 'object' || rawFields === null) return null;
+  if (typeof deleted !== 'boolean') return null;
   const stamp = { at: created.at, by: created.by };
-  if (deleted === true) return { id, created: stamp, deleted: true, fields: {} };
+  if (deleted) return { id, created: stamp, deleted: true, fields: {} };
 
   const fields: Partial<Record<keyof ItemValues, Field<unknown>>> = {};
   for (const name of FIELD_NAMES) {
