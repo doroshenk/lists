@@ -125,14 +125,26 @@ export function applyEdit(item: ItemState, changes: Partial<ItemValues>, stamp: 
   return mergeItem(item, { ...item, fields: fields });
 }
 
-/** Merges two copies of a list's items. Items are matched by id, so same-named adds are both kept. */
-export function mergeItems(local: ItemState[], remote: ItemState[]): ItemState[] {
+/**
+ * Merges two copies of a list's items. Items are matched by id, so same-named adds are both kept.
+ * The result is sorted by id, so it is the same whichever copy is local. Items too malformed to
+ * trust are returned in `rejected` rather than silently lost, so the caller can decide.
+ */
+export function mergeItems(
+  local: ItemState[],
+  remote: ItemState[],
+): { items: ItemState[]; rejected: unknown[] } {
   const byId = new Map<string, ItemState>();
+  const rejected: unknown[] = [];
   for (const input of [...local, ...remote]) {
     const item = sanitizeItem(input);
-    if (!item) continue;
+    if (!item) {
+      rejected.push(input);
+      continue;
+    }
     const ours = byId.get(item.id);
     byId.set(item.id, ours ? mergeItem(ours, item) : item);
   }
-  return [...byId.values()];
+  const items = [...byId.values()].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  return { items, rejected };
 }

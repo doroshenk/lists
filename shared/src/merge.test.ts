@@ -252,10 +252,7 @@ describe('mergeItems', () => {
       fields: { ...base.fields, extra: { value: 1, stamp: stamp(1) } },
     };
     const broken = { ...base, id: 'broken', created: null };
-    const result = mergeItems(
-      [broken] as unknown as ItemState[],
-      [dirty] as unknown as ItemState[],
-    );
+    const result = mergeItems([broken] as unknown as ItemState[], [dirty]);
 
     expect(result.items).toEqual([{ ...base, id: 'dirty' }]);
     expect(result.rejected).toEqual([broken]);
