@@ -44,17 +44,51 @@ function newer<T>(a: Field<T>, b: Field<T>): Field<T> {
 const earlier = (a: Stamp, b: Stamp): Stamp =>
   a.at < b.at || (a.at === b.at && a.by <= b.by) ? a : b;
 
+const isString = (v: unknown): v is string => typeof v === 'string';
+const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean';
+
+/** The item fields and the type each must have. Anything else from another device is dropped. */
+const FIELD_TYPES: { [K in keyof ItemValues]: (v: unknown) => boolean } = {
+  name: isString,
+  quantity: isString,
+  note: isString,
+  photo: (v) => v === null || isString(v),
+  starred: isBoolean,
+  checked: isBoolean,
+};
+const FIELD_NAMES = Object.keys(FIELD_TYPES) as (keyof ItemValues)[];
+
+const isStamp = (v: unknown): v is Stamp =>
+  typeof v === 'object' &&
+  v !== null &&
+  Number.isFinite((v as Stamp).at) &&
+  isString((v as Stamp).by);
+
+/** Reads one field only if it is an own, well-formed property: never `__proto__` or extras. */
+function validField(
+  fields: ItemState['fields'],
+  name: keyof ItemValues,
+): Field<unknown> | undefined {
+  if (!Object.hasOwn(fields, name)) return undefined;
+  const field: unknown = fields[name];
+  if (typeof field !== 'object' || field === null) return undefined;
+  const { value, stamp } = field as Field<unknown>;
+  return FIELD_TYPES[name](value) && isStamp(stamp) ? { value, stamp } : undefined;
+}
+
 export function mergeItem(a: ItemState, b: ItemState): ItemState {
   if (a.id !== b.id) throw new Error(`Cannot merge different items: ${a.id} and ${b.id}`);
   const created = earlier(a.created, b.created);
   if (a.deleted || b.deleted) return { id: a.id, created, deleted: true, fields: {} };
 
-  const fields: Record<string, Field<unknown>> = { ...a.fields };
-  for (const [name, theirs] of Object.entries(b.fields) as [string, Field<unknown>][]) {
-    const ours = fields[name];
-    fields[name] = ours ? newer(ours, theirs) : theirs;
+  const fields: Partial<Record<keyof ItemValues, Field<unknown>>> = {};
+  for (const name of FIELD_NAMES) {
+    const ours = validField(a.fields, name);
+    const theirs = validField(b.fields, name);
+    const winner = ours && theirs ? newer(ours, theirs) : (ours ?? theirs);
+    if (winner) fields[name] = winner;
   }
-  return { id: a.id, created, deleted: false, fields: fields };
+  return { id: a.id, created, deleted: false, fields: fields as ItemState['fields'] };
 }
 
 /** Applies one person's edit to some fields, as a merge, so an older edit never wins. */
