@@ -22,7 +22,15 @@ const stubCanvas = (context: unknown) => {
         public height: number,
       ) {}
       getContext() {
-        return context === 'draw' ? { drawImage: (...args: unknown[]) => drawn.push(args) } : null;
+        return context === 'draw'
+          ? {
+              set fillStyle(value: string) {
+                drawn.push(['fillStyle', value]);
+              },
+              fillRect: (...args: unknown[]) => drawn.push(['fillRect', ...args]),
+              drawImage: (...args: unknown[]) => drawn.push(args),
+            }
+          : null;
       }
       convertToBlob(options: unknown) {
         drawn.push(options);
@@ -43,7 +51,13 @@ describe('browserCodec', () => {
       imageOrientation: 'from-image',
     });
     expect([...(await codec.encode({ width: 1600, height: 1200 }, 0.85))]).toEqual([1, 2, 3]);
-    expect(drawn).toEqual([[bitmap, 0, 0, 1600, 1200], { type: 'image/jpeg', quality: 0.85 }]);
+    // JPEG has no transparency, so transparent pixels would turn black without a white base.
+    expect(drawn).toEqual([
+      ['fillStyle', '#fff'],
+      ['fillRect', 0, 0, 1600, 1200],
+      [bitmap, 0, 0, 1600, 1200],
+      { type: 'image/jpeg', quality: 0.85 },
+    ]);
   });
 
   it('must decode before it encodes', async () => {
@@ -73,10 +87,11 @@ describe('browserCodec', () => {
     const { bitmap } = stubCanvas('draw');
     vi.stubGlobal('OffscreenCanvas', undefined);
     const drawImage = vi.fn();
+    const fillRect = vi.fn();
     const canvas = {
       width: 0,
       height: 0,
-      getContext: () => ({ drawImage }),
+      getContext: () => ({ drawImage, fillRect, fillStyle: '' }),
       toBlob: (done: (blob: Blob | null) => void, type: string, quality: number) => {
         expect([type, quality]).toEqual(['image/jpeg', 0.85]);
         done(new Blob([new Uint8Array([4, 5])]));
@@ -88,6 +103,7 @@ describe('browserCodec', () => {
 
     expect([...(await codec.encode({ width: 1600, height: 1200 }, 0.85))]).toEqual([4, 5]);
     expect([canvas.width, canvas.height]).toEqual([1600, 1200]);
+    expect(fillRect).toHaveBeenCalledWith(0, 0, 1600, 1200);
     expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 1600, 1200);
   });
 
@@ -95,7 +111,7 @@ describe('browserCodec', () => {
     stubCanvas('draw');
     vi.stubGlobal('OffscreenCanvas', undefined);
     const canvas = {
-      getContext: () => ({ drawImage: vi.fn() }),
+      getContext: () => ({ drawImage: vi.fn(), fillRect: vi.fn() }),
       toBlob: (done: (blob: Blob | null) => void) => {
         done(null);
       },
