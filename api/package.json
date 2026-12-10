@@ -1,0 +1,8 @@
+{
+  "name": "@lists/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
