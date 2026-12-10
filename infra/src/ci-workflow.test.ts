@@ -18,7 +18,7 @@ const workflow = (): Workflow =>
     readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'),
   ) as Workflow;
 
-const steps = (): Step[] => workflow().jobs['checks']?.steps ?? [];
+const steps = (): Step[] => workflow().jobs.checks?.steps ?? [];
 
 describe('CI workflow', () => {
   it('runs on every pull request and on pushes to main', () => {
@@ -26,12 +26,12 @@ describe('CI workflow', () => {
 
     // No branch or path filter: a required check that never starts would block the PR for good.
     expect(on).toHaveProperty('pull_request', null);
-    expect(on['push']?.branches).toEqual(['main']);
+    expect(on.push?.branches).toEqual(['main']);
   });
 
   it('names its job "checks", which the branch rule requires by name', () => {
     expect(Object.keys(workflow().jobs)).toEqual(['checks']);
-    expect(workflow().jobs['checks']?.name).toBeUndefined();
+    expect(workflow().jobs.checks?.name).toBeUndefined();
   });
 
   it.each([

@@ -16,6 +16,8 @@ Run from the repo root (Node 22.12+ or 24, pnpm 10).
 - `pnpm coverage`: tests with the coverage gates (80% of lines overall, 100% in `shared/`).
 - `pnpm lint`, `pnpm typecheck`, `pnpm format:check` (`pnpm format` fixes).
 
+CI (`.github/workflows/ci.yml`, job `checks`) runs format, lint, type checks and coverage on every PR.
+
 ## Layout
 
 pnpm workspaces, each with its code and tests in `src/`:
