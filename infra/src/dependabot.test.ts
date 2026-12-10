@@ -24,8 +24,7 @@ interface Workflow {
 }
 
 describe('dependabot.yml', () => {
-  const updates = (): Update[] =>
-    (parse(read('dependabot.yml')) as { updates: Update[] }).updates;
+  const updates = (): Update[] => (parse(read('dependabot.yml')) as { updates: Update[] }).updates;
 
   it('updates npm packages and GitHub Actions from the repo root', () => {
     expect(updates().map((u) => [u['package-ecosystem'], u.directory])).toEqual([
@@ -44,8 +43,7 @@ describe('dependabot.yml', () => {
 });
 
 describe('dependabot-auto-merge.yml', () => {
-  const workflow = (): Workflow =>
-    parse(read('workflows/dependabot-auto-merge.yml')) as Workflow;
+  const workflow = (): Workflow => parse(read('workflows/dependabot-auto-merge.yml')) as Workflow;
   const job = () => {
     const found = workflow().jobs['auto-merge'];
     if (!found) throw new Error('no auto-merge job');
@@ -75,7 +73,6 @@ describe('dependabot-auto-merge.yml', () => {
   });
 
   it('pins every action to a commit', () => {
-    for (const step of job().steps)
-      if (step.uses) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
+    for (const step of job().steps) if (step.uses) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
   });
 });
