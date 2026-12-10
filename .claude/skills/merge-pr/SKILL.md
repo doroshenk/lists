@@ -42,7 +42,7 @@ step 1.
 
 A green check does not prove a review happened: the action skips itself on some PRs and still
 succeeds. The PR counts as reviewed only if a comment starting `## Claude review` names
-`headRefOid`.
+`headRefOid` and its author login is `claude` (the review app). Anyone can post a lookalike.
 
 ```
 gh pr view <number> --json comments
