@@ -41,7 +41,8 @@ describe('deploy workflow', () => {
 
   it.each([
     ['dev', "github.event_name == 'push'"],
-    ['prod', "github.event_name == 'workflow_dispatch'"],
+    // A hand-started run can come from any branch, so prod also insists on main.
+    ['prod', "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"],
   ])('deploys %s from its own GitHub environment', (stage, trigger) => {
     const deploy = job(stage);
 
