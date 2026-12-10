@@ -1,6 +1,6 @@
 import { App } from 'aws-cdk-lib';
-import { describe, expect, it } from 'vitest';
-import { buildApp, expectedAlias, fetchAccountAliases } from './app-builder';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildApp, createIamClient, expectedAlias, fetchAccountAliases } from './app-builder';
 
 const dev = { stage: 'dev', account: '111111111111', accountAliases: ['doroshenk-lists-dev'] };
 
@@ -44,5 +44,17 @@ describe('fetchAccountAliases', () => {
 
   it('treats a missing list as no aliases', async () => {
     await expect(fetchAccountAliases({ send: () => Promise.resolve({}) })).resolves.toEqual([]);
+  });
+});
+
+describe('createIamClient', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('uses the app region whatever the environment says', async () => {
+    vi.stubEnv('AWS_REGION', 'eu-west-1');
+
+    await expect(createIamClient().config.region()).resolves.toBe('us-east-2');
   });
 });
