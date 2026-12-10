@@ -26,6 +26,10 @@ describe('fitWithin', () => {
     expect(fitWithin({ width: 800, height: 600 }, 1600)).toEqual({ width: 800, height: 600 });
   });
 
+  it('never rounds a side down to nothing for a long, thin photo', () => {
+    expect(fitWithin({ width: 16000, height: 1 }, 1600)).toEqual({ width: 1600, height: 1 });
+  });
+
   it('limits photos to 1600 px', () => {
     expect(MAX_EDGE).toBe(1600);
   });
@@ -38,6 +42,12 @@ describe('stripJpegMetadata', () => {
     expect([...stripped]).toEqual([...jpeg(jfif, quant, scan)]);
   });
 
+  it('skips fill bytes before a marker and keeps standalone markers', () => {
+    const padded = jpeg([0xff, 0xff], exif, [0xff, 0x01], quant, scan);
+
+    expect([...stripJpegMetadata(padded)]).toEqual([...jpeg([0xff, 0x01], quant, scan)]);
+  });
+
   it('leaves a clean JPEG as it is', () => {
     const clean = jpeg(jfif, quant, scan);
 
@@ -48,6 +58,7 @@ describe('stripJpegMetadata', () => {
     ['not a JPEG', new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
     ['cut off mid-segment', new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x10, 1])],
     ['a segment without its marker', new Uint8Array([0xff, 0xd8, 0x12, 0x34])],
+    ['a segment length under 2', new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x01, 0xff, 0xd9])],
   ])('refuses %s', (_name, bytes) => {
     expect(() => stripJpegMetadata(bytes)).toThrow(/JPEG/);
   });
@@ -102,6 +113,14 @@ describe('compressPhoto', () => {
   it('gives up with a clear error if even the lowest quality is too big', async () => {
     await expect(compressPhoto(file, codec(10))).rejects.toThrow(/too large/);
   });
+  it('explains when the browser cannot open the photo format', async () => {
+    const unreadable = { ...codec(0.1), decode: () => Promise.reject(new DOMException('bad')) };
+
+    await expect(compressPhoto(file, unreadable)).rejects.toThrow(
+      "This photo format isn't supported",
+    );
+  });
+
   it('releases the decoded photo when it finishes, even after an error', async () => {
     const ok = { ...codec(0.1), dispose: vi.fn() };
     const failing = { ...codec(10), dispose: vi.fn() };
