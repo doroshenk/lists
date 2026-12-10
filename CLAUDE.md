@@ -66,33 +66,8 @@ John has authorized Claude to work through tickets on its own (`/work-tickets`):
 - Steps only John can do are written on the ticket under `## Steps for John` and labelled `needs-john`; John does them in one sitting with `/human-steps`. Claude carries on with other tickets meanwhile.
 - John merges by hand with `/merge-pr <number>` when he wants to.
 
-## Product
+## Product details not in the plan
 
-"Lists" is a mobile-first app for shared shopping lists that keep working in a store with no signal. It is installed to the Home Screen on iPhone (via Safari) or Android, which is what enables push notifications and offline storage.
-
-The numbers in the `design/` filenames follow the user flow. Read the relevant screens along with the plan. The rules below summarize the ones that affect the data model and sync design.
-
-### Offline and sync
-
-- Changes made offline are queued. The UI shows "Synced" or "Offline · N changes waiting", and unsynced items read "Added by you · not synced yet".
-
-### Accounts and privacy
-
-- Sign-in is Google or an emailed 6-digit code; there are no passwords.
-- Other members see only your display name (up to 30 characters) and an initials avatar, **never your email**.
-- Account deletion is immediate. Owned lists pass to their longest-standing member, and items the user added stay, attributed to "Former member".
-
-### Lists, members and invites
-
-- A list has a name, an icon, an owner and members.
-- Invites are links that work once and expire in 7 days. A pending link can be revoked, and the recipient can join or decline.
-- Notifications for added items can be muted per list.
-
-### Items
-
-- An item has a name, free-text quantity ("2 lbs", "1 dozen"), note, one photo, a star, and records of who added it and who checked it off.
-- List view order: Starred, then Items, then a collapsible Checked section with "Clear checked items". Items can be swiped to delete.
-
-### Appearance
-
-- Both light and dark themes are designed (`design/4-list-view-dark-offline.png` is the dark reference).
+- Sync wording: "Synced" or "Offline · N changes waiting"; an unsynced item reads "Added by you · not synced yet".
+- Quantity examples: "2 lbs", "1 dozen".
+- The numbers in the `design/` filenames follow the user flow; `design/4-list-view-dark-offline.png` is the dark theme reference.
