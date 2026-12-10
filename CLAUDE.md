@@ -52,6 +52,16 @@ TypeScript settings are shared in `tsconfig.base.json`; Vitest and ESLint are co
 - The repo is public: no secrets, email addresses or account details in it.
 - The server checks list membership and role on every operation.
 
+### Working agreement
+
+John has authorized Claude to work through tickets on its own (`/work-tickets`):
+
+- Claude may merge its own PR, without asking, once CI passes, the Claude review names the head commit, and every review thread is resolved. Findings are fixed, or answered in their thread; findings about security, permissions, privacy or the requirements are never dismissed without John.
+- Claude may change repository settings and deploy to **dev** when a ticket calls for it.
+- Stop and ask John about: unclear or conflicting requirements and product decisions, anything touching **prod**, new costs beyond the $5 monthly budgets, and anything that cannot be undone outside this repo.
+- Steps only John can do are written on the ticket under `## Steps for John` and labelled `needs-john`; John does them in one sitting with `/human-steps`. Claude carries on with other tickets meanwhile.
+- John merges by hand with `/merge-pr <number>` when he wants to.
+
 ## Product
 
 "Lists" is a mobile-first app for shared shopping lists that keep working in a store with no signal. It is installed to the Home Screen on iPhone (via Safari) or Android, which is what enables push notifications and offline storage.
