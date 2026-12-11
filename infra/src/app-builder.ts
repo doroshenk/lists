@@ -1,6 +1,7 @@
 import type { ListAccountAliasesCommandOutput } from '@aws-sdk/client-iam';
 import { IAMClient, ListAccountAliasesCommand } from '@aws-sdk/client-iam';
 import { App } from 'aws-cdk-lib';
+import { AuthStack } from './auth-stack';
 import { EmailStack } from './email-stack';
 import { GitHubDeployStack, type Stage } from './github-deploy-stack';
 
@@ -42,6 +43,14 @@ export function buildApp(
     stage,
     env: { account, region: REGION },
   });
-  new EmailStack(app, `Lists-${stage}-Email`, { stage, env: { account, region: REGION } });
+  const email = new EmailStack(app, `Lists-${stage}-Email`, {
+    stage,
+    env: { account, region: REGION },
+  });
+  // Cognito checks that SES has verified the sending domain, so the domain comes first.
+  new AuthStack(app, `Lists-${stage}-Auth`, {
+    stage,
+    env: { account, region: REGION },
+  }).addStackDependency(email);
   return app;
 }

@@ -100,7 +100,9 @@ describe.each(['dev', 'prod'] as const)('AuthStack (%s)', (stage) => {
       RefreshTokenRotation: Match.objectLike({ Feature: 'ENABLED' }),
       EnableTokenRevocation: true,
       PreventUserExistenceErrors: 'ENABLED',
-      ExplicitAuthFlows: ['ALLOW_USER_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
+      // With rotation on, refreshing goes through GetTokensFromRefreshToken, so the older
+      // ALLOW_REFRESH_TOKEN_AUTH flow is left out.
+      ExplicitAuthFlows: ['ALLOW_USER_AUTH'],
     });
   });
 

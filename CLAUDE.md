@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy and the SES sending domain for sign-in codes, and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode) and photo compression (`web/src/photos`). The API is not built yet.
+The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy the SES sending domain for sign-in codes and the Cognito user pool (Google and emailed codes; its pre-signup trigger is in `api/src/auth`), and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode) and photo compression (`web/src/photos`). The API is not built yet.
 
 ## Commands
 

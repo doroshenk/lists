@@ -6,13 +6,11 @@ import {
   Identity,
 } from 'aws-cdk-lib/aws-ses';
 import type { Construct } from 'constructs';
+import { APP_DOMAINS } from './domains';
 import type { Stage } from './github-deploy-stack';
 
 /** Sign-in codes come from the same hostname as the app. */
-export const EMAIL_DOMAINS: Record<Stage, string> = {
-  dev: 'dev.lists.doroshenk.com',
-  prod: 'lists.doroshenk.com',
-};
+export const EMAIL_DOMAINS: Record<Stage, string> = APP_DOMAINS;
 
 export const senderAddress = (stage: Stage): string => `no-reply@${EMAIL_DOMAINS[stage]}`;
 
