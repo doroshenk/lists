@@ -374,14 +374,18 @@ describe('deleting', () => {
   });
 
   it('says nothing when someone else deleted it first', async () => {
-    const remove = vi.fn(fails('ITEM_DELETED'));
-    await open([fakeItem('Eggs')], { remove });
+    let there = [fakeItem('Eggs')];
+    const remove = vi.fn(() => {
+      there = [];
+      return fails('ITEM_DELETED')();
+    });
+    await open(there, { remove, load: () => Promise.resolve(there) });
     await userEvent.click(screen.getByRole('button', { name: 'Delete Eggs' }));
 
     await waitFor(() => {
       expect(remove).toHaveBeenCalled();
+      expect(screen.queryByText('Eggs')).toBeNull();
     });
-    expect(screen.queryByText('Eggs')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
