@@ -5,6 +5,9 @@ import type { AuthClient } from './auth/client';
 import { amplifyProfile } from './first-run/amplify-profile';
 import { FirstRunGate } from './first-run/FirstRunGate';
 import { forgetProfile, type ProfileClient } from './first-run/profile';
+import { amplifyItems } from './items/amplify-items';
+import type { ItemsClient } from './items/items';
+import { ListScreen } from './items/ListScreen';
 import { amplifyLists } from './lists/amplify-lists';
 import type { ListsClient } from './lists/lists';
 import { MyListsScreen } from './lists/MyListsScreen';
@@ -55,9 +58,80 @@ a {
   height: 44px;
   margin-left: -12px;
 }
-.top-bar h1 {
+.top-bar .title {
   flex: 1;
+  min-width: 0;
+}
+.top-bar h1 {
   font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.avatars {
+  flex: none;
+  display: flex;
+}
+.avatars span {
+  width: 26px;
+  line-height: 26px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+}
+.avatars span + span {
+  margin-left: -8px;
+}
+.avatars span:nth-child(2) {
+  background: var(--color-avatar-second);
+}
+.avatars span:nth-child(3) {
+  background: var(--color-avatar-third);
+}
+.confirm {
+  box-sizing: border-box;
+  width: calc(100% - 48px);
+  max-width: 360px;
+  padding: 20px;
+  border: 0;
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: center;
+}
+.confirm::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+.confirm h2 {
+  margin: 0;
+  font-size: var(--font-size-body);
+  overflow-wrap: anywhere;
+}
+.confirm p {
+  margin: 8px 0 20px;
+  color: var(--color-text-secondary);
+}
+.confirm .choices {
+  display: flex;
+  gap: 12px;
+}
+.confirm button {
+  flex: 1;
+  min-height: 48px;
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.confirm .danger {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: var(--color-on-danger);
 }
 .icon-link {
   display: flex;
@@ -82,10 +156,12 @@ export function AppRoutes({
   auth,
   profile,
   lists,
+  items,
 }: {
   auth: AuthClient;
   profile: ProfileClient;
   lists: ListsClient;
+  items: ItemsClient;
 }) {
   return (
     <>
@@ -95,6 +171,7 @@ export function AppRoutes({
           <Routes>
             <Route path="/" element={<MyListsScreen lists={lists} />} />
             <Route path="/new" element={<NewListScreen lists={lists} />} />
+            <Route path="/lists/:listId" element={<ListScreen lists={lists} items={items} />} />
             <Route path="/settings" element={<SettingsScreen />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
@@ -109,7 +186,7 @@ const auth = createAmplifyAuth();
 export function App() {
   return (
     <BrowserRouter>
-      <AppRoutes auth={auth} profile={amplifyProfile} lists={amplifyLists} />
+      <AppRoutes auth={auth} profile={amplifyProfile} lists={amplifyLists} items={amplifyItems} />
     </BrowserRouter>
   );
 }

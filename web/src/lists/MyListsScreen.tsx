@@ -66,14 +66,16 @@ export function MyListsScreen({ lists: client }: { lists: ListsClient }) {
         <ul>
           {lists.map((list) => (
             <li key={list.id}>
-              <span className="icon" aria-hidden="true">
-                {list.icon}
-              </span>
-              <div className="about">
-                <h2>{list.name}</h2>
-                <p>{countText(list)}</p>
-              </div>
-              <Avatars members={list.members} />
+              <Link to={`/lists/${list.id}`}>
+                <span className="icon" aria-hidden="true">
+                  {list.icon}
+                </span>
+                <div className="about">
+                  <h2>{list.name}</h2>
+                  <p>{countText(list)}</p>
+                </div>
+                <Avatars members={list.members} />
+              </Link>
             </li>
           ))}
         </ul>

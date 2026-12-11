@@ -9,6 +9,7 @@ import { AppRoutes } from './App';
 import type { AuthClient } from './auth/client';
 import { fakeAuth } from './auth/fake-client';
 import { fakeProfile } from './first-run/fake-profile';
+import { fakeItems } from './items/fake-items';
 import { fakeLists } from './lists/fake-lists';
 
 vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -21,6 +22,7 @@ const renderAt = async (path: string, parts: Partial<AuthClient> = {}) => {
         auth={fakeAuth({ start: () => Promise.resolve('signed-in'), ...parts })}
         profile={fakeProfile()}
         lists={fakeLists()}
+        items={fakeItems()}
       />
     </MemoryRouter>,
   );
@@ -39,6 +41,13 @@ describe('app shell', () => {
     await userEvent.click(screen.getByRole('link', { name: 'New list' }));
 
     expect(screen.getByRole('heading', { level: 1, name: 'New list' })).toBeInTheDocument();
+  });
+
+  it('opens a list', async () => {
+    await renderAt('/');
+    await userEvent.click(await screen.findByRole('link', { name: /Groceries/ }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Groceries' })).toBeInTheDocument();
   });
 
   it('shows a way home from an unknown address', async () => {

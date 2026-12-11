@@ -19,6 +19,7 @@ const open = (create: ListsClient['create'] = () => Promise.resolve(GROCERIES)) 
     <MemoryRouter initialEntries={['/new']}>
       <Routes>
         <Route path="/" element={<p>My Lists</p>} />
+        <Route path={`/lists/${GROCERIES.id}`} element={<p>Groceries</p>} />
         <Route path="/new" element={<NewListScreen lists={fakeLists({ create: spy })} />} />
       </Routes>
     </MemoryRouter>,
@@ -39,13 +40,13 @@ describe('list icons', () => {
 });
 
 describe('a new list', () => {
-  it('is made with its name and icon, then My Lists opens', async () => {
+  it('is made with its name and icon, then opens', async () => {
     const create = open();
     await typeName(' Costco ');
     await userEvent.click(screen.getByRole('radio', { name: 'Box' }));
     await press();
 
-    expect(await screen.findByText('My Lists')).toBeInTheDocument();
+    expect(await screen.findByText('Groceries')).toBeInTheDocument();
     expect(create).toHaveBeenCalledOnce();
     expect(sent(create, 0)).toEqual({
       id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,

@@ -16,13 +16,15 @@ export const listsCss = `
   flex-direction: column;
   gap: 10px;
 }
-.my-lists li {
+.my-lists li a {
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 14px;
   border-radius: var(--radius-large);
   background: var(--color-surface);
+  color: inherit;
+  text-decoration: none;
 }
 .my-lists .icon {
   flex: none;
@@ -63,30 +65,6 @@ export const listsCss = `
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-}
-.avatars {
-  flex: none;
-  display: flex;
-}
-.avatars span {
-  width: 26px;
-  line-height: 26px;
-  border: 2px solid var(--color-surface);
-  border-radius: 50%;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  text-align: center;
-  font-size: 11px;
-  font-weight: 600;
-}
-.avatars span + span {
-  margin-left: -8px;
-}
-.avatars span:nth-child(2) {
-  background: var(--color-avatar-second);
-}
-.avatars span:nth-child(3) {
-  background: var(--color-avatar-third);
 }
 .my-lists .bottom,
 .new-list .bottom {

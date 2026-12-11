@@ -15,6 +15,7 @@ export const light = {
   border: '#E3E8EE',
   control: '#8794A6',
   danger: '#B42318',
+  onDanger: '#FFFFFF',
 } as const;
 
 export const dark: Record<keyof typeof light, string> = {
@@ -34,6 +35,7 @@ export const dark: Record<keyof typeof light, string> = {
   control: '#6B7C95',
   // The mockups have no dark danger color; this is a lighter red that reads on the dark surface.
   danger: '#F97066',
+  onDanger: '#0B1424',
 };
 
 const shared = {

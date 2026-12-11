@@ -137,6 +137,23 @@ interface PretendList {
   members: { id: string; displayName: string | null; role: 'owner' | 'member' }[];
 }
 
+interface PretendField {
+  value: unknown;
+  stamp: { at: number; by: string };
+}
+
+interface PretendItem {
+  id: string;
+  created: { at: number; by: string };
+  name: PretendField;
+  quantity: PretendField | null;
+  note: PretendField | null;
+  starred: PretendField | null;
+  checked: PretendField | null;
+  addedByName: string;
+  checkedByName: string | null;
+}
+
 type Variables = Record<string, unknown>;
 /** Answers to each field, by its name. */
 type PretendApi = Record<string, (variables: Variables) => unknown>;
@@ -161,7 +178,54 @@ function pretendApi(displayName: string | null): PretendApi {
     },
   ];
 
+  const newItem = (id: string, name: string, at: number): PretendItem => {
+    const stamp = { at, by: USER };
+    const empty = { quantity: null, note: null, starred: null, checked: null };
+    const names = { addedByName: displayName ?? '', checkedByName: null };
+    return { id, created: stamp, name: { value: name, stamp }, ...empty, ...names };
+  };
+  const milk = newItem('item-milk', 'Milk', 1);
+  milk.checked = { value: true, stamp: { at: 2, by: 'user-2' } };
+  milk.checkedByName = 'Sam Jones';
+  const items = new Map([
+    ['item-milk', milk],
+    ['item-bananas', newItem('item-bananas', 'Bananas', 3)],
+  ]);
+
   return {
+    items: (variables) => (variables.listId === lists[0]?.id ? [...items.values()] : []),
+    addItem: (variables) => {
+      const { id, name, at } = variables as { id: string; name: string; at: number };
+      const item = newItem(id, name, at);
+      items.set(id, item);
+      return item;
+    },
+    editItem: (variables) => {
+      const { itemId, changes, at } = variables as {
+        itemId: string;
+        changes: Record<string, unknown>;
+        at: number;
+      };
+      const before = items.get(itemId);
+      if (!before) throw new Error(`The pretend API has no item ${itemId}`);
+      const fields = Object.entries(changes).map(([name, value]) => [
+        name,
+        { value, stamp: { at, by: USER } },
+      ]);
+      const item = { ...before, ...(Object.fromEntries(fields) as Partial<PretendItem>) };
+      if (changes.checked !== undefined) item.checkedByName = changes.checked ? displayName : null;
+      items.set(itemId, item);
+      return item;
+    },
+    deleteItem: (variables) => {
+      items.delete(variables.itemId as string);
+      return variables.itemId;
+    },
+    clearChecked: (variables) => {
+      const ids = variables.itemIds as string[];
+      for (const id of ids) items.delete(id);
+      return ids;
+    },
     me: () => profile,
     updateDisplayName: (variables) => {
       profile.displayName = variables.displayName as string;

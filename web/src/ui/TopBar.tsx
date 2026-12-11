@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 /** The bar across the top of a screen, with a way back. */
@@ -5,10 +6,13 @@ export function TopBar({
   title,
   backTo,
   backLabel,
+  children,
 }: {
   title: string;
   backTo: string;
   backLabel: string;
+  /** Goes under the title. */
+  children?: ReactNode;
 }) {
   return (
     <header className="top-bar">
@@ -27,7 +31,10 @@ export function TopBar({
           <path d="M15 5l-7 7 7 7" />
         </svg>
       </Link>
-      <h1>{title}</h1>
+      <div className="title">
+        <h1>{title}</h1>
+        {children}
+      </div>
       <img src="/logo.svg" alt="Lists" width={32} height={32} />
     </header>
   );
