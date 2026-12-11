@@ -28,6 +28,9 @@ export interface ItemChanges {
   checked?: boolean;
 }
 
+/** Most items the API clears in one request. */
+export const CLEAR_MAX = 500;
+
 export interface ItemsClient {
   load: (listId: string) => Promise<Item[]>;
   /** Sending the same item again after no answer is safe. */
@@ -35,6 +38,6 @@ export interface ItemsClient {
   /** `at` is when it was changed, by this phone's clock. Gives back the item as it is afterwards. */
   edit: (listId: string, itemId: string, changes: ItemChanges, at: number) => Promise<Item>;
   remove: (listId: string, itemId: string) => Promise<void>;
-  /** Deletes those of these items that are still checked off, and gives back those now gone. */
+  /** Deletes those of these items, CLEAR_MAX at most, that are still checked off. Gives back those now gone. */
   clearChecked: (listId: string, itemIds: string[]) => Promise<string[]>;
 }

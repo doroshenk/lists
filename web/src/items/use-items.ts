@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiProblem } from '../api/graphql';
 import type { List, ListsClient } from '../lists/lists';
-import type { Item, ItemChanges, ItemsClient, NewItem } from './items';
+import { CLEAR_MAX, type Item, type ItemChanges, type ItemsClient, type NewItem } from './items';
 
 /** Stands for the signed-in person until the API answers with their id. */
 const ME = 'me';
@@ -138,8 +138,11 @@ export function useItems({ listId, lists, items: client, displayName }: Options)
       // The API clears only what it has heard is checked off.
       await Promise.all(ids.map((id) => queues.get(id) ?? Promise.resolve()));
       try {
-        const gone = new Set(await client.clearChecked(listId, ids));
-        setItems((all) => all.filter(({ id }) => !gone.has(id)));
+        for (let start = 0; start < ids.length; start += CLEAR_MAX) {
+          const some = ids.slice(start, start + CLEAR_MAX);
+          const gone = new Set(await client.clearChecked(listId, some));
+          setItems((all) => all.filter(({ id }) => !gone.has(id)));
+        }
       } catch (error) {
         fail(error);
       }

@@ -1,9 +1,6 @@
 import { graphql } from '../api/graphql';
 import type { Item, ItemsClient } from './items';
 
-/** Most items the API clears in one request. */
-const CLEAR_MAX = 500;
-
 const STAMP = 'stamp { at by }';
 const ITEM_FIELDS = `
   id
@@ -63,18 +60,14 @@ export const amplifyItems: ItemsClient = {
   },
 
   async clearChecked(listId, itemIds) {
-    const gone: string[] = [];
-    for (let start = 0; start < itemIds.length; start += CLEAR_MAX) {
-      const { clearChecked } = await graphql<{ clearChecked: string[] }>(
-        `
-          mutation ClearChecked($listId: ID!, $itemIds: [ID!]!) {
-            clearChecked(listId: $listId, itemIds: $itemIds)
-          }
-        `,
-        { listId, itemIds: itemIds.slice(start, start + CLEAR_MAX) },
-      );
-      gone.push(...clearChecked);
-    }
-    return gone;
+    const { clearChecked } = await graphql<{ clearChecked: string[] }>(
+      `
+        mutation ClearChecked($listId: ID!, $itemIds: [ID!]!) {
+          clearChecked(listId: $listId, itemIds: $itemIds)
+        }
+      `,
+      { listId, itemIds },
+    );
+    return clearChecked;
   },
 };
