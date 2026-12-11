@@ -65,6 +65,10 @@ export function buildApp(
     stage,
     env: { account, region: REGION },
   });
+  const { alerts } = new MonitoringStack(app, `Lists-${stage}-Monitoring`, {
+    stage,
+    env: { account, region: REGION },
+  });
   // Cognito checks that SES has verified the sending domain, so the domain comes first.
   const auth = new AuthStack(app, `Lists-${stage}-Auth`, {
     stage,
@@ -80,13 +84,9 @@ export function buildApp(
     userPool: auth.userPool,
     userPoolClient: auth.userPoolClient,
     photos: photos.bucket,
+    alerts,
     env: { account, region: REGION },
   });
-  new MonitoringStack(app, `Lists-${stage}-Monitoring`, {
-    stage,
-    env: { account, region: REGION },
-  });
-
   // The web app's settings come from the API stack.
   new WebStack(app, `Lists-${stage}-Web`, {
     stage,

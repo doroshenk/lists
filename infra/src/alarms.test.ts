@@ -67,7 +67,7 @@ describe.each(['dev', 'prod'] as const)('alarms (%s)', (stage) => {
 
   it('alerts when photos are not cleaned up, or notifications not sent', () => {
     const properties = alarm('cleanup-failures');
-    expect(JSON.stringify(properties.Metrics)).toMatch(/PhotoFailures.*PushFailures/);
+    expect(JSON.stringify(properties.Metrics)).toMatch(/PhotoCleanerFailures.*PushFailures/);
     expect(properties.Threshold).toBe(1);
   });
 
