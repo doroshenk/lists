@@ -20,6 +20,8 @@ import type { ListsClient } from './lists/lists';
 import { ListSettingsScreen } from './lists/ListSettingsScreen';
 import { MyListsScreen } from './lists/MyListsScreen';
 import { NewListScreen } from './lists/NewListScreen';
+import { amplifyPhotos } from './photos/amplify-photos';
+import type { PhotosClient } from './photos/photos';
 import { SettingsScreen } from './settings/SettingsScreen';
 import { eraseMarked, markForErasing } from './store/erase';
 import { useSync } from './sync/sync-context';
@@ -208,6 +210,7 @@ export function AppRoutes({
   profile,
   lists,
   items,
+  photos,
   invites,
   live,
 }: {
@@ -215,6 +218,7 @@ export function AppRoutes({
   profile: ProfileClient;
   lists: ListsClient;
   items: ItemsClient;
+  photos: PhotosClient;
   invites: InvitesClient;
   live: LiveClient;
 }) {
@@ -236,7 +240,7 @@ export function AppRoutes({
       <style data-theme>{themeCss() + baseCss}</style>
       <AuthGate auth={auth} onSignedOut={forgetProfile} onSigningOut={forgetPerson} onReturn={goTo}>
         <FirstRunGate profile={profile}>
-          <SyncGate lists={lists} items={items}>
+          <SyncGate lists={lists} items={items} photos={photos}>
             <Screens invites={invites} live={live} />
           </SyncGate>
         </FirstRunGate>
@@ -275,6 +279,7 @@ export function App() {
         profile={amplifyProfile}
         lists={amplifyLists}
         items={amplifyItems}
+        photos={amplifyPhotos}
         invites={amplifyInvites}
         live={live}
       />

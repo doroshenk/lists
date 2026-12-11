@@ -1,6 +1,7 @@
 import { ApiProblem } from '../api/graphql';
 import type { ItemsClient } from '../items/items';
 import type { ListsClient } from '../lists/lists';
+import type { PhotosClient } from '../photos/photos';
 import type { Answer, Change, QueuedChange, Store } from '../store/store';
 
 /** A change the API said no to. */
@@ -40,12 +41,14 @@ interface SyncOptions {
   store: Store;
   lists: ListsClient;
   items: ItemsClient;
+  photos: PhotosClient;
 }
 
 const FIRST_WAIT = 5_000;
 const LONGEST_WAIT = 60_000;
 /** How long the API has to answer. Everything is safe to send again. */
 const PATIENCE = 30_000;
+const PHOTO_PATIENCE = 120_000;
 /** How often the API may go wrong with one change, so it cannot hold up the rest forever. */
 const MOST_TRIES = 5;
 
@@ -53,7 +56,7 @@ const MOST_TRIES = 5;
  * Everything happens in one loop: changes made here are sent in order, then what was asked for is
  * loaded. So what is loaded always has every change sent so far in it.
  */
-export function createSync({ store, lists, items }: SyncOptions): Sync {
+export function createSync({ store, lists, items, photos }: SyncOptions): Sync {
   const listeners = new Set<(refused: Refused) => void>();
   const statusListeners = new Set<() => void>();
   let status: SyncStatus = 'syncing';
@@ -127,10 +130,13 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
 
   const sendAll = async () => {
     for (;;) {
-      const [change] = await store.changes();
+      const changes = await store.changes();
+      // A photo takes a while, so it goes after everything else.
+      const change = changes.find(({ kind }) => kind !== 'photo') ?? changes[0];
       if (!change || stopped) return;
+      const patience = change.kind === 'photo' ? PHOTO_PATIENCE : PATIENCE;
       try {
-        await store.sent(change.seq, await answerTo(send(change)));
+        await store.sent(change.seq, await answerTo(send(change), patience));
       } catch (error) {
         await refuse(change, error);
       }
@@ -146,6 +152,11 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
       }
       case 'edit':
         return { saved: await items.edit(listId, change.itemId, change.changes, change.at) };
+      case 'photo': {
+        const { itemId, photo, at } = change;
+        const photoId = photo && (await photos.upload(listId, photo));
+        return { saved: await photos.set(listId, itemId, photoId, at) };
+      }
       case 'remove':
         await items.remove(listId, change.itemId);
         return { gone: [change.itemId] };
@@ -244,12 +255,12 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
 }
 
 /** Waits for the API, but not forever. */
-async function answerTo<T>(request: Promise<T>): Promise<T> {
+async function answerTo<T>(request: Promise<T>, patience = PATIENCE): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLong = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       reject(new ApiProblem('OFFLINE'));
-    }, PATIENCE);
+    }, patience);
   });
   try {
     return await Promise.race([request, tooLong]);

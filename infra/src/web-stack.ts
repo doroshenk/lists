@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import { API_HOST_PARAMETER, WEB_CONFIG_PARAMETER } from './api-stack';
 import { authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
+import { PHOTO_HOST_PARAMETER } from './photos-stack';
 
 export const WEB_DOMAINS: Record<Stage, string> = {
   dev: 'dev.lists.doroshenk.com',
@@ -37,13 +38,13 @@ export const WEB_DOMAINS: Record<Stage, string> = {
 
 // Only the app's own files may run. Inline styles are allowed because the theme is a <style>
 // element React renders.
-const contentSecurityPolicy = (hosts: string[]) =>
+const contentSecurityPolicy = (hosts: string[], photoHost: string) =>
   [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
-    `connect-src 'self' ${hosts.join(' ')}`,
+    `img-src 'self' data: blob: https://${photoHost}`,
+    `connect-src 'self' ${hosts.join(' ')} https://${photoHost}`,
     "manifest-src 'self'",
     "worker-src 'self'",
     "object-src 'none'",
@@ -119,6 +120,7 @@ export class WebStack extends Stack {
       }).getResponseField('Parameter.Value');
     };
     const config = readParameter('ReadWebConfig', WEB_CONFIG_PARAMETER);
+    const photoHost = readParameter('ReadPhotoHost', PHOTO_HOST_PARAMETER);
     const apiHost = readParameter('ReadApiHost', API_HOST_PARAMETER);
 
     const headers = new ResponseHeadersPolicy(this, 'SecurityHeaders', {
@@ -135,13 +137,16 @@ export class WebStack extends Stack {
           override: true,
         },
         contentSecurityPolicy: {
-          contentSecurityPolicy: contentSecurityPolicy([
-            `https://cognito-idp.${props.authRegion}.amazonaws.com`,
-            `https://${authDomain(props.stage, props.authRegion)}`,
-            `https://${apiHost}`,
-            // Live updates, from the same host but for one part of its name.
-            `wss://${Fn.join('appsync-realtime-api', Fn.split('appsync-api', apiHost))}`,
-          ]),
+          contentSecurityPolicy: contentSecurityPolicy(
+            [
+              `https://cognito-idp.${props.authRegion}.amazonaws.com`,
+              `https://${authDomain(props.stage, props.authRegion)}`,
+              `https://${apiHost}`,
+              // Live updates, from the same host but for one part of its name.
+              `wss://${Fn.join('appsync-realtime-api', Fn.split('appsync-api', apiHost))}`,
+            ],
+            photoHost,
+          ),
           override: true,
         },
       },

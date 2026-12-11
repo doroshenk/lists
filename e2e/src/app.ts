@@ -282,9 +282,10 @@ function pretendApi(displayName: string | null): PretendApi {
       return item;
     },
     photoUrls: () =>
-      [...items.values()].flatMap(({ photo }) =>
-        photo?.value ? [{ photoId: photo.value, url: `${PHOTO_URL}${String(photo.value)}` }] : [],
-      ),
+      [...items.values()].flatMap(({ photo }) => {
+        const photoId = photo?.value as string | null | undefined;
+        return photoId ? [{ photoId, url: `${PHOTO_URL}${photoId}` }] : [];
+      }),
     deleteItem: (variables) => {
       items.delete(variables.itemId as string);
       return variables.itemId;

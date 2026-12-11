@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Avatars } from '../lists/Avatars';
 import type { LiveClient } from '../live/live';
+import { usePhotoLinks } from '../photos/use-photo-links';
 import { StatusPill } from '../sync/StatusPill';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TopBar } from '../ui/TopBar';
@@ -34,6 +35,7 @@ function OpenList({ listId, live }: ListScreenProps & { listId: string }) {
   const listPath = `/lists/${listId}`;
   const open = useItems(listId, live);
   const { loaded, items } = open;
+  const links = usePhotoLinks(listId, items);
   const [checkedOpen, setCheckedOpen] = useState(false);
   const [clearing, setClearing] = useState<string[]>();
 
@@ -50,8 +52,10 @@ function OpenList({ listId, live }: ListScreenProps & { listId: string }) {
         <ItemDetail
           key={item.id}
           item={item}
-          onSave={(changes) => {
-            open.change(item, changes);
+          links={links}
+          onSave={(changes, photo) => {
+            if (Object.keys(changes).length > 0) open.change(item, changes);
+            if (photo !== undefined) open.setPhoto(item, photo);
             close();
           }}
           onDelete={() => {
@@ -87,6 +91,7 @@ function OpenList({ listId, live }: ListScreenProps & { listId: string }) {
           onDelete={() => {
             open.remove(item);
           }}
+          links={links}
           detailPath={`${listPath}/items/${item.id}`}
         />
       ))}

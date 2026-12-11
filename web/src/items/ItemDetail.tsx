@@ -7,8 +7,10 @@ import {
   validateItemQuantity,
 } from '@lists/shared';
 import { useState } from 'react';
+import { PhotoField } from '../photos/PhotoField';
+import type { PhotoLinks } from '../photos/use-photo-links';
 import { whenText } from './arrange';
-import type { Item, ItemChanges } from './items';
+import { photoOf, type Item, type ItemChanges } from './items';
 
 const SOMEONE_GONE = 'a former member';
 
@@ -22,14 +24,15 @@ type TextField = (typeof TEXTS)[number]['field'];
 
 interface ItemDetailProps {
   item: Item;
-  /** Called only if something changed. */
-  onSave: (changes: ItemChanges) => void;
+  links: PhotoLinks;
+  /** Called only if something changed. A photo of null takes off the one there was. */
+  onSave: (changes: ItemChanges, photo?: Blob | null) => void;
   onDelete: () => void;
   onClose: () => void;
 }
 
 /** Everything about one item (design/5-item-detail.png). */
-export function ItemDetail({ item, onSave, onDelete, onClose }: ItemDetailProps) {
+export function ItemDetail({ item, links, onSave, onDelete, onClose }: ItemDetailProps) {
   // As it was when it was opened, to tell what this person changed from what others did meanwhile.
   const [before] = useState(() => ({
     name: item.name?.value ?? '',
@@ -38,6 +41,10 @@ export function ItemDetail({ item, onSave, onDelete, onClose }: ItemDetailProps)
     starred: item.starred?.value ?? false,
   }));
   const [draft, setDraft] = useState(before);
+  /** The photo they have chosen, null to take off the one there was, or undefined for neither. */
+  const [photo, setPhoto] = useState<Blob | null>();
+  const [preparing, setPreparing] = useState(false);
+  const [photoProblem, setPhotoProblem] = useState<string>();
   const [bad, setBad] = useState<{ field: TextField; text: string }>();
 
   const save = () => {
@@ -54,8 +61,8 @@ export function ItemDetail({ item, onSave, onDelete, onClose }: ItemDetailProps)
     }
     if (draft.starred !== before.starred) changes.starred = draft.starred;
     setBad(undefined);
-    if (Object.keys(changes).length === 0) onClose();
-    else onSave(changes);
+    if (Object.keys(changes).length === 0 && photo === undefined) onClose();
+    else onSave(changes, photo);
   };
 
   const textProps = (field: TextField) => ({
@@ -82,7 +89,7 @@ export function ItemDetail({ item, onSave, onDelete, onClose }: ItemDetailProps)
           Cancel
         </button>
         <h1>Item</h1>
-        <button type="submit" className="done">
+        <button type="submit" className="done" disabled={preparing}>
           Done
         </button>
       </header>
@@ -113,6 +120,23 @@ export function ItemDetail({ item, onSave, onDelete, onClose }: ItemDetailProps)
         </div>
         <label htmlFor="item-note">Note</label>
         <textarea {...textProps('note')} rows={3} />
+        <PhotoField
+          photo={photo === undefined ? photoOf(item) : photo}
+          links={links}
+          itemName={before.name}
+          preparing={preparing}
+          onPreparing={setPreparing}
+          onChange={(chosen) => {
+            // Taking off a photo that was only just chosen leaves it as it was.
+            setPhoto(chosen === null && photoOf(item) === null ? undefined : chosen);
+          }}
+          onProblem={setPhotoProblem}
+        />
+        {photoProblem !== undefined && (
+          <p role="alert" className="problem">
+            {photoProblem}
+          </p>
+        )}
         <p className="history">
           Added by {item.addedByName ?? SOMEONE_GONE} · {whenText(item.created.at)}
         </p>

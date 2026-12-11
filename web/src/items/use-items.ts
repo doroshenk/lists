@@ -89,6 +89,10 @@ export function useItems(listId: string, live: LiveClient) {
       queue({ kind: 'edit', listId, itemId, changes, at: Date.now() });
     },
 
+    setPhoto({ id: itemId }: Item, photo: Blob | null) {
+      queue({ kind: 'photo', listId, itemId, photo, at: Date.now() });
+    },
+
     remove({ id: itemId }: Item) {
       queue({ kind: 'remove', listId, itemId });
     },
@@ -120,11 +124,14 @@ function refusedText({ change, code }: Refused, items: Item[]): string | undefin
   if (change.kind === 'remove')
     return code === 'ITEM_DELETED' ? undefined : `${name} could not be deleted. Try again.`;
   switch (code) {
+    case 'TOO_MANY_UPLOADS':
+      return `You have added too many photos in the last hour. Add the one of ${name} again later.`;
     case 'TOO_MANY_ITEMS':
       return `${name} was not added: the list already has 500 items to get.`;
     case 'ITEM_DELETED':
       return `Someone has deleted ${name}.`;
     default:
+      if (change.kind === 'photo') return `The photo of ${name} could not be saved. Try again.`;
       return `${name} could not be saved. Try again.`;
   }
 }
