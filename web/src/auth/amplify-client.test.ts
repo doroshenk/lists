@@ -271,16 +271,33 @@ describe('signOut', () => {
     amplify.confirmSignIn.mockResolvedValue(done);
     const auth = create();
     await auth.confirmCode({ email: 'alex@example.com', confirms: 'sign-in' }, '123456');
-    await auth.signOut();
+    await auth.signOut(vi.fn());
 
     expect(amplify.signOut).toHaveBeenCalledExactlyOnceWith();
     expect(auth.signedInWith()).toBeUndefined();
   });
 
+  it('forgets them before leaving, as the page may not be there afterwards', async () => {
+    localStorage.setItem('lists-signed-in-with', 'google');
+    const onLeaving = vi.fn();
+    amplify.signOut.mockImplementation(() => {
+      expect(onLeaving).toHaveBeenCalledOnce();
+      expect(localStorage.getItem('lists-signed-in-with')).toBeNull();
+      return new Promise(() => undefined);
+    });
+    void create().signOut(onLeaving);
+
+    await vi.waitFor(() => {
+      expect(amplify.signOut).toHaveBeenCalledOnce();
+    });
+  });
+
   it('needs a signal, as signing out of Google is done on its own page', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
 
-    await expect(create().signOut()).rejects.toMatchObject({ kind: 'offline' });
+    const onLeaving = vi.fn();
+    await expect(create().signOut(onLeaving)).rejects.toMatchObject({ kind: 'offline' });
+    expect(onLeaving).not.toHaveBeenCalled();
     expect(amplify.signOut).not.toHaveBeenCalled();
     vi.restoreAllMocks();
   });
@@ -288,7 +305,7 @@ describe('signOut', () => {
   it('reports a failure', async () => {
     amplify.signOut.mockRejectedValue(named('OAuthSignOutException'));
 
-    await expect(create().signOut()).rejects.toMatchObject({ kind: 'unknown' });
+    await expect(create().signOut(vi.fn())).rejects.toMatchObject({ kind: 'unknown' });
   });
 });
 
