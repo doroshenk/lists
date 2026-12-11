@@ -17,13 +17,19 @@ const dev = {
 };
 
 describe('buildApp', () => {
-  it('creates the deploy-role stack in Ohio and the web stack in Virginia', () => {
+  it('creates the Ohio stacks and the web stack in Virginia', () => {
     const app = buildApp(new App(), dev);
     const stacks = app.node.children.map((c) => c.node.id);
     const assembly = app.synth();
 
-    expect(stacks).toEqual(['Lists-dev-GitHubDeploy', 'Lists-dev-Web']);
-    expect(assembly.getStackByName('Lists-dev-GitHubDeploy').environment.region).toBe('us-east-2');
+    expect(stacks).toEqual([
+      'Lists-dev-GitHubDeploy',
+      'Lists-dev-Email',
+      'Lists-dev-Monitoring',
+      'Lists-dev-Web',
+    ]);
+    for (const name of ['Lists-dev-GitHubDeploy', 'Lists-dev-Email', 'Lists-dev-Monitoring'])
+      expect(assembly.getStackByName(name).environment.region).toBe('us-east-2');
     // CloudFront only accepts certificates from us-east-1.
     expect(assembly.getStackByName('Lists-dev-Web').environment.region).toBe('us-east-1');
   }, 60_000);
