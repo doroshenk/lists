@@ -9,15 +9,24 @@ import {
   WEB_CONFIG_PARAMETER,
 } from './api-stack';
 import { AuthStack, authDomain } from './auth-stack';
+import { MonitoringStack } from './monitoring-stack';
 import { PhotosStack } from './photos-stack';
 
 const synth = (stage: 'dev' | 'prod') => {
   const app = new App();
   const env = { account: '111111111111', region: 'us-east-2' };
+  const { alerts } = new MonitoringStack(app, `Lists-${stage}-Monitoring`, { stage, env });
   const { userPool, userPoolClient } = new AuthStack(app, `Lists-${stage}-Auth`, { stage, env });
   const { bucket: photos } = new PhotosStack(app, `Lists-${stage}-Photos`, { stage, env });
   return Template.fromStack(
-    new ApiStack(app, `Lists-${stage}-Api`, { stage, env, userPool, userPoolClient, photos }),
+    new ApiStack(app, `Lists-${stage}-Api`, {
+      stage,
+      env,
+      userPool,
+      userPoolClient,
+      photos,
+      alerts,
+    }),
   );
 };
 
@@ -57,6 +66,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Mutation', 'setListIcon'],
     ['Mutation', 'setListMuted'],
     ['Mutation', 'deleteAccount'],
+    ['Mutation', 'reportError'],
     ['Mutation', 'deleteList'],
     ['Query', 'items'],
     ['Mutation', 'addItem'],

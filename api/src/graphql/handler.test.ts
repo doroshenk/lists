@@ -42,6 +42,14 @@ describe('GraphQL handler', () => {
     ).toEqual({ id: 'u1', displayName: 'Alex' });
   });
 
+  it('notes what went wrong on a phone, and nothing about who it was', async () => {
+    const log = vi.spyOn(console, 'log').mockReturnValue();
+    const report = { name: 'TypeError', where: '/lists/:id', stack: 'a@/assets/index.js:1:2' };
+
+    expect(await makeHandler(new FakeDb())(request('Mutation', 'reportError', report))).toBe(true);
+    expect(log).toHaveBeenCalledExactlyOnceWith(`CLIENT_ERROR ${JSON.stringify(report)}`);
+  });
+
   it('deletes an account', async () => {
     const db = new FakeDb();
     db.put({ pk: 'USER#u1', sk: 'PROFILE', displayName: 'Alex' });
