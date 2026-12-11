@@ -1,11 +1,18 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ListAccountAliasesCommandOutput } from '@aws-sdk/client-iam';
 import { IAMClient, ListAccountAliasesCommand } from '@aws-sdk/client-iam';
-import { App } from 'aws-cdk-lib';
+import { App, Aspects } from 'aws-cdk-lib';
 import { AuthStack } from './auth-stack';
 import { EmailStack } from './email-stack';
 import { GitHubDeployStack, type Stage } from './github-deploy-stack';
+import { DefaultLogRetention } from './log-retention';
+import { MonitoringStack } from './monitoring-stack';
+import { WebStack } from './web-stack';
 
 export const REGION = 'us-east-2';
+/** CloudFront only takes certificates from us-east-1, so the web stack lives there. */
+export const WEB_REGION = 'us-east-1';
 
 /** An IAM client that does not depend on AWS_REGION or the profile's region being set. */
 export const createIamClient = (): IAMClient => new IAMClient({ region: REGION });
@@ -29,9 +36,15 @@ export async function fetchAccountAliases(client: {
  */
 export function buildApp(
   app: App,
-  options: { stage: unknown; account: string | undefined; accountAliases: string[] },
+  options: {
+    stage: unknown;
+    account: string | undefined;
+    accountAliases: string[];
+    /** The built web app, `web/dist`. */
+    webAssetPath: string;
+  },
 ): App {
-  const { stage, account, accountAliases } = options;
+  const { stage, account, accountAliases, webAssetPath } = options;
   if (!isStage(stage)) throw new Error(`Pass the stage with -c stage=dev or -c stage=prod`);
   if (!account) throw new Error('No AWS account: sign in to the stage account first');
   if (!accountAliases.includes(expectedAlias(stage)))
@@ -52,5 +65,19 @@ export function buildApp(
     stage,
     env: { account, region: REGION },
   }).addStackDependency(email);
+  new MonitoringStack(app, `Lists-${stage}-Monitoring`, {
+    stage,
+    env: { account, region: REGION },
+  });
+
+  if (!existsSync(join(webAssetPath, 'index.html')))
+    throw new Error(`No web app build at ${webAssetPath}: run pnpm exec vite build in web/ first`);
+  new WebStack(app, `Lists-${stage}-Web`, {
+    stage,
+    assetPath: webAssetPath,
+    env: { account, region: WEB_REGION },
+  });
+
+  Aspects.of(app).add(new DefaultLogRetention());
   return app;
 }

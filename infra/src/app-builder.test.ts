@@ -1,19 +1,40 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp, createIamClient, expectedAlias, fetchAccountAliases } from './app-builder';
 
-const dev = { stage: 'dev', account: '111111111111', accountAliases: ['doroshenk-lists-dev'] };
+const webBuild = mkdtempSync(join(tmpdir(), 'lists-web-'));
+writeFileSync(join(webBuild, 'index.html'), '<!doctype html><title>Lists</title>');
+mkdirSync(join(webBuild, 'assets'));
+
+const dev = {
+  stage: 'dev',
+  account: '111111111111',
+  accountAliases: ['doroshenk-lists-dev'],
+  webAssetPath: webBuild,
+};
 
 describe('buildApp', () => {
-  it('creates the deploy-role stack for the stage, in Ohio', () => {
+  it('creates the Ohio stacks and the web stack in Virginia', () => {
     const app = buildApp(new App(), dev);
     const stacks = app.node.children.map((c) => c.node.id);
+    const assembly = app.synth();
 
-    expect(stacks).toEqual(['Lists-dev-GitHubDeploy', 'Lists-dev-Email', 'Lists-dev-Auth']);
-    expect(app.synth().getStackByName('Lists-dev-GitHubDeploy').environment.region).toBe(
-      'us-east-2',
-    );
+    const ohio = ['GitHubDeploy', 'Email', 'Auth', 'Monitoring'].map((s) => `Lists-dev-${s}`);
+    expect(stacks).toEqual([...ohio, 'Lists-dev-Web']);
+    for (const name of ohio)
+      expect(assembly.getStackByName(name).environment.region).toBe('us-east-2');
+    // CloudFront only accepts certificates from us-east-1.
+    expect(assembly.getStackByName('Lists-dev-Web').environment.region).toBe('us-east-1');
   }, 60_000);
+
+  it('asks for the web app to be built first when there is no build', () => {
+    expect(() => buildApp(new App(), { ...dev, webAssetPath: join(webBuild, 'missing') })).toThrow(
+      /vite build/,
+    );
+  });
 
   it.each([undefined, 'staging'])('refuses an unknown stage (%s)', (stage) => {
     expect(() => buildApp(new App(), { ...dev, stage })).toThrow(/stage/);
