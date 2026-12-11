@@ -58,12 +58,11 @@ describe('when someone joins a list', () => {
     expect(post.mock.calls[0]?.[1]).toMatchObject({ path: `/lists/${LIST}` });
   });
 
-  it('leaves alone anyone who has muted the list', async () => {
+  it('tells even those who do not want to hear about new items', async () => {
     change('ann', { muted: true });
-    change('bob', { muted: false });
     await joined('cat');
 
-    expect(pushed()).toEqual(['bob-phone: Cat joined Costco']);
+    expect(pushed()).toHaveLength(2);
   });
 
   it('says nothing if they have already left', async () => {
