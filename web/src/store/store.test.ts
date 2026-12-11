@@ -79,9 +79,19 @@ describe('lists', () => {
 
     expect(await store.changes()).toHaveLength(1);
   });
+
+  it('keep one made since the others were asked for', async () => {
+    await store.saveLists([GROCERIES]);
+    await store.saveList(COSTCO);
+    await store.saveLists([], [GROCERIES.id]);
+
+    expect(await names()).toEqual(['Costco']);
+  });
 });
 
 describe('items', () => {
+  beforeEach(() => store.saveLists([GROCERIES, COSTCO]));
+
   it('are replaced all together', async () => {
     await store.saveItems(L1, [EGGS, MILK]);
     expect(await itemNames()).toEqual(['Eggs', 'Milk']);
@@ -98,12 +108,38 @@ describe('items', () => {
     expect(await itemNames('costco')).toEqual(['Eggs', 'Milk']);
   });
 
-  it('can be saved one at a time', async () => {
-    await store.saveItem(L1, EGGS);
-    await store.saveItem(L1, MILK);
-    await store.saveItem(L1, { ...EGGS, addedByName: 'Mo' });
+  it('are not kept for a list that has gone', async () => {
+    await store.forgetList(L1);
+    await store.saveItems(L1, [EGGS]);
 
-    expect(await store.items(L1)).toEqual([{ ...EGGS, addedByName: 'Mo' }, MILK]);
+    expect(await store.items(L1)).toEqual([]);
+  });
+});
+
+describe('a list that is open', () => {
+  it('is nothing until it is saved', async () => {
+    expect(await store.open(L1)).toBeUndefined();
+  });
+
+  it('has no items until some have loaded, which may be none', async () => {
+    await store.saveLists([GROCERIES]);
+    expect(await store.open(L1)).toEqual({ list: GROCERIES, items: undefined, changes: [] });
+    await store.saveItems(L1, []);
+    await store.saveLists([GROCERIES]);
+
+    expect(await store.open(L1)).toEqual({ list: GROCERIES, items: [], changes: [] });
+  });
+
+  it('has what is on it, and what is waiting to be sent', async () => {
+    await store.saveLists([GROCERIES, COSTCO]);
+    await store.saveItems(L1, [EGGS]);
+    await store.saveItems('costco', [MILK]);
+    await add(L1, 'a');
+    await add('costco', 'b');
+
+    const open = await store.open(L1);
+    expect(open?.items).toEqual([EGGS]);
+    expect(open?.changes.map(({ listId }) => listId)).toEqual([L1]);
   });
 });
 
@@ -120,6 +156,42 @@ describe('changes waiting to be sent', () => {
     await store.sent(first?.seq ?? 0);
 
     expect(await queued()).toEqual(['b']);
+  });
+
+  it('leave what the API made of them', async () => {
+    await store.saveLists([GROCERIES]);
+    await store.saveItems(L1, [EGGS, MILK]);
+    await add(L1, EGGS.id);
+    const [first] = await store.changes();
+    await store.sent(first?.seq ?? 0, { saved: { ...EGGS, addedByName: 'Mo' }, gone: [MILK.id] });
+
+    expect(await store.items(L1)).toEqual([{ ...EGGS, addedByName: 'Mo' }]);
+    expect(await queued()).toEqual([]);
+  });
+
+  it('take what else was waiting to be sent about items that are gone', async () => {
+    await store.saveLists([GROCERIES]);
+    for (const itemId of [EGGS.id, MILK.id]) {
+      await add(L1, itemId);
+      await store.savePhoto(photo(L1, itemId));
+    }
+    await store.queue({ kind: 'remove', listId: L1, itemId: 'id-Bread' });
+    await store.queue({ kind: 'clear', listId: L1, itemIds: [EGGS.id, MILK.id] });
+    const remove = (await store.changes()).find(({ kind }) => kind === 'remove');
+    await store.sent(remove?.seq ?? 0, { gone: [MILK.id] });
+
+    expect((await store.photos()).map(({ itemId }) => itemId)).toEqual([EGGS.id]);
+    expect(await queued()).toEqual([EGGS.id, '']);
+  });
+
+  it('leave nothing on a list that has gone meanwhile', async () => {
+    await store.saveLists([GROCERIES]);
+    await add(L1, EGGS.id);
+    const [first] = await store.changes();
+    await store.forgetList(L1);
+    await store.sent(first?.seq ?? 0, { saved: EGGS });
+
+    expect(await store.items(L1)).toEqual([]);
   });
 
   it('never share a number, even after the last one is sent', async () => {

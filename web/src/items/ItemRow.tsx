@@ -67,12 +67,12 @@ export function ItemRow({ item, onChange, onDelete, detailPath }: ItemRowProps) 
   );
 }
 
-const detailsText = ({ quantity, note, addedByName, created }: Item): string =>
+const detailsText = ({ quantity, note, addedByName, created, unsynced }: Item): string =>
   [
     quantity?.value,
     note?.value,
-    `Added by ${addedByName ?? SOMEONE_GONE}`,
-    age(created.at, Date.now()),
+    `Added by ${unsynced ? 'you' : (addedByName ?? SOMEONE_GONE)}`,
+    unsynced ? 'not synced yet' : age(created.at, Date.now()),
   ]
     .filter((part) => part)
     .join(' · ');

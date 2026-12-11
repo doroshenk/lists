@@ -14,6 +14,8 @@ export interface Item {
   addedByName: string | null;
   /** Null if it is not checked off, or for a former member. */
   checkedByName: string | null;
+  /** Set if it was added on this phone, and the API has not heard of it yet. */
+  unsynced?: true;
 }
 
 export interface NewItem {

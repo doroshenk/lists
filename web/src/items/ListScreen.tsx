@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { useProfile } from '../first-run/profile-context';
 import { Avatars } from '../lists/Avatars';
-import type { ListsClient } from '../lists/lists';
 import type { LiveClient } from '../live/live';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TopBar } from '../ui/TopBar';
@@ -10,13 +8,11 @@ import { AddItem } from './AddItem';
 import { arrange } from './arrange';
 import { ItemDetail } from './ItemDetail';
 import { FROM_LIST, ItemRow } from './ItemRow';
-import type { Item, ItemsClient } from './items';
+import type { Item } from './items';
 import { itemsCss } from './items-css';
 import { useItems } from './use-items';
 
 interface ListScreenProps {
-  lists: ListsClient;
-  items: ItemsClient;
   live: LiveClient;
 }
 
@@ -24,25 +20,18 @@ interface ListScreenProps {
 export const LIST_PATH = '/lists/:listId/items?/:itemId?';
 
 /** One list (design/4-list-view.png). */
-export function ListScreen(props: ListScreenProps) {
+export function ListScreen({ live }: ListScreenProps) {
   const { listId = '' } = useParams();
   // Going straight from one list to another starts afresh.
-  return <OpenList key={listId} listId={listId} {...props} />;
+  return <OpenList key={listId} listId={listId} live={live} />;
 }
 
-function OpenList({ listId, lists, items: client, live }: ListScreenProps & { listId: string }) {
-  const { displayName } = useProfile();
+function OpenList({ listId, live }: ListScreenProps & { listId: string }) {
   const { itemId } = useParams();
   const navigate = useNavigate();
   const state: unknown = useLocation().state;
   const listPath = `/lists/${listId}`;
-  const open = useItems({
-    listId,
-    lists,
-    items: client,
-    live,
-    displayName,
-  });
+  const open = useItems(listId, live);
   const { loaded, items } = open;
   const [checkedOpen, setCheckedOpen] = useState(false);
   const [clearing, setClearing] = useState<string[]>();
@@ -50,7 +39,6 @@ function OpenList({ listId, lists, items: client, live }: ListScreenProps & { li
   const item = items.find(({ id }) => id === itemId);
   if (loaded.is === 'ready' && item) {
     const close = () => {
-      open.explain(undefined);
       // Going back leaves the list in the history once, not twice.
       if ((state as typeof FROM_LIST | null)?.fromList) void navigate(-1);
       else void navigate(listPath, { replace: true });
@@ -61,8 +49,10 @@ function OpenList({ listId, lists, items: client, live }: ListScreenProps & { li
         <ItemDetail
           key={item.id}
           item={item}
-          problem={open.problem}
-          onSave={(changes) => open.change(item, changes)}
+          onSave={(changes) => {
+            open.change(item, changes);
+            close();
+          }}
           onDelete={() => {
             open.remove(item);
             close();
@@ -91,7 +81,7 @@ function OpenList({ listId, lists, items: client, live }: ListScreenProps & { li
           key={item.id}
           item={item}
           onChange={(changes) => {
-            void open.change(item, changes);
+            open.change(item, changes);
           }}
           onDelete={() => {
             open.remove(item);
@@ -208,7 +198,9 @@ function OpenList({ listId, lists, items: client, live }: ListScreenProps & { li
           items={items}
           problem={open.problem}
           onProblem={open.explain}
-          onAdd={(item) => open.add(item)}
+          onAdd={(item) => {
+            open.add(item);
+          }}
         />
       )}
       {clearing && (
@@ -222,7 +214,7 @@ function OpenList({ listId, lists, items: client, live }: ListScreenProps & { li
           confirmLabel="Delete"
           onConfirm={() => {
             setClearing(undefined);
-            void open.clearChecked(clearing);
+            open.clearChecked(clearing);
           }}
           onCancel={() => {
             setClearing(undefined);

@@ -1,11 +1,11 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router';
 import { createAmplifyAuth } from './auth/amplify-client';
 import { AuthGate } from './auth/AuthGate';
 import type { AuthClient } from './auth/client';
 import { amplifyProfile } from './first-run/amplify-profile';
 import { FirstRunGate } from './first-run/FirstRunGate';
-import { forgetProfile, type ProfileClient } from './first-run/profile';
+import { forgetProfile, recallProfile, type ProfileClient } from './first-run/profile';
 import { amplifyInvites } from './invites/amplify-invites';
 import { INVITE_PATH, type InvitesClient } from './invites/invites';
 import { InviteScreen } from './invites/InviteScreen';
@@ -20,6 +20,8 @@ import { ListSettingsScreen } from './lists/ListSettingsScreen';
 import { MyListsScreen } from './lists/MyListsScreen';
 import { NewListScreen } from './lists/NewListScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
+import { eraseMarked, markForErasing } from './store/erase';
+import { SyncGate } from './sync/SyncGate';
 import { themeCss } from './theme/tokens';
 import { PageHeader } from './ui/PageHeader';
 
@@ -159,6 +161,17 @@ function NotFoundPage() {
   );
 }
 
+/** Forgets whoever is signing out. Gives back a way to undo that. */
+function forgetPerson(): () => void {
+  const id = recallProfile(undefined)?.id;
+  const keep = id === undefined ? undefined : markForErasing(id);
+  const remember = forgetProfile();
+  return () => {
+    keep?.();
+    remember();
+  };
+}
+
 export function AppRoutes({
   auth,
   profile,
@@ -182,26 +195,33 @@ export function AppRoutes({
     [navigate],
   );
 
+  // Whatever there was no time for when they signed out.
+  useEffect(() => {
+    void eraseMarked();
+  }, []);
+
   return (
     <>
       <style data-theme>{themeCss() + baseCss}</style>
-      <AuthGate auth={auth} onSignedOut={forgetProfile} onReturn={goTo}>
+      <AuthGate auth={auth} onSignedOut={forgetProfile} onSigningOut={forgetPerson} onReturn={goTo}>
         <FirstRunGate profile={profile}>
-          <Routes>
-            <Route path="/" element={<MyListsScreen lists={lists} live={live} />} />
-            <Route path="/new" element={<NewListScreen lists={lists} />} />
-            <Route
-              path={LIST_PATH}
-              element={<ListScreen lists={lists} items={items} live={live} />}
-            />
-            <Route
-              path="/lists/:listId/settings"
-              element={<ListSettingsScreen lists={lists} invites={invites} />}
-            />
-            <Route path={INVITE_PATH} element={<InviteScreen invites={invites} lists={lists} />} />
-            <Route path="/settings" element={<SettingsScreen />} />
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
+          <SyncGate lists={lists} items={items}>
+            <Routes>
+              <Route path="/" element={<MyListsScreen lists={lists} live={live} />} />
+              <Route path="/new" element={<NewListScreen lists={lists} />} />
+              <Route path={LIST_PATH} element={<ListScreen live={live} />} />
+              <Route
+                path="/lists/:listId/settings"
+                element={<ListSettingsScreen lists={lists} invites={invites} />}
+              />
+              <Route
+                path={INVITE_PATH}
+                element={<InviteScreen invites={invites} lists={lists} />}
+              />
+              <Route path="/settings" element={<SettingsScreen />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </SyncGate>
         </FirstRunGate>
       </AuthGate>
     </>
