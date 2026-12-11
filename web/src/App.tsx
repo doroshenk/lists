@@ -101,6 +101,7 @@ a {
   background: var(--color-avatar-third);
 }
 .status-pill {
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -121,7 +122,11 @@ a {
   gap: 4px 10px;
   margin-top: 2px;
 }
+.my-lists .status-pill {
+  margin-bottom: 8px;
+}
 .top-bar .status-pill {
+  align-self: center;
   background: var(--color-surface-muted);
 }
 .confirm {
