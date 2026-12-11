@@ -1,0 +1,20 @@
+type Query {
+  "The signed-in person."
+  me: Me!
+}
+
+type Mutation {
+  "Fails with DISPLAY_NAME_REQUIRED or DISPLAY_NAME_TOO_LONG if the name breaks the rules."
+  updateDisplayName(displayName: String!): Me!
+}
+
+type Me {
+  id: ID!
+  "Null until first-run setup."
+  displayName: String
+}
+
+schema {
+  query: Query
+  mutation: Mutation
+}

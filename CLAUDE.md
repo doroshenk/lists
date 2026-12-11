@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy, the web hosting stack (S3 and CloudFront), the SES sending domain for sign-in codes, the Cognito user pool (Google and emailed codes; its triggers are in `api/src/auth`) and the alert topic (`Lists-<stage>-Monitoring`; every Lambda function gets a log group kept 14 days), and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode), photo compression (`web/src/photos`), the PWA basics (manifest, icons, and a service worker that stores the app shell so it opens offline) and sign-in (`web/src/auth`; screens use the `AuthClient` interface, and only `amplify-client.ts` touches Amplify). The rest of the API is not built yet.
+The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy, the web hosting stack (S3 and CloudFront), the SES sending domain for sign-in codes, the Cognito user pool (Google and emailed codes; its triggers are in `api/src/auth`), the GraphQL API (`Lists-<stage>-Api`: AppSync, one resolver Lambda and one DynamoDB table; so far `me` and `updateDisplayName`) and the alert topic (`Lists-<stage>-Monitoring`; every Lambda function gets a log group kept 14 days), and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode), photo compression (`web/src/photos`), the PWA basics (manifest, icons, and a service worker that stores the app shell so it opens offline) and sign-in (`web/src/auth`; screens use the `AuthClient` interface, and only `amplify-client.ts` touches Amplify). The rest of the API is not built yet.
 
 ## Commands
 
@@ -34,7 +34,7 @@ pnpm workspaces, each with its code and tests in `src/`:
 
 - `shared/` (`@lists/shared`): rules used by both the app and the backend, including merge and conflict logic.
 - `web/`: the React PWA.
-- `api/`: Lambda and AppSync resolver code.
+- `api/`: Lambda code. `schema.graphql` is the API; one function (`src/graphql/handler.ts`) answers every field, and each field is also listed in `infra/src/api-stack.ts`.
 - `infra/`: AWS CDK stacks.
 - `e2e/`: Playwright tests (`src/*.spec.ts`).
 

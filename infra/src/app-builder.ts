@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { ListAccountAliasesCommandOutput } from '@aws-sdk/client-iam';
 import { IAMClient, ListAccountAliasesCommand } from '@aws-sdk/client-iam';
 import { App, Aspects } from 'aws-cdk-lib';
+import { ApiStack } from './api-stack';
 import { AuthStack } from './auth-stack';
 import { EmailStack } from './email-stack';
 import { GitHubDeployStack, type Stage } from './github-deploy-stack';
@@ -66,6 +67,11 @@ export function buildApp(
     env: { account, region: REGION },
   });
   auth.addStackDependency(email);
+  new ApiStack(app, `Lists-${stage}-Api`, {
+    stage,
+    userPool: auth.userPool,
+    env: { account, region: REGION },
+  });
   new MonitoringStack(app, `Lists-${stage}-Monitoring`, {
     stage,
     env: { account, region: REGION },

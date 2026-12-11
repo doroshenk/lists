@@ -68,11 +68,10 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
       )
       .filter((s) => JSON.stringify(s.Action).includes('dynamodb:'));
 
-    expect(statements).toEqual([
-      expect.objectContaining({
-        Action: ['dynamodb:GetItem', 'dynamodb:UpdateItem'],
-        Resource: { 'Fn::GetAtt': [expect.stringMatching(/^Table/), 'Arn'] },
-      }),
+    expect(statements).toHaveLength(1);
+    expect(statements[0]?.Action).toEqual(['dynamodb:GetItem', 'dynamodb:UpdateItem']);
+    expect(statements[0]?.Resource).toEqual([
+      { 'Fn::GetAtt': [expect.stringMatching(/^Table/), 'Arn'] },
     ]);
   });
 
