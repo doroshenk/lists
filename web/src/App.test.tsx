@@ -56,6 +56,6 @@ describe('app shell', () => {
       .parseFromString(indexHtml, 'text/html')
       .querySelector('link[rel="apple-touch-icon"]');
 
-    expect(icon).toHaveAttribute('href', '/icons/apple-touch-icon.png');
+    expect(icon?.getAttribute('href')).toBe('/icons/apple-touch-icon.png');
   });
 });
