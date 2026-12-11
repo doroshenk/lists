@@ -29,6 +29,7 @@ export function fakeItem(name: string, parts: Parts = {}): Item {
     starred: starred === undefined ? null : field(true, starred),
     checked: checked === undefined ? null : field(true, checked),
     addedByName,
+    photo: null,
     checkedByName: checked === undefined ? null : 'Alex',
   };
 }

@@ -21,7 +21,6 @@ const add = (listId: string, itemId: string) =>
   store.queue({ kind: 'add', listId, itemId, name: 'Eggs', at: 1 });
 const queued = async () =>
   (await store.changes()).map((change) => ('itemId' in change ? change.itemId : ''));
-const photo = (listId: string, itemId: string) => ({ itemId, listId, photo: new Blob(['photo']) });
 
 describe('lists', () => {
   it('are empty at first', async () => {
@@ -50,7 +49,6 @@ describe('lists', () => {
     for (const { id } of [GROCERIES, COSTCO]) {
       await store.saveItems(id, [EGGS]);
       await add(id, 'eggs');
-      await store.savePhoto(photo(id, `${id}-eggs`));
     }
     await store.saveLists([COSTCO]);
 
@@ -58,7 +56,6 @@ describe('lists', () => {
     expect(await store.items(L1)).toEqual([]);
     expect(await store.items('costco')).toHaveLength(1);
     expect((await store.changes()).map(({ listId }) => listId)).toEqual(['costco']);
-    expect((await store.photos()).map(({ listId }) => listId)).toEqual(['costco']);
   });
 
   it('can be dropped one at a time', async () => {
@@ -171,6 +168,18 @@ describe('changes waiting to be sent', () => {
     expect(await queued()).toEqual(['b']);
   });
 
+  it('keep only the last photo put on an item', async () => {
+    const photo = (itemId: string, at: number) =>
+      store.queue({ kind: 'photo', listId: L1, itemId, photo: null, at });
+    await photo(EGGS.id, 1);
+    await photo(MILK.id, 2);
+    await add(L1, EGGS.id);
+    await photo(EGGS.id, 3);
+
+    const times = (await store.changes()).map((change) => ('at' in change ? change.at : 0));
+    expect(times).toEqual([2, 1, 3]);
+  });
+
   it('leave what the API made of them', async () => {
     await store.saveLists([GROCERIES]);
     await store.saveItems(L1, [EGGS, MILK]);
@@ -184,16 +193,13 @@ describe('changes waiting to be sent', () => {
 
   it('take what else was waiting to be sent about items that are gone', async () => {
     await store.saveLists([GROCERIES]);
-    for (const itemId of [EGGS.id, MILK.id]) {
-      await add(L1, itemId);
-      await store.savePhoto(photo(L1, itemId));
-    }
+    for (const itemId of [EGGS.id, MILK.id]) await add(L1, itemId);
+    await store.queue({ kind: 'photo', listId: L1, itemId: MILK.id, photo: null, at: 1 });
     await store.queue({ kind: 'remove', listId: L1, itemId: 'id-Bread' });
     await store.queue({ kind: 'clear', listId: L1, itemIds: [EGGS.id, MILK.id] });
     const remove = (await store.changes()).find(({ kind }) => kind === 'remove');
     await store.sent(remove?.seq ?? 0, { gone: [MILK.id] });
 
-    expect((await store.photos()).map(({ itemId }) => itemId)).toEqual([EGGS.id]);
     expect(await queued()).toEqual([EGGS.id, '']);
   });
 
@@ -215,20 +221,6 @@ describe('changes waiting to be sent', () => {
     const [second] = await store.changes();
 
     expect(second?.seq).not.toBe(first?.seq);
-  });
-});
-
-describe('photos waiting to be sent', () => {
-  it('are one to an item', async () => {
-    await store.savePhoto(photo(L1, 'eggs'));
-    await store.savePhoto(photo(L1, 'eggs'));
-    await store.savePhoto(photo(L1, 'milk'));
-    await store.forgetPhoto('milk');
-
-    const photos = await store.photos();
-    expect(photos).toHaveLength(1);
-    expect(photos[0]).toMatchObject({ listId: L1, itemId: 'eggs' });
-    expect(photos[0]?.photo).toBeDefined();
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeItem } from '../items/fake-items';
-import type { Item, ItemChanges } from '../items/items';
+import { photoOf, type Item, type ItemChanges } from '../items/items';
 import type { Change } from '../store/store';
 import { withPending } from './pending';
 
@@ -34,6 +34,7 @@ describe('what is shown while changes wait to be sent', () => {
         note: null,
         starred: null,
         checked: null,
+        photo: null,
         addedByName: 'John',
         checkedByName: null,
         unsynced: true,
@@ -45,6 +46,33 @@ describe('what is shown while changes wait to be sent', () => {
     const milk = { ...fakeItem('Milk'), id: 'milk' };
 
     expect(after([milk], add)).toEqual([milk]);
+  });
+
+  describe('when it is a photo', () => {
+    const photo = new Blob(['a photo']);
+    const put = (photo: Blob | null, at = NOW): Change => ({
+      kind: 'photo',
+      listId: 'l1',
+      itemId: EGGS.id,
+      photo,
+      at,
+    });
+    const old = { ...EGGS, photo: { value: 'p1', stamp: { at: NOW, by: 'u2' } } };
+
+    it('has the photo, or that there is none now', () => {
+      expect(photoOf(after([EGGS], put(photo))[0] ?? EGGS)).toBe(photo);
+      expect(photoOf(after([old], put(null))[0] ?? old)).toBeNull();
+      expect(photoOf(after([old], put(null), put(photo))[0] ?? old)).toBe(photo);
+    });
+
+    it('has the one that was there, if that was put there later', () => {
+      expect(photoOf(after([old], put(photo, NOW - 1))[0] ?? EGGS)).toBe('p1');
+    });
+
+    it('is on no other item', () => {
+      const milk = fakeItem('Milk');
+      expect(after([milk], put(photo))).toEqual([milk]);
+    });
   });
 
   it('has the fields changed here, and the rest as they were', () => {
