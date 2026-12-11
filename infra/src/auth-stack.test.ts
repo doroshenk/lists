@@ -102,9 +102,27 @@ describe.each(['dev', 'prod'] as const)('AuthStack (%s)', (stage) => {
     });
   });
 
-  it('runs the pre-signup and post-confirmation Lambdas', () => {
+  it('runs the pre-signup, pre-authentication and post-confirmation Lambdas', () => {
     built.hasResourceProperties('AWS::Cognito::UserPool', {
-      LambdaConfig: { PreSignUp: Match.anyValue(), PostConfirmation: Match.anyValue() },
+      LambdaConfig: {
+        PreSignUp: Match.anyValue(),
+        PreAuthentication: Match.anyValue(),
+        PostConfirmation: Match.anyValue(),
+      },
+    });
+  });
+
+  it('counts sign-ins in a table of their own, which forgets them', () => {
+    built.hasResourceProperties('AWS::DynamoDB::Table', {
+      BillingMode: 'PAY_PER_REQUEST',
+      TimeToLiveSpecification: { AttributeName: 'expiresAt', Enabled: true },
+    });
+    built.hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({ Action: 'dynamodb:UpdateItem', Effect: 'Allow' }),
+        ]),
+      },
     });
   });
 

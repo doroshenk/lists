@@ -62,6 +62,7 @@ describe.each(['dev', 'prod'] as const)('GitHubDeployStack (%s)', (stage) => {
         Resource: 'arn:aws:iam::111111111111:role/cdk-hnb659fds-*',
       },
       { Effect: 'Allow', Action: 'iam:ListAccountAliases', Resource: '*' },
+      { Effect: 'Allow', Action: 'lambda:GetAccountSettings', Resource: '*' },
     ]);
   });
 
