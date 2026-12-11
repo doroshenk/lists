@@ -403,6 +403,17 @@ describe('being back after a while', () => {
     expect(lists.load).toHaveBeenCalledOnce();
   });
 
+  it('brings the others up to date even if one keeps failing', async () => {
+    const load = vi.fn<ItemsClient['load']>((id) =>
+      id === L1 ? fails('SOMETHING_WENT_WRONG')() : Promise.resolve([EGGS]),
+    );
+    await start({ load }, { load: vi.fn(() => Promise.resolve([GROCERIES, COSTCO])) });
+    sync.wake();
+    for (let i = 0; i < 5; i += 1) await later(60_000);
+
+    expect(await names('costco')).toEqual(['Eggs']);
+  });
+
   it('takes away lists and items that have gone, and changes to them', async () => {
     await start(
       { load: () => Promise.resolve([]), edit: fails('ITEM_DELETED') },
