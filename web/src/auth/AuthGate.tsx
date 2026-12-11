@@ -11,11 +11,13 @@ interface AuthGateProps {
    * way to undo what it did, for when signing out fails.
    */
   onSignedOut: () => () => void;
+  /** Called with where they were when they left for Google, if they did. */
+  onReturn: (path: string) => void;
   children: ReactNode;
 }
 
 /** Shows the app to someone signed in, and the sign-in screen to everyone else. */
-export function AuthGate({ auth, onSignedOut, children }: AuthGateProps) {
+export function AuthGate({ auth, onSignedOut, onReturn, children }: AuthGateProps) {
   const [state, setState] = useState<StartResult | 'starting' | 'failed'>('starting');
 
   useEffect(() => {
@@ -24,6 +26,10 @@ export function AuthGate({ auth, onSignedOut, children }: AuthGateProps) {
     const show = (next: StartResult | 'failed') => {
       if (gone) return;
       if (next === 'signed-out' || next === 'google-failed') onSignedOut();
+      if (next !== 'redirecting' && next !== 'failed') {
+        const path = auth.takeReturnPath();
+        if (path !== undefined) onReturn(path);
+      }
       setState(next);
     };
     auth.start().then(show, () => {
@@ -32,7 +38,7 @@ export function AuthGate({ auth, onSignedOut, children }: AuthGateProps) {
     return () => {
       gone = true;
     };
-  }, [auth, onSignedOut, state]);
+  }, [auth, onSignedOut, onReturn, state]);
 
   switch (state) {
     case 'signed-in':

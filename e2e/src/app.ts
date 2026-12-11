@@ -154,6 +154,16 @@ interface PretendItem {
   checkedByName: string | null;
 }
 
+const COSTCO_INVITE = {
+  listId: '22222222-2222-4222-8222-222222222222',
+  listName: 'Costco',
+  icon: '📦',
+  activeCount: 12,
+  sentByName: 'Sam Jones',
+  expiresAt: Date.UTC(2030, 11, 5, 18),
+  alreadyMember: false,
+};
+
 type Variables = Record<string, unknown>;
 /** Answers to each field, by its name. */
 type PretendApi = Record<string, (variables: Variables) => unknown>;
@@ -252,6 +262,19 @@ function pretendApi(displayName: string | null): PretendApi {
       lists.splice(lists.indexOf(findList(variables)), 1);
       return variables.listId;
     },
+    createInvite: () => ({ token: 'a-token' }),
+    invite: () => ({
+      ...COSTCO_INVITE,
+      members: [{ ...me(), id: 'user-2', displayName: 'Sam Jones' }],
+    }),
+    acceptInvite: () => {
+      const { listId: id, listName: name, icon, activeCount } = COSTCO_INVITE;
+      const counts = { activeCount, starredCount: 0 };
+      const list: PretendList = { id, name, icon, role: 'member', ...counts, members: [me()] };
+      lists.push(list);
+      return list;
+    },
+    declineInvite: () => true,
     createList: (variables) => {
       const { id, name, icon } = variables as { id: string; name: string; icon: string };
       const counts = { activeCount: 0, starredCount: 0 };

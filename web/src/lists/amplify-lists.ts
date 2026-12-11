@@ -1,7 +1,7 @@
 import { graphql } from '../api/graphql';
 import type { List, ListsClient } from './lists';
 
-const LIST_FIELDS = `
+export const LIST_FIELDS = `
   id
   name
   icon

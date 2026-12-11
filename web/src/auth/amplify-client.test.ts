@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAmplifyAuth } from './amplify-client';
 import { AuthProblem } from './client';
 
@@ -53,6 +53,31 @@ beforeEach(() => {
   amplify.getCurrentUser.mockRejectedValue(named('UserUnAuthenticatedException'));
   amplify.signUp.mockResolvedValue({ nextStep: { signUpStep: 'CONFIRM_SIGN_UP' } });
   amplify.signIn.mockResolvedValue(codeSent);
+});
+
+describe('coming back from Google', () => {
+  afterEach(() => {
+    history.replaceState(null, '', '/');
+  });
+
+  it('remembers where they were, once', async () => {
+    history.replaceState(null, '', '/i/the-token');
+    await create().signInWithGoogle();
+    history.replaceState(null, '', '/');
+    const auth = create();
+
+    expect(auth.takeReturnPath()).toBe('/i/the-token');
+    expect(auth.takeReturnPath()).toBeUndefined();
+  });
+
+  it('forgets it when they could not leave', async () => {
+    history.replaceState(null, '', '/i/the-token');
+    amplify.signInWithRedirect.mockRejectedValue(named('NetworkError'));
+    const auth = create();
+    await expect(auth.signInWithGoogle()).rejects.toThrow();
+
+    expect(auth.takeReturnPath()).toBeUndefined();
+  });
 });
 
 describe('start', () => {

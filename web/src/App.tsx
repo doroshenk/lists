@@ -1,10 +1,14 @@
-import { BrowserRouter, Link, Route, Routes } from 'react-router';
+import { useCallback } from 'react';
+import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router';
 import { createAmplifyAuth } from './auth/amplify-client';
 import { AuthGate } from './auth/AuthGate';
 import type { AuthClient } from './auth/client';
 import { amplifyProfile } from './first-run/amplify-profile';
 import { FirstRunGate } from './first-run/FirstRunGate';
 import { forgetProfile, type ProfileClient } from './first-run/profile';
+import { amplifyInvites } from './invites/amplify-invites';
+import { INVITE_PATH, type InvitesClient } from './invites/invites';
+import { InviteScreen } from './invites/InviteScreen';
 import { amplifyItems } from './items/amplify-items';
 import type { ItemsClient } from './items/items';
 import { LIST_PATH, ListScreen } from './items/ListScreen';
@@ -158,22 +162,36 @@ export function AppRoutes({
   profile,
   lists,
   items,
+  invites,
 }: {
   auth: AuthClient;
   profile: ProfileClient;
   lists: ListsClient;
   items: ItemsClient;
+  invites: InvitesClient;
 }) {
+  const navigate = useNavigate();
+  const goTo = useCallback(
+    (path: string) => {
+      void navigate(path, { replace: true });
+    },
+    [navigate],
+  );
+
   return (
     <>
       <style data-theme>{themeCss() + baseCss}</style>
-      <AuthGate auth={auth} onSignedOut={forgetProfile}>
+      <AuthGate auth={auth} onSignedOut={forgetProfile} onReturn={goTo}>
         <FirstRunGate profile={profile}>
           <Routes>
             <Route path="/" element={<MyListsScreen lists={lists} />} />
             <Route path="/new" element={<NewListScreen lists={lists} />} />
             <Route path={LIST_PATH} element={<ListScreen lists={lists} items={items} />} />
-            <Route path="/lists/:listId/settings" element={<ListSettingsScreen lists={lists} />} />
+            <Route
+              path="/lists/:listId/settings"
+              element={<ListSettingsScreen lists={lists} invites={invites} />}
+            />
+            <Route path={INVITE_PATH} element={<InviteScreen invites={invites} lists={lists} />} />
             <Route path="/settings" element={<SettingsScreen />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
@@ -188,7 +206,13 @@ const auth = createAmplifyAuth();
 export function App() {
   return (
     <BrowserRouter>
-      <AppRoutes auth={auth} profile={amplifyProfile} lists={amplifyLists} items={amplifyItems} />
+      <AppRoutes
+        auth={auth}
+        profile={amplifyProfile}
+        lists={amplifyLists}
+        items={amplifyItems}
+        invites={amplifyInvites}
+      />
     </BrowserRouter>
   );
 }

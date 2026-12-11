@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProblem } from '../api/graphql';
+import { fakeInvites } from '../invites/fake-invites';
 import { fakeLists, GROCERIES } from './fake-lists';
 import type { List, ListsClient } from './lists';
 import { ListSettingsScreen } from './ListSettingsScreen';
@@ -25,7 +26,10 @@ const open = async (parts: Partial<ListsClient> = {}) => {
       <Routes>
         <Route path="/" element={<p>My Lists</p>} />
         <Route path={list} element={<p>The list</p>} />
-        <Route path="/lists/:listId/settings" element={<ListSettingsScreen lists={lists} />} />
+        <Route
+          path="/lists/:listId/settings"
+          element={<ListSettingsScreen lists={lists} invites={fakeInvites()} />}
+        />
       </Routes>
     </MemoryRouter>,
   );

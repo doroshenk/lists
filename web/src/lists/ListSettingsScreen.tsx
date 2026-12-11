@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ApiProblem } from '../api/graphql';
 import { saveFailedText } from '../first-run/name-problems';
+import type { InvitesClient } from '../invites/invites';
+import { InviteSomeone } from '../invites/InviteSomeone';
 import { settingsCss } from '../settings/settings-css';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TopBar } from '../ui/TopBar';
@@ -15,8 +17,13 @@ type Loaded = { is: 'loading' | 'failed' | 'gone' } | { is: 'ready'; list: List 
 
 const isGone = (error: unknown) => error instanceof ApiProblem && error.code === 'LIST_NOT_FOUND';
 
+interface ListSettingsScreenProps {
+  lists: ListsClient;
+  invites: InvitesClient;
+}
+
 /** One list's settings (design/6-list-settings.png). */
-export function ListSettingsScreen({ lists }: { lists: ListsClient }) {
+export function ListSettingsScreen({ lists, invites }: ListSettingsScreenProps) {
   const { listId = '' } = useParams();
   const [loaded, setLoaded] = useState<Loaded>({ is: 'loading' });
   const [attempt, setAttempt] = useState(1);
@@ -69,6 +76,13 @@ export function ListSettingsScreen({ lists }: { lists: ListsClient }) {
               onRenamed={(list) => {
                 setLoaded({ is: 'ready', list });
               }}
+              onGone={() => {
+                setLoaded({ is: 'gone' });
+              }}
+            />
+            <InviteSomeone
+              invites={invites}
+              list={loaded.list}
               onGone={() => {
                 setLoaded({ is: 'gone' });
               }}
