@@ -99,6 +99,8 @@ export interface ApiStackProps extends StackProps {
   photos: IBucket;
   /** Where alarms email John. */
   alerts: ITopic;
+  /** How many resolvers may run at once, if the account has room to set that aside. */
+  resolverConcurrency?: number | undefined;
 }
 
 /**
@@ -108,7 +110,7 @@ export interface ApiStackProps extends StackProps {
 export class ApiStack extends Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
-    const { stage, userPool, userPoolClient, photos, alerts } = props;
+    const { stage, userPool, userPoolClient, photos, alerts, resolverConcurrency } = props;
     const isProd = stage === 'prod';
 
     // docs/data-model.md explains what is in it.
@@ -162,7 +164,7 @@ export class ApiStack extends Stack {
       'dynamodb:Query',
     );
     pushKeys.secret.grantRead(sender);
-    sender.addEventSource(new SqsEventSource(pushQueue, { batchSize: 1 }));
+    sender.addEventSource(new SqsEventSource(pushQueue, { batchSize: 1, maxConcurrency: 2 }));
 
     // Its own, so alarms can count what it writes.
     const resolverLogs = new LogGroup(this, 'ResolverLogs', {
@@ -171,6 +173,7 @@ export class ApiStack extends Stack {
     });
     const resolver = new NodejsFunction(this, 'Resolver', {
       logGroup: resolverLogs,
+      reservedConcurrentExecutions: resolverConcurrency,
       entry: repoPath('api/src/graphql/handler.ts'),
       depsLockFilePath: repoPath('pnpm-lock.yaml'),
       runtime: Runtime.NODEJS_22_X,
@@ -262,6 +265,8 @@ export class ApiStack extends Stack {
       },
       introspectionConfig: IntrospectionConfig.DISABLED,
       queryDepthLimit: 5,
+      // Only top-level fields have resolvers, so the app never needs more than a few.
+      resolverCountLimit: 10,
     });
     const source = api.addLambdaDataSource('ResolverSource', resolver);
     for (const [typeName, fieldName] of FIELDS)

@@ -371,6 +371,7 @@ describe('problems', () => {
   });
 
   it('reports asking for too many codes, which the pre-authentication trigger refuses', async () => {
+    amplify.signUp.mockRejectedValue(named('UsernameExistsException'));
     amplify.signIn.mockRejectedValue(
       named('UserLambdaValidationException', 'PreAuthentication failed with error TOO_MANY_CODES.'),
     );

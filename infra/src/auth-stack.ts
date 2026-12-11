@@ -19,6 +19,7 @@ import {
   UserPoolEmail,
   UserPoolIdentityProviderGoogle,
 } from 'aws-cdk-lib/aws-cognito';
+import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
@@ -75,12 +76,13 @@ export class AuthStack extends Stack {
         timeout: Duration.seconds(10),
         bundling: { minify: true, sourceMap: true },
       });
-      fn.addToRolePolicy(
-        new PolicyStatement({
-          actions: actions.map((a) => `cognito-idp:${a}`),
-          resources: [`arn:aws:cognito-idp:${this.region}:${this.account}:userpool/*`],
-        }),
-      );
+      if (actions.length > 0)
+        fn.addToRolePolicy(
+          new PolicyStatement({
+            actions: actions.map((a) => `cognito-idp:${a}`),
+            resources: [`arn:aws:cognito-idp:${this.region}:${this.account}:userpool/*`],
+          }),
+        );
       return fn;
     };
     const preSignUp = trigger('PreSignUp', 'pre-signup', [
@@ -90,6 +92,18 @@ export class AuthStack extends Stack {
       'AdminSetUserPassword',
       'ListUsers',
     ]);
+    // How many sign-ins each person has started this hour, so codes can be limited. Rows go a day
+    // later.
+    const signIns = new Table(this, 'SignIns', {
+      partitionKey: { name: 'pk', type: AttributeType.STRING },
+      sortKey: { name: 'sk', type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: 'expiresAt',
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const preAuthentication = trigger('PreAuthentication', 'pre-authentication', []);
+    preAuthentication.addEnvironment('TABLE_NAME', signIns.tableName);
+    signIns.grant(preAuthentication, 'dynamodb:UpdateItem');
     const postConfirmation = trigger('PostConfirmation', 'post-confirmation', [
       'AdminSetUserPassword',
     ]);
@@ -113,7 +127,7 @@ export class AuthStack extends Stack {
         sesRegion: this.region,
         sesVerifiedDomain: EMAIL_DOMAINS[stage],
       }),
-      lambdaTriggers: { preSignUp, postConfirmation },
+      lambdaTriggers: { preSignUp, preAuthentication, postConfirmation },
       deletionProtection: isProd,
       removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });

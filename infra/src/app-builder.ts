@@ -2,6 +2,10 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ListAccountAliasesCommandOutput } from '@aws-sdk/client-iam';
 import { IAMClient, ListAccountAliasesCommand } from '@aws-sdk/client-iam';
+import {
+  GetAccountSettingsCommand,
+  type GetAccountSettingsCommandOutput,
+} from '@aws-sdk/client-lambda';
 import { App, Aspects } from 'aws-cdk-lib';
 import { ApiStack } from './api-stack';
 import { AuthStack } from './auth-stack';
@@ -31,6 +35,35 @@ export async function fetchAccountAliases(client: {
   return result.AccountAliases ?? [];
 }
 
+interface LambdaSettings {
+  send(command: GetAccountSettingsCommand): Promise<Partial<GetAccountSettingsCommandOutput>>;
+}
+
+/** How many functions the account may run at once, or undefined if Lambda will not say. */
+export async function fetchConcurrencyLimit(client: LambdaSettings): Promise<number | undefined> {
+  try {
+    const { AccountLimit } = await client.send(new GetAccountSettingsCommand({}));
+    return AccountLimit?.ConcurrentExecutions;
+  } catch {
+    // The deploy role may ask only once a deploy has given it the right to.
+    return undefined;
+  }
+}
+
+/** Lambda keeps 100 for functions with none set aside. */
+const UNRESERVED = 100;
+/** About 200 requests a second, far beyond a family, and a cap on what abuse can cost. */
+const RESOLVER_CONCURRENCY = 20;
+
+/**
+ * How many resolvers may run at once. A new account may run only 10 functions at all, which is
+ * a throttle already and leaves nothing to set aside.
+ */
+export const resolverConcurrencyFor = (limit: number | undefined): number | undefined =>
+  limit !== undefined && limit - RESOLVER_CONCURRENCY >= UNRESERVED
+    ? RESOLVER_CONCURRENCY
+    : undefined;
+
 /**
  * Builds the CDK app for one stage. The account comes from the caller's AWS credentials, so no
  * account number is ever written into this public repo. The account's alias must name the stage,
@@ -44,9 +77,11 @@ export function buildApp(
     accountAliases: string[];
     /** The built web app, `web/dist`. */
     webAssetPath: string;
+    /** How many functions the account may run at once, if Lambda said. */
+    concurrencyLimit?: number | undefined;
   },
 ): App {
-  const { stage, account, accountAliases, webAssetPath } = options;
+  const { stage, account, accountAliases, webAssetPath, concurrencyLimit } = options;
   if (!isStage(stage)) throw new Error(`Pass the stage with -c stage=dev or -c stage=prod`);
   if (!account) throw new Error('No AWS account: sign in to the stage account first');
   if (!accountAliases.includes(expectedAlias(stage)))
@@ -85,6 +120,7 @@ export function buildApp(
     userPoolClient: auth.userPoolClient,
     photos: photos.bucket,
     alerts,
+    resolverConcurrency: resolverConcurrencyFor(concurrencyLimit),
     env: { account, region: REGION },
   });
   // The web app's settings come from the API stack.

@@ -61,5 +61,9 @@ export class GitHubDeployStack extends Stack {
     role.addToPolicy(
       new PolicyStatement({ actions: ['iam:ListAccountAliases'], resources: ['*'] }),
     );
+    // So the app can see whether the account has room to set some Lambda concurrency aside.
+    role.addToPolicy(
+      new PolicyStatement({ actions: ['lambda:GetAccountSettings'], resources: ['*'] }),
+    );
   }
 }
