@@ -79,6 +79,7 @@ describe('a list', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Groceries' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Shared by John, Alex' })).toBeInTheDocument();
+    expect(await screen.findByText('Synced')).toBeInTheDocument();
   });
 
   it('puts starred items above the rest', async () => {

@@ -5,6 +5,7 @@ import { arrange } from '../items/arrange';
 import type { LiveClient } from '../live/live';
 import type { OpenList } from '../store/store';
 import { withPending } from '../sync/pending';
+import { StatusPill } from '../sync/StatusPill';
 import { useSync } from '../sync/sync-context';
 import { PageHeader } from '../ui/PageHeader';
 import { Avatars } from './Avatars';
@@ -56,6 +57,7 @@ export function MyListsScreen({ live }: MyListsScreenProps) {
   return (
     <main className="my-lists" aria-busy={!lists && !failed}>
       <style>{listsCss}</style>
+      <StatusPill />
       <PageHeader title="My Lists">
         <Link to="/settings" aria-label="Settings" className="icon-link">
           <svg

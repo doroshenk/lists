@@ -9,6 +9,9 @@ export interface Refused {
   code: string;
 }
 
+/** `offline` means that the API cannot be reached, for whatever reason. */
+export type SyncStatus = 'syncing' | 'synced' | 'offline';
+
 /** Keeps the phone's store and the API in step. */
 export interface Sync {
   /** Queues something done on this phone, to be sent as soon as there is a signal. */
@@ -23,6 +26,11 @@ export interface Sync {
    * everything up to date.
    */
   wake: () => void;
+  /** Call when the phone says there is no signal. */
+  lostSignal: () => void;
+  status: () => SyncStatus;
+  /** Calls `listener` when the status changes. Gives back a way to stop listening. */
+  onStatus: (listener: () => void) => () => void;
   /** Gives back a way to stop listening. */
   onRefused: (listener: (refused: Refused) => void) => () => void;
   stop: () => void;
@@ -45,6 +53,8 @@ const PATIENCE = 30_000;
  */
 export function createSync({ store, lists, items }: SyncOptions): Sync {
   const listeners = new Set<(refused: Refused) => void>();
+  const statusListeners = new Set<() => void>();
+  let status: SyncStatus = 'syncing';
   /** Whether to load which lists there are. */
   let listsWanted = false;
   /** Whether to load what is on all of them, once it is known which they are. */
@@ -60,11 +70,19 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
   let failures = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
 
+  const become = (next: SyncStatus) => {
+    if (status === next) return;
+    status = next;
+    for (const listener of statusListeners) listener();
+  };
+
   const run = async () => {
     askedAgain = true;
     if (running || stopped) return;
     running = true;
     clearTimeout(retry);
+    // Once something has failed, only its working shows that there is a signal.
+    if (status !== 'offline') become('syncing');
     let worked = true;
     while ((askedAgain || backlog.size > 0) && worked) {
       askedAgain = false;
@@ -78,6 +96,7 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
       for (const tell of telling) tell(worked);
     }
     running = false;
+    become(worked ? 'synced' : 'offline');
     if (worked) failures = 0;
     else {
       for (const tell of waiters.splice(0)) tell(false);
@@ -193,6 +212,19 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
       listsWanted = true;
       allWanted = true;
       void run();
+    },
+
+    lostSignal() {
+      become('offline');
+    },
+
+    status: () => status,
+
+    onStatus(listener) {
+      statusListeners.add(listener);
+      return () => {
+        statusListeners.delete(listener);
+      };
     },
 
     onRefused(listener) {

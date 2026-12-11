@@ -100,6 +100,35 @@ a {
 .avatars span:nth-child(3) {
   background: var(--color-avatar-third);
 }
+.status-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+.status-pill svg {
+  flex: none;
+}
+.top-bar .under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 2px;
+}
+.my-lists .status-pill {
+  margin-bottom: 8px;
+}
+.top-bar .status-pill {
+  align-self: center;
+  background: var(--color-surface-muted);
+}
 .confirm {
   box-sizing: border-box;
   width: calc(100% - 48px);
