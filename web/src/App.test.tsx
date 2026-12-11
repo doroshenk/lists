@@ -50,4 +50,12 @@ describe('app shell', () => {
 
     expect([...icons].map((icon) => icon.getAttribute('href'))).toEqual(['/logo.png', '/logo.svg']);
   });
+
+  it('uses its own icon on the iPhone home screen', () => {
+    const icon = new DOMParser()
+      .parseFromString(indexHtml, 'text/html')
+      .querySelector('link[rel="apple-touch-icon"]');
+
+    expect(icon).toHaveAttribute('href', '/icons/apple-touch-icon.png');
+  });
 });
