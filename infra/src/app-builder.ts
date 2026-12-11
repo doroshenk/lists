@@ -9,6 +9,7 @@ import { EmailStack } from './email-stack';
 import { GitHubDeployStack, type Stage } from './github-deploy-stack';
 import { DefaultLogRetention } from './log-retention';
 import { MonitoringStack } from './monitoring-stack';
+import { PhotosStack } from './photos-stack';
 import { WebStack } from './web-stack';
 
 export const REGION = 'us-east-2';
@@ -70,6 +71,10 @@ export function buildApp(
     env: { account, region: REGION },
   });
   auth.addStackDependency(email);
+  new PhotosStack(app, `Lists-${stage}-Photos`, {
+    stage,
+    env: { account, region: REGION },
+  });
   const api = new ApiStack(app, `Lists-${stage}-Api`, {
     stage,
     userPool: auth.userPool,
