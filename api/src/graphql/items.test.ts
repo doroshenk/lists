@@ -207,7 +207,30 @@ describe('editItem', () => {
         checkedByName: 'Bob',
         addedByName: 'Ann',
       });
-      expect(row()?.expiresAt).toBe(Math.floor((NOW - 500 + 48 * HOUR) / 1000));
+      expect(row()?.expiresAt).toBe((NOW + 48 * HOUR) / 1000);
+      expect(counts()).toEqual([0, 0]);
+    });
+
+    it('allows the whole 48 hours, however long ago the phone says it was', async () => {
+      await edit({ checked: true }, 'ann', NOW - 500);
+      vi.setSystemTime(NOW + HOUR);
+      await edit({ note: 'x' });
+      await edit({ checked: true }, 'ann', NOW - 500);
+      expect(row()?.expiresAt).toBe((NOW + 48 * HOUR) / 1000);
+
+      await add(id(2), 'Eggs', 'ann', 1);
+      await edit({ checked: true }, 'ann', 2, id(2));
+      expect(row(id(2))?.expiresAt).toBe((NOW + 49 * HOUR) / 1000);
+    });
+
+    it('hides it after 48 hours, even before DynamoDB deletes it', async () => {
+      await edit({ checked: true });
+      vi.setSystemTime(NOW + 48 * HOUR - 1000);
+      expect(await listItems(db, 'ann', LIST)).toHaveLength(1);
+
+      vi.setSystemTime(NOW + 48 * HOUR);
+      expect(await listItems(db, 'ann', LIST)).toEqual([]);
+      await expect(edit({ checked: false }, 'ann', NOW + HOUR)).rejects.toThrow('ITEM_DELETED');
       expect(counts()).toEqual([0, 0]);
     });
 

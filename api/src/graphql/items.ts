@@ -71,6 +71,7 @@ export async function listItems(db: Db, userId: string, listId: string): Promise
     ConsistentRead: true,
   });
   const items = rows
+    .filter((row) => !hasExpired(row))
     .map((row) => stateOf(row, String(row.sk).slice('ITEM#'.length)))
     .filter((item) => item !== null);
   return forApp(
@@ -173,7 +174,7 @@ async function changeItem<T extends ItemState | null>(
         ConsistentRead: true,
       }),
     );
-    const before = row ? stateOf(row, itemId) : null;
+    const before = row && !hasExpired(row) ? stateOf(row, itemId) : null;
     const after = change(before);
     if (!after || JSON.stringify(after) === JSON.stringify(before)) return after;
 
@@ -198,7 +199,7 @@ async function save(
 ): Promise<void> {
   const version = Number(row?.version ?? 0);
   const { id, ...state } = after;
-  const expiresAt = expiryOf(after);
+  const expiresAt = expiryOf(after, before, row);
   const put = {
     TableName: db.tableName,
     Item: {
@@ -269,11 +270,23 @@ const marker = ({ id, created }: ItemState): ItemState => ({
   fields: {},
 });
 
-/** When DynamoDB should delete the item, in seconds since 1970. */
-function expiryOf({ deleted, fields }: ItemState): number | null {
-  if (deleted) return Math.floor(Date.now() / 1000) + DELETED_KEPT_SECONDS;
-  if (!fields.checked?.value) return null;
-  return Math.floor(fields.checked.stamp.at / 1000) + CHECKED_KEPT_SECONDS;
+const nowInSeconds = (): number => Math.floor(Date.now() / 1000);
+
+/** DynamoDB takes up to two days to delete a row that has expired. */
+const hasExpired = ({ expiresAt }: Row): boolean =>
+  typeof expiresAt === 'number' && expiresAt <= nowInSeconds();
+
+/**
+ * When the item should go, in seconds since 1970. By the server's clock, so that a phone with the
+ * wrong time, or one that was offline, cannot make a checked item go at once.
+ */
+function expiryOf(after: ItemState, before: ItemState | null, row: Row | undefined): number | null {
+  if (after.deleted) return nowInSeconds() + DELETED_KEPT_SECONDS;
+  if (!isChecked(after)) return null;
+  const same = JSON.stringify(after.fields.checked) === JSON.stringify(before?.fields.checked);
+  return same && typeof row?.expiresAt === 'number'
+    ? row.expiresAt
+    : nowInSeconds() + CHECKED_KEPT_SECONDS;
 }
 
 const stateOf = (row: Row, id: string): ItemState | null => sanitizeItem({ ...row, id });

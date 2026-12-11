@@ -34,10 +34,9 @@ something is always checked against the table itself.
 ## Expiry
 
 DynamoDB deletes a row some time after the moment in `expiresAt` (seconds since 1970), usually
-within two days. Until it does, reads must treat an expired invite as gone; a checked item may
-stay visible (docs/plan.md accepts this).
+within two days. Until it does, the server treats the row as gone.
 
-- **Checked items:** 48 hours after being checked off. Unchecking removes `expiresAt`.
+- **Checked items:** 48 hours after the server hears they were checked off. Unchecking removes `expiresAt`.
 - **Deleted items**, including ones cleared with "Clear checked items": the row stays for 30 days, holding only its id, `created` and `deleted`, so
   that a phone that was offline cannot bring the item back.
 
