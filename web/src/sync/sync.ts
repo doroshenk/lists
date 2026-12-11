@@ -97,7 +97,13 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
     const here = new Set((await store.lists()).map(({ id }) => id));
     const [next] = listIds.size > 0 || askedAgain ? [] : backlog;
     for (const id of next === undefined ? listIds : [next]) {
-      if (here.has(id)) await loadItems(id);
+      try {
+        if (here.has(id)) await loadItems(id);
+      } catch (error) {
+        // To the back of the backlog, so that one list failing cannot hold up the others.
+        if (backlog.delete(id)) backlog.add(id);
+        throw error;
+      }
       backlog.delete(id);
     }
   };
