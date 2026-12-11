@@ -19,7 +19,7 @@ export function SettingsScreen() {
   return (
     <div className="settings">
       <style>{settingsCss}</style>
-      <div className="bar">
+      <header className="bar">
         <Link to="/" aria-label="Back to My Lists">
           <svg
             width="24"
@@ -37,7 +37,7 @@ export function SettingsScreen() {
         </Link>
         <h1>Settings</h1>
         <img src="/logo.svg" alt="Lists" width={32} height={32} />
-      </div>
+      </header>
       <main>
         <h2>Profile</h2>
         <DisplayName />
