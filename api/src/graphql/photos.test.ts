@@ -1,4 +1,9 @@
-import { CopyObjectCommand, DeleteObjectsCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  CopyObjectCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { describe, expect, it, vi } from 'vitest';
 import { s3Photos } from './photos';
 
@@ -9,6 +14,11 @@ const client = new S3Client({
 const photos = s3Photos(client, 'bucket');
 const s3 = () => vi.spyOn(client, 'send') as unknown as ReturnType<typeof vi.fn>;
 const failWith = (name: string) => Object.assign(new Error(name), { name });
+/** What S3 answers when asked for the start of a file. */
+const startingWith = (...bytes: number[]) => ({
+  Body: { transformToByteArray: () => Promise.resolve(new Uint8Array(bytes)) },
+});
+const JPEG = [0xff, 0xd8, 0xff];
 
 describe('starting an upload', () => {
   const start = async () => {
@@ -45,17 +55,32 @@ describe('starting an upload', () => {
 });
 
 describe('copying', () => {
-  it('copies a photo within the bucket', async () => {
-    const send = s3().mockResolvedValueOnce({});
+  it('copies a photo within the bucket, once it has seen that it is a JPEG', async () => {
+    const send = s3()
+      .mockResolvedValueOnce(startingWith(...JPEG))
+      .mockResolvedValueOnce({});
 
     expect(await photos.copy('uploads/ann/1', 'photos/l/i/1')).toBe(true);
-    const command = send.mock.calls[0]?.[0] as CopyObjectCommand;
+    const looked = send.mock.calls[0]?.[0] as GetObjectCommand;
+    expect(looked).toBeInstanceOf(GetObjectCommand);
+    expect(looked.input).toEqual({ Bucket: 'bucket', Key: 'uploads/ann/1', Range: 'bytes=0-2' });
+    const command = send.mock.calls[1]?.[0] as CopyObjectCommand;
     expect(command).toBeInstanceOf(CopyObjectCommand);
     expect(command.input).toMatchObject({
       Bucket: 'bucket',
       CopySource: 'bucket/uploads/ann/1',
       Key: 'photos/l/i/1',
     });
+  });
+
+  it.each([
+    ['a PNG', [0x89, 0x50, 0x4e]],
+    ['text', [0x68, 0x69]],
+  ])('treats %s as no photo, and copies nothing', async (_, bytes) => {
+    const send = s3().mockResolvedValueOnce(startingWith(...bytes));
+
+    expect(await photos.copy('uploads/ann/1', 'photos/l/i/1')).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('says so if there is no such photo', async () => {
