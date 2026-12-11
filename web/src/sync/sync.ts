@@ -199,9 +199,17 @@ async function answerTo<T>(request: Promise<T>): Promise<T> {
 const codeOf = (error: unknown): string => (error instanceof ApiProblem ? error.code : 'UNKNOWN');
 
 /**
- * Whether a problem is the API refusing the change, rather than failing to answer. When the API
- * goes wrong the change is kept, however long that lasts: dropping it would lose someone's work,
- * and the alarms say when the API keeps failing.
+ * Whether the API refused the change for good. Anything else, such as no answer, a lapsed sign-in,
+ * the API going wrong or a code this app does not know, keeps the change to try again, however long
+ * that lasts: dropping it would lose someone's work, and the alarms say when the API keeps failing.
  */
-const NOT_REFUSALS = new Set(['OFFLINE', 'UNKNOWN', 'SOMETHING_WENT_WRONG']);
-const isRefusal = (code: string): boolean => /^[A-Z_]+$/.test(code) && !NOT_REFUSALS.has(code);
+const REFUSALS = new Set([
+  'LIST_NOT_FOUND',
+  'ITEM_DELETED',
+  'ITEM_ID_INVALID',
+  'NOT_ALLOWED',
+  'TIME_INVALID',
+  'TOO_MANY_ITEMS',
+]);
+const isRefusal = (code: string): boolean =>
+  REFUSALS.has(code) || /^[A-Z_]+_(REQUIRED|TOO_LONG)$/.test(code);
