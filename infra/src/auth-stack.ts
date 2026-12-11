@@ -36,6 +36,9 @@ export const AUTH_DOMAIN_PREFIXES: Record<Stage, string> = {
 /** Secrets Manager secret, set by hand, holding `{ "clientId": ..., "clientSecret": ... }`. */
 export const GOOGLE_OAUTH_SECRET = 'lists/google-oauth';
 
+/** The role for the nightly tests, in dev only. */
+export const E2E_ROLE_NAME = 'lists-e2e';
+
 export const authDomain = (stage: Stage, region: string): string =>
   `${AUTH_DOMAIN_PREFIXES[stage]}.auth.${region}.amazoncognito.com`;
 
@@ -169,7 +172,7 @@ export class AuthStack extends Stack {
     // users, so it can reach any dev account; there is no such role in prod.
     if (!isProd) {
       const role = new Role(this, 'E2eRole', {
-        roleName: 'lists-e2e',
+        roleName: E2E_ROLE_NAME,
         maxSessionDuration: Duration.hours(1),
         assumedBy: gitHubWorkflow(gitHubProviderArn(this.account), stage, 'nightly.yml'),
       });

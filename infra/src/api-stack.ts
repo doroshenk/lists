@@ -9,11 +9,12 @@ import {
 } from 'aws-cdk-lib/aws-appsync';
 import type { IUserPool, IUserPoolClient } from 'aws-cdk-lib/aws-cognito';
 import { AttributeType, BillingMode, StreamViewType, Table } from 'aws-cdk-lib/aws-dynamodb';
+import { PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
-import { authDomain } from './auth-stack';
+import { E2E_ROLE_NAME, authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
 
 const repoPath = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -26,6 +27,12 @@ export const WEB_CONFIG_PARAMETER = '/lists/web-settings';
 
 /** SSM parameter holding the API's host, for the web app's content security policy. */
 export const API_HOST_PARAMETER = '/lists/api-host';
+
+/** SSM parameter holding the table's name, for the nightly tests. Dev only. */
+export const TABLE_NAME_PARAMETER = '/lists/table-name';
+
+/** The list those tests share with a test user. e2e/src/dev/test-member.ts has it too. */
+export const E2E_LIST_ID = '00000000-0000-4000-8000-000000000e2e';
 
 /** Every field api/src/graphql/handler.ts answers. */
 const FIELDS = [
@@ -128,6 +135,33 @@ export class ApiStack extends Stack {
       parameterName: API_HOST_PARAMETER,
       stringValue: Fn.select(2, Fn.split('/', api.graphqlUrl)),
     });
+
+    // The nightly tests need a list with a member who is not its owner. They put that one row in
+    // the table themselves, and can write to no other list.
+    if (!isProd) {
+      const tableName = new StringParameter(this, 'TableName', {
+        parameterName: TABLE_NAME_PARAMETER,
+        stringValue: table.tableName,
+      });
+      const role = Role.fromRoleName(this, 'E2eRole', E2E_ROLE_NAME);
+      role.addToPrincipalPolicy(
+        new PolicyStatement({
+          actions: ['ssm:GetParameter'],
+          resources: [tableName.parameterArn],
+        }),
+      );
+      role.addToPrincipalPolicy(
+        new PolicyStatement({
+          actions: ['dynamodb:PutItem'],
+          resources: [table.tableArn],
+          conditions: {
+            'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': [`LIST#${E2E_LIST_ID}`] },
+            // Without this, a request that named no keys would get through.
+            Null: { 'dynamodb:LeadingKeys': 'false' },
+          },
+        }),
+      );
+    }
 
     new CfnOutput(this, 'GraphqlUrl', { value: api.graphqlUrl });
   }
