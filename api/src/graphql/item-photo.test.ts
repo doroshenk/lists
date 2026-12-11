@@ -152,6 +152,37 @@ describe('setItemPhoto', () => {
     expect(inBucket()).toEqual([kept(P1)]);
   });
 
+  it.each([
+    ['replaced', P2],
+    ['taken off', null],
+  ])('can be sent twice even if the photo has since been %s', async (_, later) => {
+    uploaded(P1);
+    await set(P1);
+    vi.setSystemTime(NOW + 10);
+    if (later !== null) uploaded(later, 'bob');
+    await set(later, NOW + 5, 'bob');
+
+    expect(await set(P1)).toMatchObject({ photo: { value: later } });
+    expect(inBucket()).toEqual(later === null ? [] : [kept(later)]);
+  });
+
+  it('still refuses a photo that never arrived, when it would have been the newest', async () => {
+    vi.setSystemTime(NOW + 20);
+    uploaded(P2, 'bob');
+    await set(P2, NOW + 5, 'bob');
+
+    await expect(set(P1, NOW + 10)).rejects.toThrow('PHOTO_NOT_FOUND');
+  });
+
+  it('keeps the photo that is there when it refuses one that never arrived', async () => {
+    uploaded(P1);
+    await set(P1);
+
+    await expect(set(P2, NOW + 1)).rejects.toThrow('PHOTO_NOT_FOUND');
+    expect(await photo()).toBe(P1);
+    expect(inBucket()).toEqual([kept(P1)]);
+  });
+
   it('leaves a photo that someone else put there later, and deletes this one', async () => {
     vi.setSystemTime(NOW + 10);
     uploaded(P2, 'bob');

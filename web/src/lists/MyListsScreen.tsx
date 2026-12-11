@@ -1,12 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { useProfile } from '../first-run/profile-context';
+import { coalesced } from '../live/coalesced';
+import type { LiveClient } from '../live/live';
 import { PageHeader } from '../ui/PageHeader';
 import { Avatars } from './Avatars';
 import type { List, ListsClient } from './lists';
 import { listsCss } from './lists-css';
 
+interface MyListsScreenProps {
+  lists: ListsClient;
+  live: LiveClient;
+}
+
 /** Home: every list the person is on (design/3-my-lists.png). */
-export function MyListsScreen({ lists: client }: { lists: ListsClient }) {
+export function MyListsScreen({ lists: client, live }: MyListsScreenProps) {
+  const { id: userId } = useProfile();
   const [lists, setLists] = useState<List[]>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(1);
@@ -26,6 +35,30 @@ export function MyListsScreen({ lists: client }: { lists: ListsClient }) {
       gone = true;
     };
   }, [client, attempt]);
+
+  const refresh = useMemo(
+    () =>
+      coalesced(async () => {
+        try {
+          setLists(await client.load());
+          setFailed(false);
+        } catch {
+          // What is shown will do until the next change, or until there is a signal.
+        }
+      }),
+    [client],
+  );
+  useEffect(() => live.watchMyLists(userId, refresh), [live, userId, refresh]);
+
+  // Each list, for how many items are on it.
+  const listIds = (lists ?? []).map(({ id }) => id).join(' ');
+  useEffect(() => {
+    const ids = listIds.split(' ').filter(Boolean);
+    const stops = ids.map((id) => live.watchList(id, refresh));
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [live, listIds, refresh]);
 
   return (
     <main className="my-lists" aria-busy={!lists && !failed}>
