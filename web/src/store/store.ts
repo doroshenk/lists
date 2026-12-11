@@ -31,11 +31,12 @@ export interface Store {
   forgetList: (listId: string) => Promise<void>;
 
   items: (listId: string) => Promise<Item[]>;
-  /** Replaces everything on a list. */
+  /**
+   * Replaces everything on a list with what the API has. Changes made on the phone are not item
+   * rows: they wait in the outbox, which is sent before items are loaded again.
+   */
   saveItems: (listId: string, items: Item[]) => Promise<void>;
   saveItem: (listId: string, item: Item) => Promise<void>;
-  /** Drops items, and everything waiting to be sent about them. */
-  forgetItems: (listId: string, itemIds: string[]) => Promise<void>;
 
   /** Changes the API has not heard about, oldest first. */
   changes: () => Promise<QueuedChange[]>;
@@ -69,6 +70,7 @@ class Tables extends Dexie {
       members: '[listId+id], listId',
       items: '[listId+id], listId',
       outbox: '++seq, listId',
+      // Item ids are UUIDs made with the item, so one never names items on two lists.
       photos: 'itemId, listId',
     });
   }
@@ -141,19 +143,6 @@ export function openStore(userId: string): Store {
     async saveItem(listId, item) {
       await db.items.put({ ...item, listId });
     },
-
-    forgetItems: (listId, itemIds) =>
-      together(async () => {
-        await db.items.bulkDelete(itemIds.map((id): [string, string] => [listId, id]));
-        await db.photos.bulkDelete(itemIds);
-        await db.outbox
-          .where({ listId })
-          .filter((row) => {
-            const change = row as QueuedChange;
-            return change.kind !== 'clear' && itemIds.includes(change.itemId);
-          })
-          .delete();
-      }),
 
     async changes() {
       return (await db.outbox.orderBy('seq').toArray()) as QueuedChange[];

@@ -98,26 +98,12 @@ describe('items', () => {
     expect(await itemNames('costco')).toEqual(['Eggs', 'Milk']);
   });
 
-  it('can be saved and dropped one at a time', async () => {
+  it('can be saved one at a time', async () => {
     await store.saveItem(L1, EGGS);
     await store.saveItem(L1, MILK);
     await store.saveItem(L1, { ...EGGS, addedByName: 'Mo' });
-    await store.forgetItems(L1, [MILK.id, 'another']);
 
-    expect(await store.items(L1)).toEqual([{ ...EGGS, addedByName: 'Mo' }]);
-  });
-
-  it('take what was waiting to be sent about them when they go', async () => {
-    for (const itemId of [EGGS.id, MILK.id]) {
-      await add(L1, itemId);
-      await store.savePhoto(photo(L1, itemId));
-    }
-    await store.queue({ kind: 'clear', listId: L1, itemIds: [EGGS.id, MILK.id] });
-    await store.forgetItems(L1, [MILK.id]);
-
-    expect((await store.photos()).map(({ itemId }) => itemId)).toEqual([EGGS.id]);
-    expect((await store.changes()).map((change) => change.kind)).toEqual(['add', 'clear']);
-    expect(await queued()).toContain(EGGS.id);
+    expect(await store.items(L1)).toEqual([{ ...EGGS, addedByName: 'Mo' }, MILK]);
   });
 });
 
