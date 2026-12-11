@@ -16,13 +16,13 @@ Run from the repo root (Node 22.12+ or 24, pnpm 10).
 - `pnpm coverage`: tests with the coverage gates (80% of lines overall, 100% in `shared/`).
 - `pnpm lint`, `pnpm typecheck`, `pnpm format:check` (`pnpm format` fixes).
 - Web app, from `web/`: `pnpm exec vite` (dev server, which signs in to dev's Cognito) and `pnpm exec vite build`.
-- Playwright, from `e2e/`: `pnpm exec playwright test` (it builds and serves the web app itself, with a pretend backend from `src/app.ts`; run `pnpm exec playwright install chromium webkit` once first; add `--project=iphone` or `--project=android` for one phone). Add every new screen to `accessibility.spec.ts`. CI does not run it yet (LST-017).
+- Playwright, from `e2e/`: `pnpm exec playwright test` (it builds and serves the web app itself, with a pretend backend from `src/app.ts`; run `pnpm exec playwright install chromium webkit` once first; add `--project=iphone` or `--project=android` for one phone). Add every new screen to `accessibility.spec.ts`.
 - Web component tests run in jsdom: start the file with `// @vitest-environment jsdom`, import `@testing-library/jest-dom/vitest`, and call `afterEach(cleanup)` (Vitest globals are off).
 - CDK, from `infra/`: `pnpm exec cdk synth -c stage=dev` (or `deploy`, `diff`). Every command needs `-c stage=dev` or `-c stage=prod` and AWS credentials for that account through the environment, for example `AWS_PROFILE=lists-dev` (the app itself reads the account alias, so `--profile` alone is not enough). The app refuses to run unless the account's IAM alias is `doroshenk-lists-<stage>`. The account number comes from the credentials and is never written into the repo. Region: us-east-2, except the web stack (`Lists-<stage>-Web`), which is in us-east-1 because CloudFront takes certificates only from there. Build the web app (`pnpm exec vite build` in `web/`) before any CDK command: the app uploads `web/dist` and refuses to run without it.
 
 Set by hand in each account before its first deploy (never in the repo): the SSM parameter `/lists/alert-email` (`aws ssm put-parameter --name /lists/alert-email --type String --value ADDRESS`), which the alert topic emails; then confirm the subscription email AWS sends. The Cognito pool also needs the SES domain verified (its stack outputs the DKIM records for Network Solutions) and the Google client in the Secrets Manager secret `lists/google-oauth`, as JSON with `clientId` and `clientSecret`.
 
-CI (`.github/workflows/ci.yml`, job `checks`) runs format, lint, type checks and coverage on every PR.
+CI (`.github/workflows/ci.yml`, job `checks`) runs format, lint, type checks, coverage and the Playwright tests on every PR. `nightly.yml` runs `e2e/src/dev` against the dev site every night, as test users it signs in through the `lists-e2e` role (dev only).
 
 Dependabot opens weekly update PRs; patch and minor npm ones merge themselves once `checks` passes (`dependabot-auto-merge.yml`), majors and GitHub Actions updates wait for John. They are not reviewed by Claude. CodeQL (default setup) and secret scanning with push protection are on in the repo settings.
 

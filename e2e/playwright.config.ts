@@ -5,6 +5,8 @@ const url = 'http://localhost:4317';
 
 export default defineConfig({
   testDir: 'src',
+  // Those run against dev, with playwright.dev.config.ts.
+  testIgnore: '**/e2e/src/dev/**',
   // Requests that go through a service worker can get past the pretend backend in src/app.ts.
   use: { baseURL: url, serviceWorkers: 'block' },
   projects: [
@@ -13,7 +15,7 @@ export default defineConfig({
       name: 'iphone',
       use: { ...devices['iPhone 15'] },
       // Playwright can only take Chromium's service workers offline.
-      testIgnore: 'offline-shell.spec.ts',
+      testIgnore: ['**/e2e/src/dev/**', 'offline-shell.spec.ts'],
     },
   ],
   // The built app, because the service worker exists only in the build.

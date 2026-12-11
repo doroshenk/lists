@@ -1,0 +1,48 @@
+name: Nightly
+
+# Runs the browser tests in e2e/src/dev against the dev site, as test users. GitHub emails John if
+# it fails.
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  dev:
+    if: github.ref == 'refs/heads/main'
+    environment: dev
+    concurrency: nightly-dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium webkit
+        working-directory: e2e
+      # The test role is in the same account as the deploy role, whose ARN is already a secret.
+      - id: role
+        env:
+          DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          arn="${DEPLOY_ROLE_ARN%/*}/lists-e2e"
+          echo "::add-mask::$arn"
+          echo "arn=$arn" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ steps.role.outputs.arn }}
+          aws-region: us-east-2
+          mask-aws-account-id: true
+      # No report is uploaded: anyone can download those, and it could hold a test user's session.
+      - run: pnpm exec playwright test --config playwright.dev.config.ts
+        working-directory: e2e
