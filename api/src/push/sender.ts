@@ -22,49 +22,57 @@ export interface Phone {
 /** Sends a push notification, or finds out that the phone has stopped listening. */
 export type PostPush = (phone: Phone, push: Push) => Promise<'sent' | 'gone'>;
 
-/** Tells the people on a list what has happened on it, except about items if they have muted it. */
-export const makeSender = (db: Db, post: PostPush) => async (body: string) => {
-  const message = JSON.parse(body) as PushMessage;
-  const { listId } = message;
-  const adds =
-    message.kind === 'added' ? await readAdds(db, listId, message.at) : new Map<string, number>();
-  if (!adds) return;
+/**
+ * Tells the people on a list what has happened on it, except about items if they have muted it.
+ * `ready` gets whatever sending needs, such as the keys, while the message can still be retried.
+ */
+export const makeSender =
+  (db: Db, post: PostPush, ready: () => Promise<unknown> = () => Promise.resolve()) =>
+  async (body: string) => {
+    const message = JSON.parse(body) as PushMessage;
+    const { listId } = message;
+    const adds =
+      message.kind === 'added' ? await readAdds(db, listId, message.at) : new Map<string, number>();
+    if (!adds) return;
 
-  const { details, members } = await readList(db, listId);
-  if (!details) return;
-  const on = new Set(members.map(memberId));
-  if (message.kind === 'joined' && !on.has(message.userId)) return;
-  // Muting a list is only about its items.
-  const listening = members
-    .filter(({ muted }) => message.kind === 'joined' || muted !== true)
-    .map(memberId);
+    const { details, members } = await readList(db, listId);
+    if (!details) return;
+    const on = new Set(members.map(memberId));
+    if (message.kind === 'joined' && !on.has(message.userId)) return;
+    // Muting a list is only about its items.
+    const listening = members
+      .filter(({ muted }) => message.kind === 'joined' || muted !== true)
+      .map(memberId);
 
-  const listName = String(details.name);
-  const actors = message.kind === 'joined' ? [message.userId] : [...adds.keys()];
-  const names = await displayNames(db, actors);
-  const nameOf = (userId: string) => names.get(userId) ?? 'Someone';
-  /** What to tell one person, if anything. */
-  const titleFor = (userId: string): string | undefined => {
-    if (message.kind === 'joined')
-      return userId === message.userId ? undefined : `${nameOf(message.userId)} joined ${listName}`;
-    return addedText(
-      [...adds].filter(([adder]) => adder !== userId),
-      nameOf,
-      listName,
-    );
+    const listName = String(details.name);
+    const actors = message.kind === 'joined' ? [message.userId] : [...adds.keys()];
+    const names = await displayNames(db, actors);
+    const nameOf = (userId: string) => names.get(userId) ?? 'Someone';
+    /** What to tell one person, if anything. */
+    const titleFor = (userId: string): string | undefined => {
+      if (message.kind === 'joined')
+        return userId === message.userId
+          ? undefined
+          : `${nameOf(message.userId)} joined ${listName}`;
+      return addedText(
+        [...adds].filter(([adder]) => adder !== userId),
+        nameOf,
+        listName,
+      );
+    };
+
+    // All of this comes first, so that if it fails it can be tried again.
+    const sending: [Row, Push][] = [];
+    for (const userId of listening) {
+      const title = titleFor(userId);
+      if (title === undefined) continue;
+      const push = { title, path: `/lists/${listId}`, tag: `${message.kind}-${listId}` };
+      for (const phone of await phonesOf(db, userId)) sending.push([phone, push]);
+    }
+    await ready();
+    if (message.kind === 'added' && !(await forgetAdds(db, listId, message.at))) return;
+    await Promise.all(sending.map(([phone, push]) => sendTo(db, post, phone, push)));
   };
-
-  // All of this comes first, so that if it fails it can be tried again.
-  const sending: [Row, Push][] = [];
-  for (const userId of listening) {
-    const title = titleFor(userId);
-    if (title === undefined) continue;
-    const push = { title, path: `/lists/${listId}`, tag: `${message.kind}-${listId}` };
-    for (const phone of await phonesOf(db, userId)) sending.push([phone, push]);
-  }
-  if (message.kind === 'added' && !(await forgetAdds(db, listId, message.at))) return;
-  await Promise.all(sending.map(([phone, push]) => sendTo(db, post, phone, push)));
-};
 
 /** Says who added how many items, if anyone did. */
 function addedText(

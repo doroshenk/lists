@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeDb } from '../graphql/fake-db';
+import { addsKey } from '../graphql/keys';
 import { forgetAdds, noteAdd, readAdds } from './adds';
 
 const LIST = '00000000-0000-4000-8000-000000000001';
@@ -60,6 +61,34 @@ describe('items added to a list', () => {
     await addAt(0, 'ann');
 
     expect([...db.rows.values()][0]?.expiresAt).toBe(NOW / 1000 + 24 * 60 * 60);
+  });
+
+  it('wait for the last of them, even if they are noted out of order', async () => {
+    const last = await addAt(2, 'ann');
+    const first = await addAt(1, 'bob');
+
+    expect(await readAdds(db, LIST, first)).toBeUndefined();
+    expect(await readAdds(db, LIST, last)).toEqual(
+      new Map([
+        ['ann', 1],
+        ['bob', 1],
+      ]),
+    );
+  });
+
+  it('are kept even if people are told about the later ones just as an earlier one is noted', async () => {
+    const later = await addAt(2, 'ann');
+    let updates = 0;
+    db.fail = (command) => {
+      // Between the two writes of the earlier add, people hear about the later one.
+      if (command.constructor.name === 'UpdateCommand' && ++updates === 2)
+        db.rows.delete(`${addsKey(LIST).pk} ${addsKey(LIST).sk}`);
+      return false;
+    };
+    const earlier = await addAt(1, 'bob');
+
+    expect(await readAdds(db, LIST, later)).toBeUndefined();
+    expect(await readAdds(db, LIST, earlier)).toEqual(new Map([['bob', 1]]));
   });
 
   it('fail if the table does', async () => {
