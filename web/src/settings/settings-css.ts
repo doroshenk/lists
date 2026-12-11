@@ -9,6 +9,7 @@ export const settingsCss = `
   display: flex;
   align-items: center;
   gap: 12px;
+  margin: 0;
   padding: calc(10px + env(safe-area-inset-top)) max(16px, calc(50% - 224px)) 10px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
