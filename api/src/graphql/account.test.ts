@@ -167,12 +167,7 @@ describe('deleting an account', () => {
   it('gives up if that keeps happening', async () => {
     await create(LIST, 'bob');
     join('ann', 5);
-    db.put({ ...db.get(listKey(LIST)), ...listKey(LIST), ownerId: 'ann' });
-    db.fail = (command) => {
-      if (command.constructor.name === 'TransactWriteCommand')
-        db.put({ ...memberKey(LIST, 'ann'), ...byUser('ann', LIST), role: 'other' });
-      return false;
-    };
+    db.put({ ...db.get(memberKey(LIST, 'ann')), ...memberKey(LIST, 'ann'), role: 'owner' });
 
     await expect(remove()).rejects.toThrow('NOT_ALLOWED');
     expect(deleteUser).not.toHaveBeenCalled();

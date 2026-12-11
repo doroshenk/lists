@@ -45,16 +45,17 @@ export interface List {
 
 /** Every list someone is on, in the order they joined them. */
 export async function listMine(db: Db, userId: string): Promise<List[]> {
+  return loadLists(db, userId, await listIdsOf(db, userId));
+}
+
+/** The ids of every list someone is on. */
+export async function listIdsOf(db: Db, userId: string): Promise<string[]> {
   const places = await queryAll(db, {
     IndexName: 'gsi1',
     KeyConditionExpression: 'gsi1pk = :user AND begins_with(gsi1sk, :list)',
     ExpressionAttributeValues: { ':user': byUser(userId, 'any').gsi1pk, ':list': 'LIST#' },
   });
-  return loadLists(
-    db,
-    userId,
-    places.map(({ gsi1sk }) => String(gsi1sk).slice('LIST#'.length)),
-  );
+  return places.map(({ gsi1sk }) => String(gsi1sk).slice('LIST#'.length));
 }
 
 export async function createList(db: Db, userId: string, input: NewList): Promise<List> {
@@ -206,7 +207,7 @@ export async function deleteList(db: Db, userId: string, listId: string): Promis
 }
 
 /** Takes away someone's place on a list, which then no longer counts towards their 50. */
-async function removeFromList(db: Db, listId: string, userId: string): Promise<void> {
+export async function removeFromList(db: Db, listId: string, userId: string): Promise<void> {
   const place = { TableName: db.tableName, Key: memberKey(listId, userId) };
   try {
     await db.client.send(

@@ -70,6 +70,7 @@ item no longer has.
 | Show a list's pending invites | Query `gsi1` for `LIST#<list>`, `sk` beginning `INVITE#` |
 | Find someone's invites, when deleting their account | As above, for each list they are on, keeping the ones they sent |
 | Name who added an item | Get their profile. If there is none, they are a "Former member" |
+| Delete an account | For each list they are on (the index), give it away or delete it, then leave it; then delete everything in `USER#<user>`, and last of all the Cognito user, so that they can try again if it stops half way |
 | Delete a list | Delete its `META` row first, which stops new items, members and invites; then query and delete everything in `LIST#<list>`, and its invites. The owner's member row goes last, so that they can try again if it stops half way |
 
 ## Limits

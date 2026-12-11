@@ -56,6 +56,7 @@ const FIELDS = [
   ['Mutation', 'renameList'],
   ['Mutation', 'setListIcon'],
   ['Mutation', 'setListMuted'],
+  ['Mutation', 'deleteAccount'],
   ['Mutation', 'deleteList'],
   ['Query', 'items'],
   ['Mutation', 'addItem'],
@@ -170,6 +171,7 @@ export class ApiStack extends Stack {
         PHOTO_BUCKET: photos.bucketName,
         PUSH_KEY: pushKeys.publicKey,
         PUSH_QUEUE_URL: pushQueue.queueUrl,
+        USER_POOL_ID: userPool.userPoolId,
       },
     });
     table.grant(
@@ -185,6 +187,8 @@ export class ApiStack extends Stack {
     );
 
     pushQueue.grantSendMessages(resolver);
+    // When people delete their accounts.
+    userPool.grant(resolver, 'cognito-idp:AdminDeleteUser');
     const inBucket = Object.values(PHOTO_PREFIXES).map((name) => photos.arnForObjects(`${name}*`));
     for (const statement of [
       { actions: ['s3:PutObject', 's3:DeleteObject'], resources: inBucket },

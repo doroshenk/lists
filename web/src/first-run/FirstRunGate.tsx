@@ -79,6 +79,7 @@ export function FirstRunGate({
             save: async (name) => {
               setState({ step: 'ready', named: await save(name) });
             },
+            deleteAccount: profile.deleteAccount,
           }}
         >
           {children}

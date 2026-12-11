@@ -1,3 +1,4 @@
+import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SQSClient } from '@aws-sdk/client-sqs';
@@ -6,6 +7,8 @@ import { noteAdd } from '../push/adds';
 import { QUIET_SECONDS, type PushMessage } from '../push/messages';
 import { makeTell } from '../push/tell';
 import { allow } from './access';
+import { deleteAccount } from './account';
+import { makeDeleteUser } from './cognito';
 import type { Db } from './db';
 import { UserError } from './errors';
 import {
@@ -44,7 +47,7 @@ import { removePushSubscription, savePushSubscription, type PushSubscription } f
 export interface GraphqlRequest {
   info: { parentTypeName: string; fieldName: string };
   arguments: unknown;
-  identity: { sub?: string } | null;
+  identity: { sub?: string; username?: string } | null;
 }
 
 /** What the API uses besides the table. */
@@ -54,9 +57,17 @@ export interface Backend {
   pushKey: string;
   /** Has people sent push notifications, after a while if need be. */
   tell: (message: PushMessage, afterSeconds?: number) => Promise<void>;
+  /** Stops someone signing in, for good. */
+  deleteUser: (username: string) => Promise<void>;
 }
 
-type Resolver = (db: Db, userId: string, args: unknown, backend: Backend) => Promise<unknown>;
+type Resolver = (
+  db: Db,
+  userId: string,
+  args: unknown,
+  backend: Backend,
+  username: string | undefined,
+) => Promise<unknown>;
 
 // AppSync has checked each request's arguments against api/schema.graphql before it gets here.
 const resolvers = new Map<string, Resolver>([
@@ -65,6 +76,13 @@ const resolvers = new Map<string, Resolver>([
     'Mutation.updateDisplayName',
     (db, userId, args) =>
       updateDisplayName(db, userId, (args as { displayName: string }).displayName),
+  ],
+  [
+    'Mutation.deleteAccount',
+    (db, userId, _, { deleteUser }, username) => {
+      if (!username) throw new Error('No user name');
+      return deleteAccount(db, userId, () => deleteUser(username));
+    },
   ],
   ['Query.lists', (db, userId) => listMine(db, userId)],
   ['Mutation.createList', (db, userId, args) => createList(db, userId, args as NewList)],
@@ -211,7 +229,7 @@ export const makeHandler =
       if (!identity?.sub) throw new UserError('NOT_SIGNED_IN');
       const resolve = resolvers.get(field);
       if (!resolve) throw new Error('No resolver for this field');
-      return await resolve(db, identity.sub, args, backend);
+      return await resolve(db, identity.sub, args, backend, identity.username);
     } catch (error) {
       if (error instanceof UserError) throw error;
       // The app sees the message of whatever is thrown, so keep the details in the log.
@@ -228,6 +246,10 @@ export const handler = makeHandler(
   {
     photos: s3Photos(new S3Client({}), process.env.PHOTO_BUCKET ?? ''),
     pushKey: process.env.PUSH_KEY ?? '',
+    deleteUser: makeDeleteUser(
+      new CognitoIdentityProviderClient({}),
+      process.env.USER_POOL_ID ?? '',
+    ),
     tell: makeTell(new SQSClient({}), process.env.PUSH_QUEUE_URL ?? ''),
   },
 );

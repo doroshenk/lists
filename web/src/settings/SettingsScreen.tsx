@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { AuthProblem } from '../auth/client';
 import { useSession } from '../auth/session-context';
+import { saveFailedText } from '../first-run/name-problems';
 import { isInstalled } from '../first-run/phone';
 import { useProfile } from '../first-run/profile-context';
 import { usePush } from '../push/push-context';
 import { PushSetting } from '../push/PushSetting';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TopBar } from '../ui/TopBar';
 import { useSavedField } from '../ui/use-saved-field';
 import { settingsCss } from './settings-css';
@@ -36,7 +38,7 @@ export function SettingsScreen() {
           </div>
         </dl>
         <p className="note">Mute a single list from its List settings.</p>
-        <SignOut />
+        <Leaving />
       </main>
     </div>
   );
@@ -85,31 +87,37 @@ function DisplayName() {
   );
 }
 
-function SignOut() {
+/** Signing out, and deleting the account. */
+function Leaving() {
   const { signOut } = useSession();
+  const { deleteAccount } = useProfile();
   const push = usePush();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string>();
 
   const leave = async () => {
-    setBusy(true);
-    setProblem(undefined);
     const hadPush = push.status === 'on';
     // Whoever signs in here next should not get this person's.
     if (hadPush) await push.turnOff().catch(() => undefined);
     try {
       await signOut();
-      // Whoever signs in next starts at their lists.
-      await navigate('/', { replace: true });
     } catch (error) {
       if (hadPush) push.turnOn().catch(() => undefined);
-      const offline = error instanceof AuthProblem && error.kind === 'offline';
-      setProblem(
-        offline
-          ? 'No connection. You need a signal to sign out.'
-          : 'Something went wrong. Try again.',
-      );
+      throw error;
+    }
+    // Whoever signs in next starts at their lists.
+    await navigate('/', { replace: true });
+  };
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await work();
+    } catch (error) {
+      setProblem(problemText(error));
       setBusy(false);
     }
   };
@@ -121,15 +129,45 @@ function SignOut() {
           {problem}
         </p>
       )}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => {
-          void leave();
-        }}
-      >
+      <button type="button" disabled={busy} onClick={() => void run(leave)}>
         Sign out
       </button>
+      <button
+        type="button"
+        className="danger"
+        disabled={busy}
+        onClick={() => {
+          setAsking(true);
+        }}
+      >
+        Delete account
+      </button>
+      <p className="note">
+        Deletes your account right away. Lists you own pass to their longest-standing member. Items
+        you added stay, shown as Former member.
+      </p>
+      {asking && (
+        <ConfirmDialog
+          question="Delete your account?"
+          detail="Lists that only you are on will be deleted with everything on them. This can't be undone."
+          confirmLabel="Delete"
+          onConfirm={() => {
+            setAsking(false);
+            void run(async () => {
+              await deleteAccount();
+              await leave();
+            });
+          }}
+          onCancel={() => {
+            setAsking(false);
+          }}
+        />
+      )}
     </div>
   );
 }
+
+const problemText = (error: unknown): string =>
+  error instanceof AuthProblem && error.kind === 'offline'
+    ? 'No connection. You need a signal to sign out.'
+    : saveFailedText(error);

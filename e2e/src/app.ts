@@ -303,6 +303,7 @@ function pretendApi(displayName: string | null): PretendApi {
       profile.displayName = variables.displayName as string;
       return profile;
     },
+    deleteAccount: () => true,
     lists: () => lists,
     renameList: (variables) => {
       const list = findList(variables);

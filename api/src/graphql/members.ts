@@ -24,13 +24,18 @@ export async function removeMember(
     ExpressionAttributeValues: { ':owner': userId },
   });
   // Otherwise a link they had not sent yet would let them back in.
+  await deleteInvitesFrom(db, memberId, listId);
+  return memberId;
+}
+
+/** Revokes every invite to a list that this person sent. */
+export async function deleteInvitesFrom(db: Db, userId: string, listId: string): Promise<void> {
   const invites = await queryAll(db, {
     IndexName: 'gsi1',
     KeyConditionExpression: 'gsi1pk = :list AND begins_with(gsi1sk, :invite)',
     ExpressionAttributeValues: { ':list': listKey(listId).pk, ':invite': 'INVITE#' },
   });
-  await deleteAll(db, invites.filter(({ sentBy }) => sentBy === memberId).map(keyOf));
-  return memberId;
+  await deleteAll(db, invites.filter(({ sentBy }) => sentBy === userId).map(keyOf));
 }
 
 export async function leaveList(db: Db, userId: string, listId: string): Promise<string> {

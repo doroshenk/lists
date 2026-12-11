@@ -33,6 +33,10 @@ export const amplifyProfile: ProfileClient = {
     return updateDisplayName;
   },
 
+  async deleteAccount() {
+    await graphql('mutation DeleteAccount { deleteAccount }');
+  },
+
   /** Google gives Cognito people's names; people who sign in with a code have none. */
   async suggestedName() {
     try {
