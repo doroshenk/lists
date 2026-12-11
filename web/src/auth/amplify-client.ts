@@ -29,7 +29,6 @@ const GOOGLE_RETRIED_KEY = 'lists-google-retried';
 const PROBLEMS: Partial<Record<string, ProblemKind>> = {
   CodeMismatchException: 'wrong-code',
   ExpiredCodeException: 'expired',
-  NotAuthorizedException: 'expired',
   // Amplify has lost track of the sign-in the code was for.
   SignInException: 'expired',
   LimitExceededException: 'too-many',
@@ -37,6 +36,11 @@ const PROBLEMS: Partial<Record<string, ProblemKind>> = {
   TooManyFailedAttemptsException: 'too-many',
   NetworkError: 'offline',
 };
+
+// Cognito uses this name for many refusals, such as a disabled account; only the message says
+// whether it was the session, which a new code would fix.
+const sessionExpired = (error: unknown): boolean =>
+  nameOf(error) === 'NotAuthorizedException' && /session|expired/i.test((error as Error).message);
 
 const nameOf = (error: unknown): string => (error instanceof Error ? error.name : '');
 
@@ -46,7 +50,8 @@ async function explained<T>(call: () => Promise<T>): Promise<T> {
     return await call();
   } catch (error) {
     if (error instanceof AuthProblem) throw error;
-    throw new AuthProblem(PROBLEMS[nameOf(error)] ?? 'unknown', { cause: error });
+    const kind = sessionExpired(error) ? 'expired' : (PROBLEMS[nameOf(error)] ?? 'unknown');
+    throw new AuthProblem(kind, { cause: error });
   }
 }
 

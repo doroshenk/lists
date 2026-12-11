@@ -145,8 +145,9 @@ export class WebStack extends Stack {
       priceClass: PriceClass.PRICE_CLASS_100,
     });
 
-    // Which Cognito pool to sign in to, from the auth stack's region. The changing id makes every
-    // deploy read it again, so a replaced pool is picked up.
+    // Which Cognito pool to sign in to, from the auth stack's region. They are not known
+    // until deploy time, so the id changes on purpose to make every deploy read them again and
+    // pick up a replaced pool. As a result cdk diff always shows this resource changing.
     const readConfig = {
       service: 'SSM',
       action: 'getParameter',
