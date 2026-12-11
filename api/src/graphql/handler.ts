@@ -26,6 +26,7 @@ import { createList, deleteList, listMine, renameList, setListIcon, type NewList
 import { leaveList, removeMember, transferOwnership } from './members';
 import { s3Photos, type Photos } from './photos';
 import { getMe, updateDisplayName } from './profile';
+import { removePushSubscription, savePushSubscription, type PushSubscription } from './push';
 
 /** The parts of an AppSync request the resolvers use. */
 export interface GraphqlRequest {
@@ -34,7 +35,14 @@ export interface GraphqlRequest {
   identity: { sub?: string } | null;
 }
 
-type Resolver = (db: Db, userId: string, args: unknown, photos: Photos) => Promise<unknown>;
+/** What the API uses besides the table. */
+export interface Backend {
+  photos: Photos;
+  /** The public key push notifications are signed with. */
+  pushKey: string;
+}
+
+type Resolver = (db: Db, userId: string, args: unknown, backend: Backend) => Promise<unknown>;
 
 // AppSync has checked each request's arguments against api/schema.graphql before it gets here.
 const resolvers = new Map<string, Resolver>([
@@ -77,17 +85,27 @@ const resolvers = new Map<string, Resolver>([
   ],
   [
     'Mutation.startPhotoUpload',
-    (db, userId, args, photos) =>
+    (db, userId, args, { photos }) =>
       startPhotoUpload(db, photos, userId, (args as { listId: string }).listId),
   ],
   [
     'Query.photoUrls',
-    (db, userId, args, photos) =>
+    (db, userId, args, { photos }) =>
       photoUrls(db, photos, userId, (args as { listId: string }).listId),
   ],
   [
     'Mutation.setItemPhoto',
-    (db, userId, args, photos) => setItemPhoto(db, photos, userId, args as PhotoEdit),
+    (db, userId, args, { photos }) => setItemPhoto(db, photos, userId, args as PhotoEdit),
+  ],
+  ['Query.pushKey', (_db, _userId, _args, { pushKey }) => Promise.resolve(pushKey)],
+  [
+    'Mutation.savePushSubscription',
+    (db, userId, args) => savePushSubscription(db, userId, args as PushSubscription),
+  ],
+  [
+    'Mutation.removePushSubscription',
+    (db, userId, args) =>
+      removePushSubscription(db, userId, (args as { endpoint: string }).endpoint),
   ],
   [
     'Query.invites',
@@ -134,14 +152,14 @@ const resolvers = new Map<string, Resolver>([
 
 /** Answers every GraphQL field. The caller is whoever Cognito says is signed in. */
 export const makeHandler =
-  (db: Db, photos: Photos) =>
+  (db: Db, backend: Backend) =>
   async ({ info, arguments: args, identity }: GraphqlRequest): Promise<unknown> => {
     const field = `${info.parentTypeName}.${info.fieldName}`;
     try {
       if (!identity?.sub) throw new UserError('NOT_SIGNED_IN');
       const resolve = resolvers.get(field);
       if (!resolve) throw new Error('No resolver for this field');
-      return await resolve(db, identity.sub, args, photos);
+      return await resolve(db, identity.sub, args, backend);
     } catch (error) {
       if (error instanceof UserError) throw error;
       // The app sees the message of whatever is thrown, so keep the details in the log.
@@ -155,5 +173,8 @@ export const handler = makeHandler(
     tableName: process.env.TABLE_NAME ?? '',
     client: DynamoDBDocumentClient.from(new DynamoDBClient({})),
   },
-  s3Photos(new S3Client({}), process.env.PHOTO_BUCKET ?? ''),
+  {
+    photos: s3Photos(new S3Client({}), process.env.PHOTO_BUCKET ?? ''),
+    pushKey: process.env.PUSH_KEY ?? '',
+  },
 );

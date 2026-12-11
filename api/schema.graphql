@@ -5,6 +5,8 @@ type Query {
   lists: [List!]!
   "Everything on a list, in no particular order. Fails with LIST_NOT_FOUND."
   items(listId: ID!): [Item!]!
+  "The public key that push notifications are signed with, for a phone to ask for them with."
+  pushKey: String!
   "Links to every photo on a list, which work for 15 minutes. Fails with LIST_NOT_FOUND."
   photoUrls(listId: ID!): [PhotoUrl!]!
   "A list's invites that nobody has answered yet, oldest first. Fails with LIST_NOT_FOUND."
@@ -59,6 +61,13 @@ type Mutation {
   PHOTO_NOT_FOUND if it was not uploaded, ITEM_DELETED, TIME_INVALID or LIST_NOT_FOUND.
   """
   setItemPhoto(listId: ID!, itemId: ID!, photoId: ID, at: Float!): Item!
+  """
+  Sends the signed-in person's push notifications to this phone, which its browser has described.
+  They stop going to anyone else who was signed in on it. Fails with PUSH_INVALID.
+  """
+  savePushSubscription(endpoint: String!, p256dh: String!, auth: String!): Boolean!
+  "Stops sending them to this phone. It is fine if none were being sent."
+  removePushSubscription(endpoint: String!): Boolean!
   """
   Deletes those of these items, 500 at most, that are still checked off. Gives back the ids of
   those now gone. Fails with TOO_MANY_ITEMS or LIST_NOT_FOUND.

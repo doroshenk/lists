@@ -28,6 +28,7 @@ import type { Construct } from 'constructs';
 import { E2E_ROLE_NAME, authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
 import { PHOTO_PREFIXES } from './photos-stack';
+import { PushKeys } from './push-keys';
 
 const repoPath = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 
@@ -72,6 +73,9 @@ const FIELDS = [
   ['Mutation', 'startPhotoUpload'],
   ['Mutation', 'setItemPhoto'],
   ['Query', 'photoUrls'],
+  ['Query', 'pushKey'],
+  ['Mutation', 'savePushSubscription'],
+  ['Mutation', 'removePushSubscription'],
 ] as const;
 
 export interface ApiStackProps extends StackProps {
@@ -112,6 +116,8 @@ export class ApiStack extends Stack {
       sortKey: { name: 'gsi1sk', type: AttributeType.STRING },
     });
 
+    const pushKeys = new PushKeys(this, 'PushKeys', { isProd });
+
     const resolver = new NodejsFunction(this, 'Resolver', {
       entry: repoPath('api/src/graphql/handler.ts'),
       depsLockFilePath: repoPath('pnpm-lock.yaml'),
@@ -121,7 +127,11 @@ export class ApiStack extends Stack {
       // As long as AppSync waits. Only deleting a big list needs more than a moment.
       timeout: Duration.seconds(30),
       bundling: { minify: true, sourceMap: true },
-      environment: { TABLE_NAME: table.tableName, PHOTO_BUCKET: photos.bucketName },
+      environment: {
+        TABLE_NAME: table.tableName,
+        PHOTO_BUCKET: photos.bucketName,
+        PUSH_KEY: pushKeys.publicKey,
+      },
     });
     table.grant(
       resolver,
