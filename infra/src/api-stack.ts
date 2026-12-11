@@ -43,7 +43,7 @@ export const PUBLISHER_LOGS_PARAMETER = '/lists/publisher-logs';
 /** The list those tests share with a test user. e2e/src/dev/test-member.ts has it too. */
 export const E2E_LIST_ID = '00000000-0000-4000-8000-000000000e2e';
 
-/** Every field api/src/graphql/handler.ts answers. */
+/** Every field api/src/graphql/handler.ts answers, but for listChanged, which has more to do. */
 const FIELDS = [
   ['Query', 'me'],
   ['Query', 'lists'],
@@ -68,7 +68,11 @@ const FIELDS = [
   ['Mutation', 'transferOwnership'],
   ['Mutation', 'startPhotoUpload'],
   ['Mutation', 'setItemPhoto'],
+  ['Subscription', 'myListsChanged'],
 ] as const;
+
+/** What api/src/live tells subscribers through. */
+const PUBLISHING = ['publishListChange', 'publishMyListsChange'] as const;
 
 export interface ApiStackProps extends StackProps {
   stage: Stage;
@@ -193,15 +197,16 @@ export class ApiStack extends Stack {
 
     // Passing something on to subscribers needs nothing but the thing itself.
     const publishing = api.addNoneDataSource('PublishSource');
-    publishing.createResolver('MutationpublishListChange', {
-      typeName: 'Mutation',
-      fieldName: 'publishListChange',
-      runtime: FunctionRuntime.JS_1_0_0,
-      code: Code.fromInline(`
-        export function request(ctx) { return { payload: ctx.args }; }
-        export function response(ctx) { return ctx.result; }
-      `),
-    });
+    for (const fieldName of PUBLISHING)
+      publishing.createResolver(`Mutation${fieldName}`, {
+        typeName: 'Mutation',
+        fieldName,
+        runtime: FunctionRuntime.JS_1_0_0,
+        code: Code.fromInline(`
+          export function request(ctx) { return { payload: ctx.args }; }
+          export function response(ctx) { return ctx.result; }
+        `),
+      });
     publishing.createResolver('MutationpublishRemoval', {
       typeName: 'Mutation',
       fieldName: 'publishRemoval',
@@ -242,7 +247,7 @@ export class ApiStack extends Stack {
         retryAttempts: 3,
       }),
     );
-    api.grantMutation(publisher, 'publishListChange', 'publishRemoval');
+    api.grantMutation(publisher, ...PUBLISHING, 'publishRemoval');
 
     new StringParameter(this, 'WebConfig', {
       parameterName: WEB_CONFIG_PARAMETER,
