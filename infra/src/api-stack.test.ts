@@ -195,7 +195,7 @@ describe('what the nightly tests may do with the table', () => {
             [
               'arn:',
               { Ref: 'AWS::Partition' },
-              ':ssm:us-east-2:111111111111:parameter/',
+              ':ssm:us-east-2:111111111111:parameter',
               { Ref: expect.stringMatching(/^TableName/) as unknown },
             ],
           ],
