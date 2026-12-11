@@ -22,6 +22,9 @@ import { MyListsScreen } from './lists/MyListsScreen';
 import { NewListScreen } from './lists/NewListScreen';
 import { amplifyPhotos } from './photos/amplify-photos';
 import type { PhotosClient } from './photos/photos';
+import { amplifyPush } from './push/browser-push';
+import type { PushClient } from './push/push';
+import { PushGate } from './push/PushGate';
 import { SettingsScreen } from './settings/SettingsScreen';
 import { eraseMarked, markForErasing } from './store/erase';
 import { useSync } from './sync/sync-context';
@@ -213,6 +216,7 @@ export function AppRoutes({
   photos,
   invites,
   live,
+  push,
 }: {
   auth: AuthClient;
   profile: ProfileClient;
@@ -221,6 +225,7 @@ export function AppRoutes({
   photos: PhotosClient;
   invites: InvitesClient;
   live: LiveClient;
+  push: PushClient;
 }) {
   const navigate = useNavigate();
   const goTo = useCallback(
@@ -241,7 +246,9 @@ export function AppRoutes({
       <AuthGate auth={auth} onSignedOut={forgetProfile} onSigningOut={forgetPerson} onReturn={goTo}>
         <FirstRunGate profile={profile}>
           <SyncGate lists={lists} items={items} photos={photos}>
-            <Screens invites={invites} live={live} />
+            <PushGate push={push}>
+              <Screens invites={invites} live={live} />
+            </PushGate>
           </SyncGate>
         </FirstRunGate>
       </AuthGate>
@@ -282,6 +289,7 @@ export function App() {
         photos={amplifyPhotos}
         invites={amplifyInvites}
         live={live}
+        push={amplifyPush}
       />
     </BrowserRouter>
   );

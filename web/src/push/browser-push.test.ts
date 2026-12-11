@@ -24,8 +24,7 @@ const unsubscribe = vi.fn(() => {
   return Promise.resolve(true);
 });
 const subscription = { endpoint: ENDPOINT, unsubscribe, toJSON: () => address };
-const subscribe = vi.fn((options: unknown) => {
-  void options;
+const subscribe = vi.fn<(options: unknown) => Promise<typeof subscription>>(() => {
   subscribed = true;
   return Promise.resolve(subscription);
 });
@@ -47,7 +46,7 @@ beforeEach(() => {
   api.remove.mockResolvedValue();
   vi.mocked(isInstalled).mockReturnValue(false);
   vi.mocked(isIphone).mockReturnValue(false);
-  vi.stubGlobal('PushManager', class {});
+  vi.stubGlobal('PushManager', vi.fn());
   vi.stubGlobal('navigator', {
     serviceWorker: {
       ready: Promise.resolve({ pushManager }),
@@ -107,7 +106,7 @@ describe('whether this phone gets push notifications', () => {
     vi.stubGlobal('PushManager', undefined);
     expect(await push.status()).toBe('not-installed');
 
-    vi.stubGlobal('PushManager', class {});
+    vi.stubGlobal('PushManager', vi.fn());
     expect(await push.status()).toBe('not-installed');
 
     vi.mocked(isInstalled).mockReturnValue(true);

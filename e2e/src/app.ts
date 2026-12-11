@@ -362,6 +362,9 @@ function pretendApi(displayName: string | null): PretendApi {
       return list;
     },
     declineInvite: () => true,
+    pushKey: () => 'AQID',
+    savePushSubscription: () => true,
+    removePushSubscription: () => true,
     createList: (variables) => {
       const { id, name, icon } = variables as { id: string; name: string; icon: string };
       const counts = { activeCount: 0, starredCount: 0 };

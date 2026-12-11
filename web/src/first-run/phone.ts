@@ -8,6 +8,10 @@ export const phoneType = (userAgent = navigator.userAgent): PhoneType =>
 export const isPhone = (userAgent = navigator.userAgent): boolean =>
   /iphone|ipad|android/i.test(userAgent);
 
+/** Whether this is an iPhone or iPad. */
+export const isIphone = (userAgent = navigator.userAgent): boolean =>
+  /iphone|ipad/i.test(userAgent);
+
 /** Whether the app was opened from a home screen rather than in a browser tab. */
 export const isInstalled = (): boolean =>
   matchMedia('(display-mode: standalone)').matches ||

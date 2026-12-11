@@ -50,22 +50,22 @@ export const listsCss = `
   font-size: 14px;
   color: var(--color-text-secondary);
 }
-.my-lists .install {
+.my-lists .suggestion {
   margin-bottom: 16px;
   padding: 14px;
   border-radius: var(--radius-large);
   background: var(--color-icon-background);
 }
-.my-lists .install p {
+.my-lists .suggestion p {
   margin: 0;
 }
-.my-lists .install div {
+.my-lists .suggestion div {
   display: flex;
   align-items: center;
   gap: 20px;
 }
-.my-lists .install a,
-.my-lists .install button {
+.my-lists .suggestion a,
+.my-lists .suggestion button {
   display: flex;
   align-items: center;
   min-height: 44px;
