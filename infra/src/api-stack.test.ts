@@ -42,7 +42,12 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
 
   it.each([
     ['Query', 'me'],
+    ['Query', 'lists'],
     ['Mutation', 'updateDisplayName'],
+    ['Mutation', 'createList'],
+    ['Mutation', 'renameList'],
+    ['Mutation', 'setListIcon'],
+    ['Mutation', 'deleteList'],
   ])('answers %s.%s', (TypeName, FieldName) => {
     built.hasResourceProperties('AWS::AppSync::Resolver', { TypeName, FieldName });
     built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {
@@ -98,7 +103,17 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
       .filter((s) => JSON.stringify(s.Action).includes('dynamodb:'));
 
     expect(statements).toHaveLength(1);
-    expect(statements[0]?.Action).toEqual(['dynamodb:GetItem', 'dynamodb:UpdateItem']);
+    expect(statements[0]?.Action).toEqual(
+      [
+        'BatchGetItem',
+        'BatchWriteItem',
+        'DeleteItem',
+        'GetItem',
+        'PutItem',
+        'Query',
+        'UpdateItem',
+      ].map((action) => `dynamodb:${action}`),
+    );
     const table = { 'Fn::GetAtt': [expect.stringMatching(/^Table/) as unknown, 'Arn'] };
     expect(statements[0]?.Resource).toEqual([table, { 'Fn::Join': ['', [table, '/index/*']] }]);
   });

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FakeDb } from './fake-db';
 import { makeHandler } from './handler';
 
 afterEach(() => {
@@ -28,6 +29,19 @@ describe('GraphQL handler', () => {
     expect(
       await handler(request('Mutation', 'updateDisplayName', { displayName: 'Alex' })),
     ).toEqual({ id: 'u1', displayName: 'Alex' });
+  });
+
+  it('makes, changes, shows and deletes a list', async () => {
+    const handler = makeHandler(new FakeDb());
+    const listId = '00000000-0000-4000-8000-000000000001';
+    const send = (type: string, field: string, args = {}) => handler(request(type, field, args));
+
+    await send('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' });
+    await send('Mutation', 'renameList', { listId, name: 'Groceries' });
+    await send('Mutation', 'setListIcon', { listId, icon: '🔨' });
+    expect(await send('Query', 'lists')).toMatchObject([{ name: 'Groceries', icon: '🔨' }]);
+    expect(await send('Mutation', 'deleteList', { listId })).toBe(listId);
+    expect(await send('Query', 'lists')).toEqual([]);
   });
 
   it.each([

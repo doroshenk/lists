@@ -30,7 +30,12 @@ export const API_HOST_PARAMETER = '/lists/api-host';
 /** Every field api/src/graphql/handler.ts answers. */
 const FIELDS = [
   ['Query', 'me'],
+  ['Query', 'lists'],
   ['Mutation', 'updateDisplayName'],
+  ['Mutation', 'createList'],
+  ['Mutation', 'renameList'],
+  ['Mutation', 'setListIcon'],
+  ['Mutation', 'deleteList'],
 ] as const;
 
 export interface ApiStackProps extends StackProps {
@@ -72,11 +77,21 @@ export class ApiStack extends Stack {
       runtime: Runtime.NODEJS_22_X,
       architecture: Architecture.ARM_64,
       memorySize: 512,
-      timeout: Duration.seconds(10),
+      // As long as AppSync waits. Only deleting a big list needs more than a moment.
+      timeout: Duration.seconds(30),
       bundling: { minify: true, sourceMap: true },
       environment: { TABLE_NAME: table.tableName },
     });
-    table.grant(resolver, 'dynamodb:GetItem', 'dynamodb:UpdateItem');
+    table.grant(
+      resolver,
+      'dynamodb:BatchGetItem',
+      'dynamodb:BatchWriteItem',
+      'dynamodb:DeleteItem',
+      'dynamodb:GetItem',
+      'dynamodb:PutItem',
+      'dynamodb:Query',
+      'dynamodb:UpdateItem',
+    );
 
     const api = new GraphqlApi(this, 'GraphqlApi', {
       name: `lists-${stage}`,

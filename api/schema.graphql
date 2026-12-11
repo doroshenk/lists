@@ -1,17 +1,57 @@
 type Query {
   "The signed-in person."
   me: Me!
+  "Every list the signed-in person is on, in the order they joined them."
+  lists: [List!]!
 }
 
 type Mutation {
   "Fails with DISPLAY_NAME_REQUIRED or DISPLAY_NAME_TOO_LONG if the name breaks the rules."
   updateDisplayName(displayName: String!): Me!
+  """
+  Makes a list owned by the signed-in person. The app makes the id, a random UUID, so it is safe
+  to send the same list again after no answer. Fails with LIST_NAME_REQUIRED, LIST_NAME_TOO_LONG,
+  LIST_ICON_INVALID, LIST_ID_INVALID or TOO_MANY_LISTS.
+  """
+  createList(id: ID!, name: String!, icon: String!): List!
+  "These three fail with LIST_NOT_FOUND if the signed-in person is not on the list."
+  renameList(listId: ID!, name: String!): List!
+  "The icon is one emoji."
+  setListIcon(listId: ID!, icon: String!): List!
+  "For the owner only: others get NOT_ALLOWED. Deletes everything on the list, for everyone. Gives back its id."
+  deleteList(listId: ID!): ID!
 }
 
 type Me {
   id: ID!
   "Null until first-run setup."
   displayName: String
+}
+
+type List {
+  id: ID!
+  name: String!
+  "One emoji."
+  icon: String!
+  "The signed-in person's role."
+  role: Role!
+  "How many items are not checked off."
+  activeCount: Int!
+  "How many of those are starred."
+  starredCount: Int!
+  members: [Member!]!
+}
+
+type Member {
+  id: ID!
+  "Null for someone who has no name yet."
+  displayName: String
+  role: Role!
+}
+
+enum Role {
+  owner
+  member
 }
 
 schema {
