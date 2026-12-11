@@ -34,6 +34,13 @@ describe('amplifyProfile', () => {
     expect(await amplifyProfile.load()).toEqual({ id: 'u1', displayName: null });
   });
 
+  it('deletes the account', async () => {
+    mocks.graphql.mockResolvedValue({ deleteAccount: true });
+    await amplifyProfile.deleteAccount();
+
+    expect(mocks.graphql).toHaveBeenCalledWith(expect.stringContaining('deleteAccount'));
+  });
+
   it('saves the name', async () => {
     mocks.graphql.mockResolvedValue({ updateDisplayName: { id: 'u1', displayName: 'Alex' } });
 
