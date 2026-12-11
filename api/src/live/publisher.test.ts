@@ -27,13 +27,16 @@ const sentWith = (mutation: string) =>
 const told = () => sentWith('publishListChange').map(({ listId }) => listId);
 
 describe('publisher', () => {
-  it('fails if AppSync answers but passes nothing on', async () => {
-    send.mockResolvedValue(Response.json({ data: { publishListChange: null } }));
+  it.each([{ data: { publishListChange: null } }, { data: null }, {}])(
+    'fails if AppSync answers but passes nothing on (%j)',
+    async (answer) => {
+      send.mockResolvedValue(Response.json(answer));
 
-    await expect(publish(event(change('LIST#l1', 'META')))).rejects.toThrow(
-      'AppSync published nothing',
-    );
-  });
+      await expect(publish(event(change('LIST#l1', 'META')))).rejects.toThrow(
+        'AppSync published nothing',
+      );
+    },
+  );
 
   it.each(['META', 'MEMBER#ann', 'ITEM#milk'])(
     'says a list changed when its %s does',
