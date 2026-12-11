@@ -63,6 +63,19 @@ describe('pre-signup', () => {
     expect(sent).toEqual([]);
   });
 
+  it.each(['Sam@example.com', ' sam@example.com'])(
+    'refuses an email sign-up whose address is not already tidy and lower case (%j)',
+    async (email) => {
+      // Google sign-ins look accounts up by an exact match on the lower-case address.
+      const { client, sent } = fakeCognito();
+
+      await expect(
+        makePreSignUp(client)(event('PreSignUp_SignUp', 'some-id', { email })),
+      ).rejects.toThrow(/lower case/);
+      expect(sent).toEqual([]);
+    },
+  );
+
   it('lets through the user it creates itself', async () => {
     const { client, sent } = fakeCognito();
     const created = event('PreSignUp_AdminCreateUser', 'sam@example.com', verified);
@@ -173,11 +186,12 @@ describe('pre-signup', () => {
   });
 
   it.each<[UserType['UserStatus'], UserType['Attributes']]>([
+    ['UNCONFIRMED', []],
     ['UNCONFIRMED', emailVerified],
-    ['CONFIRMED', [{ Name: 'email_verified', Value: 'false' }]],
-    ['CONFIRMED', []],
+    // What is left if this trigger fails halfway through creating an account.
+    ['FORCE_CHANGE_PASSWORD', emailVerified],
   ])(
-    'never links Google to an account that has not proved it owns the inbox (%s, %j)',
+    'replaces a sign-up nobody finished instead of linking Google to it (%s, %j)',
     async (status, attributes) => {
       // Anyone can start a sign-up for someone else's address and set a password on it. Linking
       // Google to that account would let them in as the real owner once the owner signs in.
@@ -197,6 +211,25 @@ describe('pre-signup', () => {
       expect(sent[4]?.input).toMatchObject({
         DestinationUser: { ProviderName: 'Cognito', ProviderAttributeValue: 'new-native-user' },
       });
+    },
+  );
+
+  it.each<[UserType['UserStatus'], UserType['Attributes']]>([
+    ['CONFIRMED', [{ Name: 'email_verified', Value: 'false' }]],
+    ['CONFIRMED', []],
+    ['RESET_REQUIRED', emailVerified],
+    [undefined, emailVerified],
+  ])(
+    'refuses Google, and deletes nothing, when a finished account is not verified (%s, %j)',
+    async (status, attributes) => {
+      // It may be a real person's account, and deleting it would lose their lists.
+      const { client, sent } = fakeCognito([
+        { Username: 'squatter', UserStatus: 'UNCONFIRMED' },
+        { Username: 'native-sam', UserStatus: status, Attributes: attributes },
+      ]);
+
+      await expect(makePreSignUp(client)(google(verified))).rejects.toThrow(/already an account/);
+      expect(sent.map((s) => s.name)).toEqual([ListUsersCommand.name]);
     },
   );
 
