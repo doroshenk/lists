@@ -172,6 +172,16 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ]);
   });
 
+  it('tells people only about the list they asked about', () => {
+    // AppSync stops matching events to the arguments by itself once a resolver sets a filter.
+    built.hasResourceProperties('AWS::AppSync::Resolver', {
+      FieldName: 'listChanged',
+      Code: Match.stringLikeRegexp(
+        'list = \\{ listId: \\{ eq: ctx\\.args\\.listId \\} \\};\\s+extensions\\.setSubscriptionFilter\\(util\\.transform\\.toSubscriptionFilter\\(list\\)\\);',
+      ),
+    });
+  });
+
   it('ends the subscription of someone who is taken off a list', () => {
     built.hasResourceProperties('AWS::AppSync::Resolver', {
       FieldName: 'listChanged',
