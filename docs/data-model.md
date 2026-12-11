@@ -52,8 +52,9 @@ An expired item leaves nothing behind, so the server tells adding and changing a
 
 ## Stream
 
-The stream carries each row as it was and as it became. LST-080 uses it to delete the photo of an
-item that has gone.
+The stream carries each row as it was and as it became. `api/src/live` uses it to tell
+whoever has a list open that it has changed. LST-080 uses it to delete the photo of an item that
+has gone.
 
 ## What is read and written, and how
 
