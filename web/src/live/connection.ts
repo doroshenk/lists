@@ -35,7 +35,15 @@ const PATIENCE = 15_000;
 /** The API says something every minute, so after this the connection has probably gone. */
 const QUIET = 90_000;
 
-const QUERY = 'subscription ListChanged($listId: ID!) { listChanged(listId: $listId) { listId } }';
+const LIST = 'subscription ListChanged($listId: ID!) { listChanged(listId: $listId) { listId } }';
+const MY_LISTS =
+  'subscription MyListsChanged($userId: ID!) { myListsChanged(userId: $userId) { userId } }';
+
+interface Watch {
+  query: string;
+  variables: object;
+  onChange: () => void;
+}
 
 /**
  * A connection to AppSync that is open while something is being watched, and comes back by itself.
@@ -43,7 +51,7 @@ const QUERY = 'subscription ListChanged($listId: ID!) { listChanged(listId: $lis
  * https://docs.aws.amazon.com/appsync/latest/devguide/real-time-websocket-client.html
  */
 export function createLive({ prepare, openSocket, random }: LiveOptions): LiveConnection {
-  const watches = new Map<string, { listId: string; onChange: () => void }>();
+  const watches = new Map<string, Watch>();
   let lastId = 0;
   /** The current try at connecting. Whatever an older one does is ignored. */
   let attempt:
@@ -146,7 +154,8 @@ export function createLive({ prepare, openSocket, random }: LiveOptions): LiveCo
       const { authorization } = await prepare();
       const watch = watches.get(id);
       if (attempt !== mine || !watch) return;
-      const data = JSON.stringify({ query: QUERY, variables: { listId: watch.listId } });
+      const { query, variables } = watch;
+      const data = JSON.stringify({ query, variables });
       mine.socket?.send(
         JSON.stringify({ id, type: 'start', payload: { data, extensions: { authorization } } }),
       );
@@ -155,22 +164,26 @@ export function createLive({ prepare, openSocket, random }: LiveOptions): LiveCo
     }
   };
 
-  return {
-    watchList(listId, onChange) {
-      lastId += 1;
-      const id = String(lastId);
-      watches.set(id, { listId, onChange });
-      if (attempt) void ask(id);
-      else if (retry === undefined) void connect();
+  const watch = (what: Watch) => {
+    lastId += 1;
+    const id = String(lastId);
+    watches.set(id, what);
+    if (attempt) void ask(id);
+    else if (retry === undefined) void connect();
 
-      return () => {
-        if (!watches.delete(id)) return;
-        if (watches.size === 0) {
-          hangUp();
-          failures = 0;
-        } else if (attempt?.ready) attempt.socket?.send(JSON.stringify({ id, type: 'stop' }));
-      };
-    },
+    return () => {
+      if (!watches.delete(id)) return;
+      if (watches.size === 0) {
+        hangUp();
+        failures = 0;
+      } else if (attempt?.ready) attempt.socket?.send(JSON.stringify({ id, type: 'stop' }));
+    };
+  };
+
+  return {
+    watchList: (listId, onChange) => watch({ query: LIST, variables: { listId }, onChange }),
+
+    watchMyLists: (userId, onChange) => watch({ query: MY_LISTS, variables: { userId }, onChange }),
 
     wake() {
       if (watches.size === 0) return;

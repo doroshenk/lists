@@ -61,7 +61,11 @@ const FIELDS = [
   ['Mutation', 'leaveList'],
   ['Mutation', 'transferOwnership'],
   ['Subscription', 'listChanged'],
+  ['Subscription', 'myListsChanged'],
 ] as const;
+
+/** What api/src/live tells subscribers through. */
+const PUBLISHING = ['publishListChange', 'publishMyListsChange'] as const;
 
 export interface ApiStackProps extends StackProps {
   stage: Stage;
@@ -141,15 +145,17 @@ export class ApiStack extends Stack {
       source.createResolver(`${typeName}${fieldName}`, { typeName, fieldName });
 
     // Passing a change on to subscribers needs nothing but the change itself.
-    api.addNoneDataSource('PublishSource').createResolver('MutationpublishListChange', {
-      typeName: 'Mutation',
-      fieldName: 'publishListChange',
-      runtime: FunctionRuntime.JS_1_0_0,
-      code: Code.fromInline(`
-        export function request(ctx) { return { payload: { listId: ctx.args.listId } }; }
-        export function response(ctx) { return ctx.result; }
-      `),
-    });
+    const publishing = api.addNoneDataSource('PublishSource');
+    for (const fieldName of PUBLISHING)
+      publishing.createResolver(`Mutation${fieldName}`, {
+        typeName: 'Mutation',
+        fieldName,
+        runtime: FunctionRuntime.JS_1_0_0,
+        code: Code.fromInline(`
+          export function request(ctx) { return { payload: ctx.args }; }
+          export function response(ctx) { return ctx.result; }
+        `),
+      });
     const publisher = new NodejsFunction(this, 'Publisher', {
       entry: repoPath('api/src/live/handler.ts'),
       depsLockFilePath: repoPath('pnpm-lock.yaml'),
@@ -168,7 +174,7 @@ export class ApiStack extends Stack {
         retryAttempts: 3,
       }),
     );
-    api.grantMutation(publisher, 'publishListChange');
+    api.grantMutation(publisher, ...PUBLISHING);
 
     new StringParameter(this, 'WebConfig', {
       parameterName: WEB_CONFIG_PARAMETER,

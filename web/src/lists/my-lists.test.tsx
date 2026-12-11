@@ -158,7 +158,9 @@ describe('live updates', () => {
     const { mine } = await openLive();
     mine.lists = [GROCERIES, COSTCO];
     joinOrLeave();
-    await screen.findByText('Costco');
+    await waitFor(() => {
+      expect(live.count()).toBe(3);
+    });
     mine.lists = [GROCERIES, { ...COSTCO, activeCount: 40, starredCount: 0 }];
     act(() => {
       live.change('costco');

@@ -81,6 +81,8 @@ type Mutation {
   transferOwnership(listId: ID!, memberId: ID!): List!
   "For the API's own use (api/src/live): nobody signed in may call it."
   publishListChange(listId: ID!): ListChange @aws_iam
+  "Likewise."
+  publishMyListsChange(userId: ID!): MyListsChange @aws_iam
 }
 
 type Subscription {
@@ -89,6 +91,15 @@ type Subscription {
   for the list again. Fails with LIST_NOT_FOUND.
   """
   listChanged(listId: ID!): ListChange @aws_subscribe(mutations: ["publishListChange"])
+  """
+  Says whenever the signed-in person joins or leaves a list, or their role on one changes. Fails
+  with NOT_ALLOWED for anyone else's id.
+  """
+  myListsChanged(userId: ID!): MyListsChange @aws_subscribe(mutations: ["publishMyListsChange"])
+}
+
+type MyListsChange @aws_iam @aws_cognito_user_pools {
+  userId: ID!
 }
 
 type ListChange @aws_iam @aws_cognito_user_pools {
