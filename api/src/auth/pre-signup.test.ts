@@ -172,7 +172,7 @@ describe('pre-signup', () => {
     await expect(makePreSignUp(client)(google(verified))).rejects.toThrow(/new user/);
   });
 
-  it.each([
+  it.each<[UserType['UserStatus'], UserType['Attributes']]>([
     ['UNCONFIRMED', emailVerified],
     ['CONFIRMED', [{ Name: 'email_verified', Value: 'false' }]],
     ['CONFIRMED', []],
@@ -199,4 +199,26 @@ describe('pre-signup', () => {
       });
     },
   );
+
+  it('creates the email account when Cognito returns no user list at all', async () => {
+    const sent: string[] = [];
+    const client = {
+      send: (command: { constructor: { name: string } }) => {
+        sent.push(command.constructor.name);
+        if (command instanceof AdminCreateUserCommand)
+          return Promise.resolve({ User: { Username: 'new' } });
+        return Promise.resolve({});
+      },
+    };
+
+    await expect(makePreSignUp(client)(google(verified))).rejects.toThrow(LINKED_RETRY);
+    expect(sent).toContain(AdminCreateUserCommand.name);
+  });
+
+  it('skips an unproven account that has no user name', async () => {
+    const { client, sent } = fakeCognito([{ UserStatus: 'UNCONFIRMED' }]);
+
+    await expect(makePreSignUp(client)(google(verified))).rejects.toThrow(LINKED_RETRY);
+    expect(sent.map((s) => s.name)).not.toContain(AdminDeleteUserCommand.name);
+  });
 });

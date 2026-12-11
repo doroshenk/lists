@@ -1,13 +1,15 @@
-import { randomBytes } from 'node:crypto';
 import {
   AdminCreateUserCommand,
+  AdminDeleteUserCommand,
   AdminLinkProviderForUserCommand,
   AdminSetUserPasswordCommand,
   CognitoIdentityProviderClient,
   ListUsersCommand,
   type ListUsersCommandOutput,
+  type UserType,
 } from '@aws-sdk/client-cognito-identity-provider';
 import type { PreSignUpTriggerEvent } from 'aws-lambda';
+import { randomPassword } from './random-password';
 
 /**
  * Thrown after a first Google sign-in has been linked. Cognito still tries to create a separate
@@ -20,7 +22,9 @@ export const LINKED_RETRY = 'LINKED_RETRY';
 interface Cognito {
   send(command: ListUsersCommand): Promise<Partial<ListUsersCommandOutput>>;
   send(command: AdminCreateUserCommand): Promise<{ User?: { Username?: string } }>;
-  send(command: AdminSetUserPasswordCommand | AdminLinkProviderForUserCommand): Promise<unknown>;
+  send(
+    command: AdminSetUserPasswordCommand | AdminLinkProviderForUserCommand | AdminDeleteUserCommand,
+  ): Promise<unknown>;
 }
 
 /**
@@ -48,8 +52,18 @@ export const makePreSignUp =
     const found = await cognito.send(
       new ListUsersCommand({ UserPoolId: userPoolId, Filter: `email = "${email}"` }),
     );
-    const native = found.Users?.find((u) => u.UserStatus !== 'EXTERNAL_PROVIDER')?.Username;
-    const destination = native ?? (await createEmailAccount(cognito, userPoolId, email));
+    const natives = (found.Users ?? []).filter((u) => u.UserStatus !== 'EXTERNAL_PROVIDER');
+    let destination = natives.find(ownsInbox)?.Username;
+    if (!destination) {
+      // Anyone can start a sign-up for someone else's address and set a password on it, but
+      // cannot confirm it without the emailed code. Such an account is replaced, never linked.
+      for (const unproven of natives)
+        if (unproven.Username)
+          await cognito.send(
+            new AdminDeleteUserCommand({ UserPoolId: userPoolId, Username: unproven.Username }),
+          );
+      destination = await createEmailAccount(cognito, userPoolId, email);
+    }
 
     await cognito.send(
       new AdminLinkProviderForUserCommand({
@@ -84,17 +98,21 @@ async function createEmailAccount(
   const username = created.User?.Username;
   if (!username) throw new Error('Cognito did not return the new user');
 
-  // People sign in with Google or an emailed code, never a password. Cognito still wants one to
-  // confirm the account, so it gets a long random one that is never stored or shown.
+  // Setting a password is what moves the account out of "must change password" into confirmed.
   await cognito.send(
     new AdminSetUserPasswordCommand({
       UserPoolId: userPoolId,
       Username: username,
-      Password: `${randomBytes(32).toString('base64url')}Aa1!`,
+      Password: randomPassword(),
       Permanent: true,
     }),
   );
   return username;
 }
+
+/** A confirmed account whose address has been verified: its owner has proved they read it. */
+const ownsInbox = (user: UserType): boolean =>
+  user.UserStatus === 'CONFIRMED' &&
+  user.Attributes?.some((a) => a.Name === 'email_verified' && a.Value === 'true') === true;
 
 export const handler = makePreSignUp(new CognitoIdentityProviderClient({}));

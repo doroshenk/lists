@@ -34,9 +34,8 @@ export const AUTH_DOMAIN_PREFIXES: Record<Stage, string> = {
 /** Secrets Manager secret, set by hand, holding `{ "clientId": ..., "clientSecret": ... }`. */
 export const GOOGLE_OAUTH_SECRET = 'lists/google-oauth';
 
-const PRE_SIGNUP_ENTRY = fileURLToPath(
-  new URL('../../api/src/auth/pre-signup.ts', import.meta.url),
-);
+const authEntry = (name: string): string =>
+  fileURLToPath(new URL(`../../api/src/auth/${name}.ts`, import.meta.url));
 const LOCK_FILE = fileURLToPath(new URL('../../pnpm-lock.yaml', import.meta.url));
 
 export interface AuthStackProps extends StackProps {
@@ -53,28 +52,36 @@ export class AuthStack extends Stack {
     const { stage } = props;
     const isProd = stage === 'prod';
 
-    const preSignUp = new NodejsFunction(this, 'PreSignUp', {
-      entry: PRE_SIGNUP_ENTRY,
-      depsLockFilePath: LOCK_FILE,
-      runtime: Runtime.NODEJS_22_X,
-      architecture: Architecture.ARM_64,
-      memorySize: 256,
-      timeout: Duration.seconds(10),
-      bundling: { minify: true, sourceMap: true },
-    });
-    // The pool's own ARN would make the pool and its trigger depend on each other, so this names
+    // The pool's own ARN would make the pool and its triggers depend on each other, so these name
     // every pool in the account and region; this account holds only this app's pools.
-    preSignUp.addToRolePolicy(
-      new PolicyStatement({
-        actions: [
-          'cognito-idp:AdminCreateUser',
-          'cognito-idp:AdminLinkProviderForUser',
-          'cognito-idp:AdminSetUserPassword',
-          'cognito-idp:ListUsers',
-        ],
-        resources: [`arn:aws:cognito-idp:${this.region}:${this.account}:userpool/*`],
-      }),
-    );
+    const trigger = (id: string, entry: string, actions: string[]) => {
+      const fn = new NodejsFunction(this, id, {
+        entry: authEntry(entry),
+        depsLockFilePath: LOCK_FILE,
+        runtime: Runtime.NODEJS_22_X,
+        architecture: Architecture.ARM_64,
+        memorySize: 256,
+        timeout: Duration.seconds(10),
+        bundling: { minify: true, sourceMap: true },
+      });
+      fn.addToRolePolicy(
+        new PolicyStatement({
+          actions: actions.map((a) => `cognito-idp:${a}`),
+          resources: [`arn:aws:cognito-idp:${this.region}:${this.account}:userpool/*`],
+        }),
+      );
+      return fn;
+    };
+    const preSignUp = trigger('PreSignUp', 'pre-signup', [
+      'AdminCreateUser',
+      'AdminDeleteUser',
+      'AdminLinkProviderForUser',
+      'AdminSetUserPassword',
+      'ListUsers',
+    ]);
+    const postConfirmation = trigger('PostConfirmation', 'post-confirmation', [
+      'AdminSetUserPassword',
+    ]);
 
     const pool = new UserPool(this, 'Users', {
       userPoolName: `lists-${stage}-users`,
@@ -92,7 +99,7 @@ export class AuthStack extends Stack {
         sesRegion: this.region,
         sesVerifiedDomain: EMAIL_DOMAINS[stage],
       }),
-      lambdaTriggers: { preSignUp },
+      lambdaTriggers: { preSignUp, postConfirmation },
       deletionProtection: isProd,
       removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
