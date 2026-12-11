@@ -109,9 +109,16 @@ export function createAmplifyAuth(load: () => Promise<AuthConfig> = loadConfig):
       explained(async () => {
         // Signing out of Google goes by way of Cognito's own page, which needs a signal.
         if (!navigator.onLine) throw new AuthProblem('offline');
+        const method = localStorage.getItem(METHOD_KEY);
         localStorage.removeItem(METHOD_KEY);
-        onLeaving();
-        await signOut();
+        const undo = onLeaving();
+        try {
+          await signOut();
+        } catch (error) {
+          if (method !== null) localStorage.setItem(METHOD_KEY, method);
+          undo();
+          throw error;
+        }
       }),
   };
 }

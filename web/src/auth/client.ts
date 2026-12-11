@@ -26,9 +26,9 @@ export interface AuthClient {
   signedInWith: () => SignInMethod | undefined;
   /**
    * Signs out on this phone only. This may leave the page, so `onLeaving` is called just before,
-   * once there is nothing to stop it.
+   * to forget the person. It gives back a way to undo that, for when signing out fails.
    */
-  signOut: (onLeaving: () => void) => Promise<void>;
+  signOut: (onLeaving: () => () => void) => Promise<void>;
 }
 
 export type ProblemKind = 'wrong-code' | 'expired' | 'too-many' | 'offline' | 'unknown';

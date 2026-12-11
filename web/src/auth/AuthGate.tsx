@@ -6,8 +6,11 @@ import { entryCss } from '../entry-css';
 
 interface AuthGateProps {
   auth: AuthClient;
-  /** Called when the app opens and nobody is signed in, and when someone signs out. */
-  onSignedOut: () => void;
+  /**
+   * Called when the app opens and nobody is signed in, and when someone signs out. Gives back a
+   * way to undo what it did, for when signing out fails.
+   */
+  onSignedOut: () => () => void;
   children: ReactNode;
 }
 

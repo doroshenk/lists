@@ -33,6 +33,11 @@ export function rememberProfile(profile: NamedProfile): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
 }
 
-export function forgetProfile(): void {
+/** Gives back a way to remember the profile again. */
+export function forgetProfile(): () => void {
+  const saved = localStorage.getItem(STORAGE_KEY);
   localStorage.removeItem(STORAGE_KEY);
+  return () => {
+    if (saved !== null) localStorage.setItem(STORAGE_KEY, saved);
+  };
 }
