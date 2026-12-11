@@ -37,7 +37,7 @@ const operations = {
 };
 
 /** These have tests of their own. */
-const LIVE = ['listChanged', 'publishListChange'];
+const LIVE = ['listChanged', 'publishListChange', 'publishRemoval'];
 const listChanged = `subscription { listChanged(${list}) { listId } }`;
 
 /** Every operation on an invite. Whoever has its link may use it, so these go by the token alone. */
@@ -166,6 +166,7 @@ test('nobody can say that a list changed but the API itself', async () => {
   const publishing = [
     `publishListChange(${list}) { listId }`,
     `publishMyListsChange(userId: "${userId(stranger)}") { userId }`,
+    `publishRemoval(${list}, userId: "${userId(owner)}") { listId }`,
   ];
   for (const user of [owner, member, stranger])
     for (const mutation of publishing)
@@ -237,6 +238,7 @@ test('an invite lets one person in, once', async () => {
 });
 
 test('someone removed from a list is denied everything, and cannot let themselves back in', async () => {
+  const { heard, close } = await subscribe(stranger, listChanged);
   const { createInvite } = await ask(stranger, operations.createInvite());
   const { token } = createInvite as { token: string };
   await ask(owner, `mutation { removeMember(${list}, memberId: "${userId(stranger)}") }`);
@@ -246,6 +248,17 @@ test('someone removed from a list is denied everything, and cannot let themselve
   expect(await problemWith(stranger, inviteOperations.acceptInvite(token))).toBe(
     'INVITE_NOT_FOUND',
   );
+
+  // Even a subscription they already had open ends.
+  const toMember = await subscribe(member, listChanged);
+  await expect(async () => {
+    const before = { stranger: heard.length, member: toMember.heard.length };
+    await ask(owner, `mutation { renameList(${list}, name: "Test") { id } }`);
+    await expect.poll(() => toMember.heard.length).toBeGreaterThan(before.member);
+    expect(heard.length).toBe(before.stranger);
+  }).toPass({ timeout: 20_000 });
+  toMember.close();
+  close();
 });
 
 test('a member can do everything but delete the list, remove people or give it away', async () => {

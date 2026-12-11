@@ -1,19 +1,23 @@
 import type { DynamoDBRecord, DynamoDBStreamEvent } from 'aws-lambda';
 
-const LIST_CHANGED = 'mutation Publish($id: ID!) { publishListChange(listId: $id) { listId } }';
+const LIST_CHANGED =
+  'mutation Publish($listId: ID!) { publishListChange(listId: $listId) { listId } }';
 const MY_LISTS_CHANGED =
-  'mutation Publish($id: ID!) { publishMyListsChange(userId: $id) { userId } }';
+  'mutation Publish($userId: ID!) { publishMyListsChange(userId: $userId) { userId } }';
+const REMOVED =
+  'mutation Publish($listId: ID!, $userId: ID!) { publishRemoval(listId: $listId, userId: $userId) { listId userId } }';
 
 /**
  * Tells whoever has a list open that it has changed, and people who join or leave one that their
  * lists have, whatever changed them. It says only that: the app then asks for what it is showing,
- * which checks that the person may still see it.
+ * which checks that the person may still see it. Then it stops telling anyone who has been taken
+ * off a list about that list.
  */
 export const makePublisher =
   (post: (body: string) => Promise<Response>) =>
   async ({ Records }: DynamoDBStreamEvent): Promise<void> => {
-    const publish = async (query: string, id: string) => {
-      const response = await post(JSON.stringify({ query, variables: { id } }));
+    const publish = async (query: string, variables: Record<string, string>) => {
+      const response = await post(JSON.stringify({ query, variables }));
       if (!response.ok) throw new Error(`AppSync answered ${String(response.status)}`);
       const { errors } = (await response.json()) as { errors?: unknown[] };
       if (errors) throw new Error(`AppSync refused: ${JSON.stringify(errors)}`);
@@ -21,9 +25,15 @@ export const makePublisher =
     const lists = new Set(Records.flatMap((record) => listOf(record) ?? []));
     const people = new Set(Records.flatMap((record) => memberOf(record) ?? []));
     await Promise.all([
-      ...[...lists].map((id) => publish(LIST_CHANGED, id)),
-      ...[...people].map((id) => publish(MY_LISTS_CHANGED, id)),
+      ...[...lists].map((listId) => publish(LIST_CHANGED, { listId })),
+      ...[...people].map((userId) => publish(MY_LISTS_CHANGED, { userId })),
     ]);
+
+    const removals = Records.filter(({ eventName }) => eventName === 'REMOVE').flatMap((record) => {
+      const [listId, userId] = [listOf(record), memberOf(record)];
+      return listId !== undefined && userId !== undefined ? [{ listId, userId }] : [];
+    });
+    await Promise.all(removals.map((removal) => publish(REMOVED, removal)));
   };
 
 // docs/data-model.md has the keys.
