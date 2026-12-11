@@ -10,9 +10,9 @@ export default defineConfig({
       manifest,
       injectRegister: 'script-defer',
       workbox: {
-        // A new version takes over in the background and shows the next time the app is opened.
-        // Nothing reloads an open page, which would lose anything half typed.
-        skipWaiting: true,
+        // A new version is stored in the background and takes over once the app is closed, so an
+        // open page keeps the files it was built with, even offline. Do not add skipWaiting.
+        skipWaiting: false,
         clientsClaim: true,
         globPatterns: ['**/*.{html,js,css,svg,png}'],
         navigateFallbackDenylist: [FILE_PATH],
