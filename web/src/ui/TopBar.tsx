@@ -6,11 +6,14 @@ export function TopBar({
   title,
   backTo,
   backLabel,
+  action,
   children,
 }: {
   title: string;
   backTo: string;
   backLabel: string;
+  /** Goes at the end, in place of the logo. */
+  action?: ReactNode;
   /** Goes under the title. */
   children?: ReactNode;
 }) {
@@ -35,7 +38,7 @@ export function TopBar({
         <h1>{title}</h1>
         {children}
       </div>
-      <img src="/logo.svg" alt="Lists" width={32} height={32} />
+      {action ?? <img src="/logo.svg" alt="Lists" width={32} height={32} />}
     </header>
   );
 }

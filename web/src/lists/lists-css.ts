@@ -1,4 +1,4 @@
-/** Styles for My Lists (design/3-my-lists.png) and New list. */
+/** Styles for My Lists (design/3-my-lists.png), New list and list settings. */
 export const listsCss = `
 .my-lists {
   box-sizing: border-box;
@@ -139,6 +139,33 @@ export const listsCss = `
   font-size: var(--font-size-callout);
   color: var(--color-danger);
 }
+.list-settings form {
+  margin-top: 12px;
+}
+.list-settings .icon-button {
+  flex: none;
+  width: 56px;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  background: var(--color-icon-background);
+  font-size: 28px;
+}
+.list-settings .field input {
+  min-height: 48px;
+  background: var(--color-surface);
+}
+.list-settings .actions > .danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+.list-settings .confirm h2 {
+  margin: 0;
+  font-size: var(--font-size-body);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--color-text);
+}
 .icon-picker {
   min-width: 0;
   margin: 20px 0;
@@ -152,6 +179,7 @@ export const listsCss = `
   grid-column: 1 / -1;
 }
 .icon-picker label {
+  margin: 0;
   position: relative;
   border: 2px solid transparent;
   border-radius: var(--radius-medium);

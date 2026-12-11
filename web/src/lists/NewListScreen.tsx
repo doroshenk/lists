@@ -2,6 +2,7 @@ import { LIST_NAME_MAX_LENGTH, validateListName } from '@lists/shared';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiProblem } from '../api/graphql';
+import { invalidNameText } from '../first-run/name-problems';
 import { TopBar } from '../ui/TopBar';
 import { IconPicker } from './IconPicker';
 import { LIST_ICONS } from './icons';
@@ -27,10 +28,7 @@ export function NewListScreen({ lists }: { lists: ListsClient }) {
   const create = async () => {
     const result = validateListName(list.name);
     if (!result.ok) {
-      const text =
-        result.error === 'required'
-          ? 'Enter a name.'
-          : `Use ${String(LIST_NAME_MAX_LENGTH)} characters or fewer.`;
+      const text = invalidNameText(result.error, LIST_NAME_MAX_LENGTH);
       setProblem({ text, badName: true });
       return;
     }

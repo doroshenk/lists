@@ -31,4 +31,8 @@ export interface ListsClient {
   load: () => Promise<List[]>;
   /** Sending the same list again after no answer is safe, but the API keeps the first one it got. */
   create: (list: NewList) => Promise<List>;
+  rename: (listId: string, name: string) => Promise<List>;
+  setIcon: (listId: string, icon: string) => Promise<List>;
+  /** For the owner only. Deletes everything on it, for everyone. */
+  remove: (listId: string) => Promise<void>;
 }

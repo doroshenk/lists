@@ -10,6 +10,7 @@ import type { ItemsClient } from './items/items';
 import { LIST_PATH, ListScreen } from './items/ListScreen';
 import { amplifyLists } from './lists/amplify-lists';
 import type { ListsClient } from './lists/lists';
+import { ListSettingsScreen } from './lists/ListSettingsScreen';
 import { MyListsScreen } from './lists/MyListsScreen';
 import { NewListScreen } from './lists/NewListScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
@@ -172,6 +173,7 @@ export function AppRoutes({
             <Route path="/" element={<MyListsScreen lists={lists} />} />
             <Route path="/new" element={<NewListScreen lists={lists} />} />
             <Route path={LIST_PATH} element={<ListScreen lists={lists} items={items} />} />
+            <Route path="/lists/:listId/settings" element={<ListSettingsScreen lists={lists} />} />
             <Route path="/settings" element={<SettingsScreen />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>

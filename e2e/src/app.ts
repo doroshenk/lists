@@ -178,6 +178,12 @@ function pretendApi(displayName: string | null): PretendApi {
     },
   ];
 
+  const findList = ({ listId }: Variables): PretendList => {
+    const list = lists.find(({ id }) => id === listId);
+    if (!list) throw new Error(`The pretend API has no list ${String(listId)}`);
+    return list;
+  };
+
   const newItem = (id: string, name: string, at: number): PretendItem => {
     const stamp = { at, by: USER };
     const empty = { quantity: null, note: null, starred: null, checked: null };
@@ -232,6 +238,20 @@ function pretendApi(displayName: string | null): PretendApi {
       return profile;
     },
     lists: () => lists,
+    renameList: (variables) => {
+      const list = findList(variables);
+      list.name = variables.name as string;
+      return list;
+    },
+    setListIcon: (variables) => {
+      const list = findList(variables);
+      list.icon = variables.icon as string;
+      return list;
+    },
+    deleteList: (variables) => {
+      lists.splice(lists.indexOf(findList(variables)), 1);
+      return variables.listId;
+    },
     createList: (variables) => {
       const { id, name, icon } = variables as { id: string; name: string; icon: string };
       const counts = { activeCount: 0, starredCount: 0 };
