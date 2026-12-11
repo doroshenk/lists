@@ -22,7 +22,7 @@ const repoPath = (path: string): string => fileURLToPath(new URL(`../../${path}`
  * SSM parameter holding the settings the web app needs. None are secret. The web stack is in
  * another region, so it reads them from here.
  */
-export const WEB_CONFIG_PARAMETER = '/lists/web-config';
+export const WEB_CONFIG_PARAMETER = '/lists/web-settings';
 
 /** SSM parameter holding the API's host, for the web app's content security policy. */
 export const API_HOST_PARAMETER = '/lists/api-host';

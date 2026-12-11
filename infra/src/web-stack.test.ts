@@ -220,7 +220,7 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
     });
   });
 
-  it.each(['/lists/web-config', '/lists/api-host'])(
+  it.each(['/lists/web-settings', '/lists/api-host'])(
     "reads %s from the API's region on every deploy",
     (parameter) => {
       const reader = readerOf(built, parameter);
@@ -243,7 +243,7 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
 
   it('reads the sign-in settings again on every deploy', () => {
     const readerId = () => {
-      return JSON.stringify(readerOf(synth(stage), '/lists/web-config')?.Update);
+      return JSON.stringify(readerOf(synth(stage), '/lists/web-settings')?.Update);
     };
     vi.spyOn(Date, 'now').mockReturnValue(1);
     const first = readerId();
