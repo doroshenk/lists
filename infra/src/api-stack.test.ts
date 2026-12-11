@@ -237,7 +237,22 @@ describe('ApiStack table lifetime', () => {
     prod.hasResourceProperties('AWS::DynamoDB::Table', { DeletionProtectionEnabled: true });
   }, 120_000);
 
-  it('deletes the dev table with its stack', () => {
-    synth('dev').hasResource('AWS::DynamoDB::Table', { DeletionPolicy: 'Delete' });
+  it('can put the prod table back to any moment in the last 35 days', () => {
+    synth('prod').hasResourceProperties('AWS::DynamoDB::Table', {
+      PointInTimeRecoverySpecification: {
+        PointInTimeRecoveryEnabled: true,
+        RecoveryPeriodInDays: 35,
+      },
+    });
+  }, 120_000);
+
+  it('deletes the dev table with its stack, and keeps no backups of it', () => {
+    const dev = synth('dev');
+
+    dev.hasResource('AWS::DynamoDB::Table', { DeletionPolicy: 'Delete' });
+    dev.hasResourceProperties('AWS::DynamoDB::Table', {
+      DeletionProtectionEnabled: Match.not(true),
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: false },
+    });
   }, 120_000);
 });
