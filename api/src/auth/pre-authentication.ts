@@ -46,7 +46,7 @@ export const makePreAuthentication =
         }),
       );
     } catch (error) {
-      if (isConditionFailure(error)) throw new Error('TOO_MANY_CODES');
+      if (isConditionFailure(error)) throw new Error('TOO_MANY_CODES', { cause: error });
       console.error('Could not count a sign-in', error);
     }
     return event;
