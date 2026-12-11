@@ -22,6 +22,8 @@ export interface AuthClient {
   sendCode: (email: string) => Promise<CodeSent>;
   /** Gives back a `CodeSent` when a second code is needed. */
   confirmCode: (sent: CodeSent, code: string) => Promise<'signed-in' | CodeSent>;
+  /** Where in the app they were when they left for Google, the first time this is asked. */
+  takeReturnPath: () => string | undefined;
   /** How whoever is signed in did so, if it is known. */
   signedInWith: () => SignInMethod | undefined;
   /**

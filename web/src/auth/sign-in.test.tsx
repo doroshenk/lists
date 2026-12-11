@@ -13,7 +13,7 @@ const open = (parts: Partial<AuthClient> = {}) => {
   const auth = fakeAuth(parts);
   const onSignedOut = vi.fn();
   render(
-    <AuthGate auth={auth} onSignedOut={onSignedOut}>
+    <AuthGate auth={auth} onSignedOut={onSignedOut} onReturn={vi.fn()}>
       the app
     </AuthGate>,
   );

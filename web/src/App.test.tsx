@@ -9,6 +9,7 @@ import { AppRoutes } from './App';
 import type { AuthClient } from './auth/client';
 import { fakeAuth } from './auth/fake-client';
 import { fakeProfile } from './first-run/fake-profile';
+import { fakeInvites } from './invites/fake-invites';
 import { fakeItems } from './items/fake-items';
 import { fakeLists, GROCERIES } from './lists/fake-lists';
 
@@ -23,6 +24,7 @@ const renderAt = async (path: string, parts: Partial<AuthClient> = {}) => {
         profile={fakeProfile()}
         lists={fakeLists()}
         items={fakeItems()}
+        invites={fakeInvites()}
       />
     </MemoryRouter>,
   );
@@ -112,6 +114,46 @@ describe('app shell', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
     expect(before).toContain('Alex');
     expect(localStorage.getItem('lists-profile')).toBe(before);
+  });
+
+  it('shows an invite to someone who signs in with a code', async () => {
+    await renderAt('/i/the-token', { start: () => Promise.resolve('signed-out') });
+    await userEvent.type(await screen.findByLabelText('Email'), 'alex@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+    await userEvent.type(await screen.findByLabelText('Code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('heading', { name: 'Costco' })).toBeInTheDocument();
+  });
+
+  it('shows an invite to someone back from signing in with Google', async () => {
+    const takeReturnPath = vi.fn(() => '/i/the-token');
+    await renderAt('/', { takeReturnPath });
+
+    expect(await screen.findByRole('heading', { name: 'Costco' })).toBeInTheDocument();
+    expect(takeReturnPath).toHaveBeenCalledOnce();
+  });
+
+  it('shows an invite to someone back from Google who then signs in with a code', async () => {
+    await renderAt('/', {
+      start: () => Promise.resolve('google-failed'),
+      takeReturnPath: () => '/i/the-token',
+    });
+    await userEvent.type(await screen.findByLabelText('Email'), 'alex@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+    await userEvent.type(await screen.findByLabelText('Code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('heading', { name: 'Costco' })).toBeInTheDocument();
+  });
+
+  it("invites someone from a list's settings", async () => {
+    await renderAt(`/lists/${GROCERIES.id}/settings`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Invite someone' }));
+
+    expect(await screen.findByLabelText('Invite link')).toHaveValue(
+      `${location.origin}/i/the-token`,
+    );
   });
 
   it('uses the logo as the browser tab icon', () => {

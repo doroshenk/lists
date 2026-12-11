@@ -58,6 +58,22 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectAccessible(page);
     });
 
+    test('an invite', async ({ page }) => {
+      await page.goto('/i/a-token');
+      await expect(page.getByRole('heading', { level: 1, name: 'Costco' })).toBeVisible();
+      await expectAccessible(page);
+    });
+
+    test('inviting someone', async ({ page }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'share', { value: undefined });
+      });
+      await page.goto('/lists/11111111-1111-4111-8111-111111111111/settings');
+      await page.getByRole('button', { name: 'Invite someone' }).click();
+      await expect(page.getByLabel('Invite link')).toBeVisible();
+      await expectAccessible(page);
+    });
+
     test('an item', async ({ page }) => {
       await page.goto('/lists/11111111-1111-4111-8111-111111111111/items/item-bananas');
       await page.getByLabel('Name').fill('');
