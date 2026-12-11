@@ -1,14 +1,17 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { WEB_DOMAINS, WebStack } from './web-stack';
+import { APP_ROUTE_FUNCTION, WEB_DOMAINS, WebStack } from './web-stack';
 
 const fakeBuild = () => {
   const dir = mkdtempSync(join(tmpdir(), 'lists-web-'));
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>Lists</title>');
+  writeFileSync(join(dir, 'sw.js'), '');
+  mkdirSync(join(dir, 'assets'));
+  writeFileSync(join(dir, 'assets', 'index-abc123.js'), '');
   return dir;
 };
 
@@ -115,24 +118,37 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
     });
   });
 
-  it('answers any unknown path with the app, so links into the app work', () => {
+  it('sends paths that are not files to the app, so links into the app work', () => {
+    built.hasResourceProperties('AWS::CloudFront::Function', {
+      FunctionConfig: Match.objectLike({ Runtime: 'cloudfront-js-2.0' }),
+      FunctionCode: APP_ROUTE_FUNCTION,
+    });
     built.hasResourceProperties('AWS::CloudFront::Distribution', {
       DistributionConfig: Match.objectLike({
-        CustomErrorResponses: [
-          {
-            ErrorCode: 403,
-            ResponseCode: 200,
-            ResponsePagePath: '/index.html',
-            ErrorCachingMinTTL: 0,
-          },
-          {
-            ErrorCode: 404,
-            ResponseCode: 200,
-            ResponsePagePath: '/index.html',
-            ErrorCachingMinTTL: 0,
-          },
-        ],
+        DefaultCacheBehavior: Match.objectLike({
+          FunctionAssociations: [Match.objectLike({ EventType: 'viewer-request' })],
+        }),
       }),
+    });
+  });
+
+  it('lets a missing file be a real 404, not the app with a 200', () => {
+    const config = Object.values(built.findResources('AWS::CloudFront::Distribution'))[0] as {
+      Properties: { DistributionConfig: Record<string, unknown> };
+    };
+    expect(config.Properties.DistributionConfig).not.toHaveProperty('CustomErrorResponses');
+
+    // Without list access S3 answers a missing key with 403, so CloudFront may also list.
+    built.hasResourceProperties('AWS::S3::BucketPolicy', {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Effect: 'Allow',
+            Action: 's3:ListBucket',
+            Principal: { Service: 'cloudfront.amazonaws.com' },
+          }),
+        ]),
+      },
     });
   });
 
@@ -172,18 +188,20 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
     expect(csp).not.toMatch(/script-src[^;]*unsafe/);
   });
 
-  it('never caches index.html, so a new deploy shows up straight away', () => {
+  it('caches only the hashed build files for a year, and keeps earlier builds', () => {
+    // Pages still open on the last build go on loading their files after a deploy.
     built.hasResourceProperties('Custom::CDKBucketDeployment', {
-      SystemMetadata: { 'cache-control': 'no-cache' },
+      SystemMetadata: { 'cache-control': 'public, max-age=31536000, immutable' },
+      DestinationBucketKeyPrefix: 'assets/',
       Prune: false,
-      DistributionPaths: ['/index.html'],
     });
   });
 
-  it('caches the hashed build files for a year', () => {
+  it('never caches the other files (index.html, service worker), so deploys show up at once', () => {
     built.hasResourceProperties('Custom::CDKBucketDeployment', {
-      SystemMetadata: { 'cache-control': 'public, max-age=31536000, immutable' },
-      Exclude: ['index.html'],
+      SystemMetadata: { 'cache-control': 'no-cache' },
+      Exclude: ['assets/*'],
+      DistributionPaths: ['/*'],
     });
   });
 
@@ -203,4 +221,29 @@ describe('WebStack bucket lifetime', () => {
     dev.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Delete' });
     dev.resourceCountIs('Custom::S3AutoDeleteObjects', 1);
   }, 60_000);
+});
+
+describe('APP_ROUTE_FUNCTION', () => {
+  const route = (uri: string): string => {
+    // The function source is what CloudFront runs; evaluate it here to check its behaviour.
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    const handler = new Function(`${APP_ROUTE_FUNCTION}; return handler;`)() as (event: {
+      request: { uri: string };
+    }) => { uri: string };
+    return handler({ request: { uri } }).uri;
+  };
+
+  it.each(['/', '/lists/abc-123', '/settings', '/invite/token/'])(
+    'serves the app for %s',
+    (uri) => {
+      expect(route(uri)).toBe('/index.html');
+    },
+  );
+
+  it.each(['/assets/index-abc123.js', '/sw.js', '/manifest.webmanifest', '/icons/icon-192.png'])(
+    'leaves the file %s alone',
+    (uri) => {
+      expect(route(uri)).toBe(uri);
+    },
+  );
 });
