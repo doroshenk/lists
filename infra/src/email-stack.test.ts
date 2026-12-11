@@ -32,7 +32,7 @@ describe.each(['dev', 'prod'] as const)('EmailStack (%s)', (stage) => {
   });
 
   it('reports the three DKIM records to add at Network Solutions', () => {
-    for (const n of [1, 2, 3]) {
+    for (const n of ['1', '2', '3']) {
       built.hasOutput(`DkimRecord${n}Name`, {});
       built.hasOutput(`DkimRecord${n}Value`, {});
     }
