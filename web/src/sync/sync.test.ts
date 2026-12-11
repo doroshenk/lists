@@ -239,14 +239,14 @@ describe('a change the API refuses', () => {
     expect(refused).toEqual([]);
   });
 
-  it('is given up on when the API goes wrong every time', async () => {
+  it('is kept and tried again however often the API goes wrong', async () => {
     const { client } = await start({ edit: vi.fn(fails('SOMETHING_WENT_WRONG')) });
     await sync.change(edit);
     for (let i = 0; i < 10; i += 1) await later(60_000);
 
-    expect(client.edit).toHaveBeenCalledTimes(5);
-    expect(refused.map(({ code }) => code)).toEqual(['SOMETHING_WENT_WRONG']);
-    expect(await waiting()).toEqual([]);
+    expect(client.edit.mock.calls.length).toBeGreaterThan(5);
+    expect(refused).toEqual([]);
+    expect(await waiting()).toEqual(['edit']);
   });
 
   it.each(['UNKNOWN', 'Execution timed out.'])(
