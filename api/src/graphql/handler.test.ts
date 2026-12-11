@@ -61,6 +61,20 @@ describe('GraphQL handler', () => {
     expect(await send('Query', 'items', { listId })).toEqual([]);
   });
 
+  it('makes, shows and revokes an invite', async () => {
+    const handler = makeHandler(new FakeDb());
+    const listId = '00000000-0000-4000-8000-000000000001';
+    const send = (type: string, field: string, args = {}) => handler(request(type, field, args));
+
+    await send('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' });
+    await send('Mutation', 'createInvite', { listId });
+    const invites = (await send('Query', 'invites', { listId })) as { id: string }[];
+    expect(invites).toHaveLength(1);
+    const inviteId = invites[0]?.id;
+    expect(await send('Mutation', 'revokeInvite', { listId, inviteId })).toBe(inviteId);
+    expect(await send('Query', 'invites', { listId })).toEqual([]);
+  });
+
   it.each([
     ['nobody', null],
     ['an empty id', { sub: '' }],
