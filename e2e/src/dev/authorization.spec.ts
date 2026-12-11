@@ -90,6 +90,16 @@ let owner: TestUser;
 let member: TestUser;
 let stranger: TestUser;
 
+/** Runs a test's check that people heard something. If they did not, says why, if it can. */
+async function explained(check: Promise<void>): Promise<void> {
+  try {
+    await check;
+  } catch (error) {
+    console.log(await whatPublisherSaid().catch(() => 'The publisher could not be asked'));
+    throw error;
+  }
+}
+
 test.beforeAll(async ({ request }) => {
   owner = await getTestUser(request, 'owner');
   member = await getTestUser(request, 'member');
@@ -103,12 +113,6 @@ test.beforeAll(async ({ request }) => {
     `mutation { addItem(${list}, id: "${itemId}", name: "Milk", at: ${now()}) { id } }`,
   );
   await joinTestList(member);
-});
-
-// Playwright needs the braces to see that the first argument is not used.
-// eslint-disable-next-line no-empty-pattern
-test.afterEach(async ({}, { status, expectedStatus }) => {
-  if (status !== expectedStatus) console.log(await whatPublisherSaid());
 });
 
 test('every operation on a list is tested here', () => {
@@ -147,11 +151,11 @@ test('only someone on a list hears when it changes, and only that it did', async
 
   const { heard, close } = await subscribe(member, listChanged);
   await ask(owner, `mutation { renameList(${list}, name: "Test") { id } }`);
-  await expect
-    .poll(() => heard, { timeout: 10_000 })
-    .toContainEqual({
-      listChanged: { listId: TEST_LIST_ID },
-    });
+  await explained(
+    expect
+      .poll(() => heard, { timeout: 10_000 })
+      .toContainEqual({ listChanged: { listId: TEST_LIST_ID } }),
+  );
   close();
 });
 

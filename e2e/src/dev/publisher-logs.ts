@@ -39,9 +39,11 @@ export async function whatPublisherSaid(): Promise<string> {
   ].join('\n');
 }
 
-const withoutNames = (error: string): string =>
+/** Takes out whatever names someone, or something in the account. */
+export const withoutNames = (error: string): string =>
   error
     .replace(/arn:[^\s"\\]+/g, '(arn)')
     .replace(/https?:[^\s"\\]+/g, '(url)')
+    .replace(/[^\s"\\@]+@[^\s"\\]+/g, '(email)')
     .replace(/[\w-]*\d[\w-]{11,}/g, '(id)')
     .slice(0, 300);
