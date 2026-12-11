@@ -74,6 +74,9 @@ export class ApiStack extends Stack {
       timeToLiveAttribute: 'expiresAt',
       stream: StreamViewType.NEW_AND_OLD_IMAGES,
       deletionProtection: isProd,
+      pointInTimeRecoverySpecification: isProd
+        ? { pointInTimeRecoveryEnabled: true, recoveryPeriodInDays: 35 }
+        : { pointInTimeRecoveryEnabled: false },
       removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
 
