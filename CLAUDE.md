@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy, and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode) and photo compression (`web/src/photos`). The API is not built yet.
+The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy and the web hosting stack (S3 and CloudFront), and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode) and photo compression (`web/src/photos`). The API is not built yet.
 
 ## Commands
 
@@ -17,7 +17,7 @@ Run from the repo root (Node 22.12+ or 24, pnpm 10).
 - `pnpm lint`, `pnpm typecheck`, `pnpm format:check` (`pnpm format` fixes).
 - Web app, from `web/`: `pnpm exec vite` (dev server) and `pnpm exec vite build`.
 - Web component tests run in jsdom: start the file with `// @vitest-environment jsdom`, import `@testing-library/jest-dom/vitest`, and call `afterEach(cleanup)` (Vitest globals are off).
-- CDK, from `infra/`: `pnpm exec cdk synth -c stage=dev` (or `deploy`, `diff`). Every command needs `-c stage=dev` or `-c stage=prod` and AWS credentials for that account through the environment, for example `AWS_PROFILE=lists-dev` (the app itself reads the account alias, so `--profile` alone is not enough). The app refuses to run unless the account's IAM alias is `doroshenk-lists-<stage>`. The account number comes from the credentials and is never written into the repo. Region: us-east-2.
+- CDK, from `infra/`: `pnpm exec cdk synth -c stage=dev` (or `deploy`, `diff`). Every command needs `-c stage=dev` or `-c stage=prod` and AWS credentials for that account through the environment, for example `AWS_PROFILE=lists-dev` (the app itself reads the account alias, so `--profile` alone is not enough). The app refuses to run unless the account's IAM alias is `doroshenk-lists-<stage>`. The account number comes from the credentials and is never written into the repo. Region: us-east-2, except the web stack (`Lists-<stage>-Web`), which is in us-east-1 because CloudFront takes certificates only from there. Build the web app (`pnpm exec vite build` in `web/`) before any CDK command: the app uploads `web/dist` and refuses to run without it.
 
 CI (`.github/workflows/ci.yml`, job `checks`) runs format, lint, type checks and coverage on every PR.
 
