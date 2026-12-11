@@ -150,8 +150,8 @@ describe('GraphQL handler', () => {
     const listId = '00000000-0000-4000-8000-000000000001';
     const id = '00000000-0000-4000-8000-000000000002';
     const addItem = request('Mutation', 'addItem', { listId, id, name: 'Milk', at: 1 });
-    const open = async () => {
-      const handler = makeHandler(new FakeDb());
+    const open = async (db = new FakeDb()) => {
+      const handler = makeHandler(db);
       await handler(request('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' }));
       return handler;
     };
@@ -180,11 +180,14 @@ describe('GraphQL handler', () => {
 
     it('do not stop anything if they cannot be asked for', async () => {
       const log = vi.spyOn(console, 'error').mockReturnValue();
-      const handler = await open();
+      const db = new FakeDb();
+      const handler = await open(db);
       tell.mockRejectedValue(new Error('SQS is down'));
 
       expect(await handler(addItem)).toMatchObject({ id });
       expect(log).toHaveBeenCalled();
+      // Otherwise people would not hear about those added just before, either.
+      expect(db.keys().filter((key) => key.endsWith('ADDS'))).toEqual([]);
     });
   });
 

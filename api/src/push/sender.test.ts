@@ -91,7 +91,7 @@ describe('when someone joins a list', () => {
 describe('when items are added to a list', () => {
   const add = async (...people: string[]) => {
     let at = 0;
-    for (const who of people) at = await noteAdd(db, LIST, who);
+    for (const who of people) await noteAdd(db, LIST, who, (at += 1));
     return at;
   };
 
@@ -121,13 +121,46 @@ describe('when items are added to a list', () => {
   });
 
   it('waits if more have been added since', async () => {
-    vi.spyOn(Date, 'now').mockReturnValueOnce(1).mockReturnValueOnce(2);
     await add('ann', 'ann');
     await added(1);
     expect(pushed()).toEqual([]);
 
     await added(2);
     expect(pushed()).toHaveLength(2);
+  });
+
+  it.each(['QueryCommand', 'BatchGetCommand', 'DeleteCommand'])(
+    'can be told again if a %s fails before anyone is',
+    async (name) => {
+      const at = await add('ann');
+      db.fail = (command) => command.constructor.name === name;
+      await expect(added(at)).rejects.toThrow('DynamoDB is down');
+      expect(pushed()).toEqual([]);
+      db.fail = () => false;
+      await added(at);
+
+      expect(pushed()).toHaveLength(2);
+    },
+  );
+
+  it('does not tell people twice', async () => {
+    const at = await add('ann');
+    await added(at);
+    await added(at);
+
+    expect(pushed()).toHaveLength(2);
+  });
+
+  it('waits if another is added while the list is being read', async () => {
+    const at = await add('ann');
+    db.fail = (command) => {
+      if (command.constructor.name === 'DeleteCommand')
+        for (const row of db.rows.values()) if (row.sk === 'ADDS') row.lastAt = at + 5;
+      return false;
+    };
+    await added(at);
+
+    expect(pushed()).toEqual([]);
   });
 
   it('leaves alone anyone who has muted the list or left it', async () => {
