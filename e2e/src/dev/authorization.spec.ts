@@ -21,6 +21,9 @@ const operations = {
   editItem: () =>
     `mutation { editItem(${item}, changes: { name: "Oat milk", checked: true, starred: true }, at: ${now()}) { id } }`,
   clearChecked: () => `mutation { clearChecked(${list}, itemIds: ["${itemId}"]) }`,
+  invites: () => `{ invites(${list}) { id } }`,
+  createInvite: () => `mutation { createInvite(${list}) { token } }`,
+  revokeInvite: () => `mutation { revokeInvite(${list}, inviteId: "${'0'.repeat(64)}") }`,
   deleteItem: () => `mutation { deleteItem(${item}) }`,
   deleteList: () => `mutation { deleteList(${list}) }`,
 };

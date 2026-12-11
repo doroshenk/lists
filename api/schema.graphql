@@ -5,6 +5,8 @@ type Query {
   lists: [List!]!
   "Everything on a list, in no particular order. Fails with LIST_NOT_FOUND."
   items(listId: ID!): [Item!]!
+  "A list's invites that nobody has answered yet, oldest first. Fails with LIST_NOT_FOUND."
+  invites(listId: ID!): [Invite!]!
 }
 
 type Mutation {
@@ -43,6 +45,16 @@ type Mutation {
   those now gone. Fails with TOO_MANY_ITEMS or LIST_NOT_FOUND.
   """
   clearChecked(listId: ID!, itemIds: [ID!]!): [ID!]!
+  """
+  Makes an invite to a list, for a link that works once and for 7 days. Fails with
+  TOO_MANY_MEMBERS if there are already 20, or LIST_NOT_FOUND.
+  """
+  createInvite(listId: ID!): NewInvite!
+  """
+  Stops an invite's link working. Gives back its id, even if it had already gone. Fails with
+  NOT_ALLOWED for a member who did not send it, or LIST_NOT_FOUND.
+  """
+  revokeInvite(listId: ID!, inviteId: ID!): ID!
 }
 
 type Me {
@@ -104,6 +116,22 @@ type TextField {
 type FlagField {
   value: Boolean!
   stamp: Stamp!
+}
+
+type Invite {
+  id: ID!
+  "Null for a former member."
+  sentByName: String
+  sentByMe: Boolean!
+  "In ms since 1970, by the server's clock."
+  createdAt: Float!
+  expiresAt: Float!
+}
+
+type NewInvite {
+  invite: Invite!
+  "Goes in the link. This is the only time it is given."
+  token: String!
 }
 
 "When something was done (ms since 1970), and the id of who did it."

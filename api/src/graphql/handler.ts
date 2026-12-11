@@ -2,6 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { Db } from './db';
 import { UserError } from './errors';
+import { createInvite, listPendingInvites, revokeInvite } from './invites';
 import {
   addItem,
   clearChecked,
@@ -61,6 +62,18 @@ const resolvers = new Map<string, Resolver>([
   [
     'Mutation.clearChecked',
     (db, userId, args) => clearChecked(db, userId, args as { listId: string; itemIds: string[] }),
+  ],
+  [
+    'Query.invites',
+    (db, userId, args) => listPendingInvites(db, userId, (args as { listId: string }).listId),
+  ],
+  [
+    'Mutation.createInvite',
+    (db, userId, args) => createInvite(db, userId, (args as { listId: string }).listId),
+  ],
+  [
+    'Mutation.revokeInvite',
+    (db, userId, args) => revokeInvite(db, userId, args as { listId: string; inviteId: string }),
   ],
 ]);
 
