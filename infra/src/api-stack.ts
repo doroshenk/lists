@@ -16,10 +16,12 @@ import { Architecture, Runtime, StartingPosition } from 'aws-cdk-lib/aws-lambda'
 import { DynamoEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import type { IBucket } from 'aws-cdk-lib/aws-s3';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import { E2E_ROLE_NAME, authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
+import { PHOTO_PREFIXES } from './photos-stack';
 
 const repoPath = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 
@@ -64,6 +66,8 @@ const FIELDS = [
   ['Mutation', 'removeMember'],
   ['Mutation', 'leaveList'],
   ['Mutation', 'transferOwnership'],
+  ['Mutation', 'startPhotoUpload'],
+  ['Mutation', 'setItemPhoto'],
   ['Subscription', 'myListsChanged'],
 ] as const;
 
@@ -74,6 +78,8 @@ export interface ApiStackProps extends StackProps {
   stage: Stage;
   userPool: IUserPool;
   userPoolClient: IUserPoolClient;
+  /** Where photos are kept. */
+  photos: IBucket;
 }
 
 /**
@@ -83,7 +89,7 @@ export interface ApiStackProps extends StackProps {
 export class ApiStack extends Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
-    const { stage, userPool, userPoolClient } = props;
+    const { stage, userPool, userPoolClient, photos } = props;
     const isProd = stage === 'prod';
 
     // docs/data-model.md explains what is in it.
@@ -115,7 +121,7 @@ export class ApiStack extends Stack {
       // As long as AppSync waits. Only deleting a big list needs more than a moment.
       timeout: Duration.seconds(30),
       bundling: { minify: true, sourceMap: true },
-      environment: { TABLE_NAME: table.tableName },
+      environment: { TABLE_NAME: table.tableName, PHOTO_BUCKET: photos.bucketName },
     });
     table.grant(
       resolver,
@@ -128,6 +134,18 @@ export class ApiStack extends Stack {
       'dynamodb:Query',
       'dynamodb:UpdateItem',
     );
+
+    const { uploads, photos: kept } = PHOTO_PREFIXES;
+    for (const statement of [
+      {
+        actions: ['s3:PutObject', 's3:DeleteObject'],
+        resources: [photos.arnForObjects(`${uploads}*`), photos.arnForObjects(`${kept}*`)],
+      },
+      { actions: ['s3:GetObject'], resources: [photos.arnForObjects(`${uploads}*`)] },
+      // Without this, S3 says "denied" when a photo is not there.
+      { actions: ['s3:ListBucket'], resources: [photos.bucketArn] },
+    ])
+      resolver.addToRolePolicy(new PolicyStatement(statement));
 
     const api = new GraphqlApi(this, 'GraphqlApi', {
       name: `lists-${stage}`,

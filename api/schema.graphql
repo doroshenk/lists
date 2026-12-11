@@ -46,6 +46,18 @@ type Mutation {
   "Gives back the id, even if the item had already gone."
   deleteItem(listId: ID!, itemId: ID!): ID!
   """
+  Lets the signed-in person upload one photo, a JPEG of 2 MB at most, in the next five minutes. It
+  is on no item until setItemPhoto. Fails with TOO_MANY_UPLOADS after 30 in an hour, or
+  LIST_NOT_FOUND.
+  """
+  startPhotoUpload(listId: ID!): PhotoUpload!
+  """
+  Puts a photo the signed-in person has uploaded on an item, or with no photoId takes its photo
+  off. The photo that was there is deleted. `at` is when, as for editItem. Fails with
+  PHOTO_NOT_FOUND if it was not uploaded, ITEM_DELETED, TIME_INVALID or LIST_NOT_FOUND.
+  """
+  setItemPhoto(listId: ID!, itemId: ID!, photoId: ID, at: Float!): Item!
+  """
   Deletes those of these items, 500 at most, that are still checked off. Gives back the ids of
   those now gone. Fails with TOO_MANY_ITEMS or LIST_NOT_FOUND.
   """
@@ -160,6 +172,7 @@ type Item {
   note: TextField
   starred: FlagField
   checked: FlagField
+  photo: PhotoField
   "Null for a former member."
   addedByName: String
   "Null if it is not checked off, or for a former member."
@@ -174,6 +187,24 @@ type TextField {
 type FlagField {
   value: Boolean!
   stamp: Stamp!
+}
+
+type PhotoField {
+  "The photo's id. Null if it was taken off."
+  value: ID
+  stamp: Stamp!
+}
+
+"Send the photo to the url as a form: these fields, then the photo itself as `file`."
+type PhotoUpload {
+  id: ID!
+  url: String!
+  fields: [FormField!]!
+}
+
+type FormField {
+  name: String!
+  value: String!
 }
 
 type Invite {

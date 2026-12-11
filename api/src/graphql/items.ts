@@ -36,6 +36,8 @@ export interface Item {
   note: Field<string> | null;
   starred: Field<boolean> | null;
   checked: Field<boolean> | null;
+  /** The photo's id. A photo that was taken off leaves a field with no value. */
+  photo: Field<string | null> | null;
   addedByName: string | null;
   checkedByName: string | null;
 }
@@ -160,7 +162,7 @@ export async function clearChecked(
  * Reads an item, changes it and saves it, along with the list's counts. If someone else changed
  * it in between, starts again. A `change` that gives back the same item saves nothing.
  */
-async function changeItem<T extends ItemState | null>(
+export async function changeItem<T extends ItemState | null>(
   db: Db,
   listId: string,
   itemId: string,
@@ -292,7 +294,7 @@ function expiryOf(after: ItemState, before: ItemState | null, row: Row | undefin
 const stateOf = (row: Row, id: string): ItemState | null => sanitizeItem({ ...row, id });
 
 /** Adds people's names to items, for the app. */
-async function forApp(db: Db, items: ItemState[]): Promise<Item[]> {
+export async function forApp(db: Db, items: ItemState[]): Promise<Item[]> {
   const checkedBy = (item: ItemState) =>
     isChecked(item) ? item.fields.checked?.stamp.by : undefined;
   const names = await displayNames(
@@ -309,6 +311,7 @@ async function forApp(db: Db, items: ItemState[]): Promise<Item[]> {
       note: fields.note ?? null,
       starred: fields.starred ?? null,
       checked: fields.checked ?? null,
+      photo: fields.photo ?? null,
       addedByName: names.get(created.by) ?? null,
       checkedByName: names.get(checkedBy(item) ?? '') ?? null,
     };
@@ -316,7 +319,7 @@ async function forApp(db: Db, items: ItemState[]): Promise<Item[]> {
 }
 
 /** A phone's clock may be wrong. One that is ahead would otherwise win every conflict. */
-function stampFor(userId: string, at: number): Stamp {
+export function stampFor(userId: string, at: number): Stamp {
   if (!Number.isFinite(at)) throw new UserError('TIME_INVALID');
   return { at: Math.min(at, Date.now()), by: userId };
 }
@@ -350,7 +353,7 @@ function tidy(result: NameResult, what: string): string {
   return result.name;
 }
 
-function only<T>(values: T[]): T {
+export function only<T>(values: T[]): T {
   const [value] = values;
   if (value === undefined) throw new Error('Expected one value');
   return value;

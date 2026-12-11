@@ -9,13 +9,15 @@ import {
   WEB_CONFIG_PARAMETER,
 } from './api-stack';
 import { AuthStack, authDomain } from './auth-stack';
+import { PhotosStack } from './photos-stack';
 
 const synth = (stage: 'dev' | 'prod') => {
   const app = new App();
   const env = { account: '111111111111', region: 'us-east-2' };
   const { userPool, userPoolClient } = new AuthStack(app, `Lists-${stage}-Auth`, { stage, env });
+  const { bucket: photos } = new PhotosStack(app, `Lists-${stage}-Photos`, { stage, env });
   return Template.fromStack(
-    new ApiStack(app, `Lists-${stage}-Api`, { stage, env, userPool, userPoolClient }),
+    new ApiStack(app, `Lists-${stage}-Api`, { stage, env, userPool, userPoolClient, photos }),
   );
 };
 
@@ -68,6 +70,8 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Mutation', 'removeMember'],
     ['Mutation', 'leaveList'],
     ['Mutation', 'transferOwnership'],
+    ['Mutation', 'startPhotoUpload'],
+    ['Mutation', 'setItemPhoto'],
     ['Subscription', 'listChanged'],
     ['Subscription', 'myListsChanged'],
   ])('answers %s.%s', (TypeName, FieldName) => {
@@ -141,6 +145,32 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     );
     const table = { 'Fn::GetAtt': [expect.stringMatching(/^Table/) as unknown, 'Arn'] };
     expect(statements[0]?.Resource).toEqual([table, { 'Fn::Join': ['', [table, '/index/*']] }]);
+  });
+
+  it('lets the function upload, put away and delete photos, and tells it where', () => {
+    const statements = Object.entries(built.findResources('AWS::IAM::Policy'))
+      .filter(([id]) => id.startsWith('Resolver'))
+      .flatMap(
+        ([, policy]) =>
+          (policy as { Properties: { PolicyDocument: { Statement: Statement[] } } }).Properties
+            .PolicyDocument.Statement,
+      )
+      .filter((s) => JSON.stringify(s.Action).includes('s3:'));
+    const allowed = statements.map(({ Action, Resource }) => ({
+      Action,
+      // What comes after the bucket's own name, which is in another stack.
+      Resource: JSON.stringify(Resource).match(/\/[a-z]+\/\*/g),
+    }));
+
+    expect(allowed).toEqual([
+      { Action: ['s3:PutObject', 's3:DeleteObject'], Resource: ['/uploads/*', '/photos/*'] },
+      { Action: 's3:GetObject', Resource: ['/uploads/*'] },
+      // Without this, S3 says "denied" when a photo is not there.
+      { Action: 's3:ListBucket', Resource: null },
+    ]);
+    built.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: { TABLE_NAME: Match.anyValue(), PHOTO_BUCKET: Match.anyValue() } },
+    });
   });
 
   it('takes every kind of request there is in the schema', () => {
