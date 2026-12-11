@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ApiProblem } from '../api/graphql';
 import type { List, ListsClient } from '../lists/lists';
+import { coalesced } from '../live/coalesced';
+import type { LiveClient } from '../live/live';
 import { CLEAR_MAX, type Item, type ItemChanges, type ItemsClient, type NewItem } from './items';
+import { Outgoing } from './outgoing';
 
 /** Stands for the signed-in person until the API answers with their id. */
 const ME = 'me';
@@ -12,6 +15,7 @@ interface Options {
   listId: string;
   lists: ListsClient;
   items: ItemsClient;
+  live: LiveClient;
   displayName: string;
 }
 
@@ -21,13 +25,14 @@ type Loaded = { is: 'loading' | 'failed' | 'gone' } | { is: 'ready'; list: List 
  * One list and what is on it. Every change shows at once, then is sent, and is put back if the
  * API refuses it.
  */
-export function useItems({ listId, lists, items: client, displayName }: Options) {
+export function useItems({ listId, lists, items: client, live, displayName }: Options) {
   const [loaded, setLoaded] = useState<Loaded>({ is: 'loading' });
   const [items, setItems] = useState<Item[]>([]);
   const [problem, setProblem] = useState<string>();
   const [attempt, setAttempt] = useState(1);
   // Changes to one item are sent one at a time, so the API hears of them in order.
   const [queues] = useState(() => new Map<string, Promise<void>>());
+  const [outgoing] = useState(() => new Outgoing());
 
   useEffect(() => {
     let left = false;
@@ -48,10 +53,39 @@ export function useItems({ listId, lists, items: client, displayName }: Options)
     };
   }, [client, lists, listId, attempt]);
 
+  // Someone else has changed something.
+  useEffect(() => {
+    let left = false;
+    const refresh = async (): Promise<void> => {
+      await outgoing.idle();
+      const before = outgoing.count;
+      try {
+        const [mine, found] = await Promise.all([lists.load(), client.load(listId)]);
+        if (left) return;
+        // What was loaded may be from before a change made here meanwhile.
+        if (outgoing.count !== before) {
+          await refresh();
+          return;
+        }
+        const list = mine.find(({ id }) => id === listId);
+        setItems(found);
+        setLoaded(list ? { is: 'ready', list } : { is: 'gone' });
+      } catch (error) {
+        // Otherwise what is shown will do until the next change, or until there is a signal.
+        if (!left && codeOf(error) === 'LIST_NOT_FOUND') setLoaded({ is: 'gone' });
+      }
+    };
+    const stop = live.watchList(listId, coalesced(refresh));
+    return () => {
+      left = true;
+      stop();
+    };
+  }, [client, lists, live, listId, outgoing]);
+
   const queue = (itemId: string, send: () => Promise<void>): Promise<void> => {
     const sent = (queues.get(itemId) ?? Promise.resolve()).then(send);
     queues.set(itemId, sent);
-    return sent;
+    return outgoing.track(sent);
   };
   const fail = (error: unknown) => {
     if (codeOf(error) === 'LIST_NOT_FOUND') setLoaded({ is: 'gone' });
@@ -144,7 +178,7 @@ export function useItems({ listId, lists, items: client, displayName }: Options)
       try {
         for (let start = 0; start < ids.length; start += CLEAR_MAX) {
           const some = ids.slice(start, start + CLEAR_MAX);
-          const gone = new Set(await client.clearChecked(listId, some));
+          const gone = new Set(await outgoing.track(client.clearChecked(listId, some)));
           setItems((all) => all.filter(({ id }) => !gone.has(id)));
         }
       } catch (error) {
