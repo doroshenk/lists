@@ -391,6 +391,13 @@ describe('clearChecked', () => {
     expect((await listItems(db, 'ann', LIST)).map((item) => item.id)).toEqual([id(2)]);
   });
 
+  it('takes up to 500 at once', async () => {
+    const ids = Array.from({ length: 501 }, (_, i) => id(i));
+
+    await expect(clear(ids)).rejects.toThrow('TOO_MANY_ITEMS');
+    expect(await clear(ids.slice(1))).toHaveLength(500);
+  });
+
   it('says that items already gone are gone', async () => {
     await add();
     await remove();

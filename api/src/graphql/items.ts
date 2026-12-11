@@ -22,6 +22,8 @@ const MAX_ACTIVE = 500;
 const CHECKED_KEPT_SECONDS = 48 * 60 * 60;
 const DELETED_KEPT_SECONDS = 30 * 24 * 60 * 60;
 const MAX_TRIES = 6;
+/** Most items cleared by one request. */
+const MAX_CLEARED = 500;
 /** Items cleared at the same time. */
 const CLEAR_TOGETHER = 25;
 
@@ -132,6 +134,7 @@ export async function clearChecked(
   { listId, itemIds }: { listId: string; itemIds: string[] },
 ): Promise<string[]> {
   await allow(db, userId, listId, { type: 'clearChecked' });
+  if (itemIds.length > MAX_CLEARED) throw new UserError('TOO_MANY_ITEMS');
 
   const gone: string[] = [];
   const ids = [...new Set(itemIds)].filter(isUuid);

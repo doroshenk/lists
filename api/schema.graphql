@@ -38,7 +38,10 @@ type Mutation {
   editItem(listId: ID!, itemId: ID!, changes: ItemChanges!, at: Float!): Item!
   "Gives back the id, even if the item had already gone."
   deleteItem(listId: ID!, itemId: ID!): ID!
-  "Deletes those of these items that are still checked off. Gives back the ids of those now gone."
+  """
+  Deletes those of these items, 500 at most, that are still checked off. Gives back the ids of
+  those now gone. Fails with TOO_MANY_ITEMS or LIST_NOT_FOUND.
+  """
   clearChecked(listId: ID!, itemIds: [ID!]!): [ID!]!
 }
 
