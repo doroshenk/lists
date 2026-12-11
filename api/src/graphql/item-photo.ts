@@ -94,13 +94,14 @@ export async function setItemPhoto(
     const item = await changeItem(db, listId, itemId, (before) => {
       if (!before || before.deleted) throw new UserError('ITEM_DELETED');
       const current = before.fields.photo?.value ?? null;
-      if (current !== null) unsure.add(current);
       const after = applyEdit(before, { photo: photoId }, stamp);
       // With no upload, this may be a request that already worked, arriving a second time. That is
       // fine if the photo has changed since, as this one would lose to that change anyway.
       const lost = after.fields.photo?.value === current;
       if (photoId !== null && !copied && photoId !== current && !lost)
         throw new UserError('PHOTO_NOT_FOUND');
+      // Only once the edit is sure to be made may the photo it replaces be deleted.
+      if (current !== null) unsure.add(current);
       return after;
     });
     await tidyUp(item.fields.photo?.value);
