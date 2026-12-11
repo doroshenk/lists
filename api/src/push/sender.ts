@@ -22,7 +22,7 @@ export interface Phone {
 /** Sends a push notification, or finds out that the phone has stopped listening. */
 export type PostPush = (phone: Phone, push: Push) => Promise<'sent' | 'gone'>;
 
-/** Tells the people on a list what has happened on it, except those who have muted it. */
+/** Tells the people on a list what has happened on it, except about items if they have muted it. */
 export const makeSender = (db: Db, post: PostPush) => async (body: string) => {
   const message = JSON.parse(body) as PushMessage;
   const { listId } = message;
@@ -34,7 +34,10 @@ export const makeSender = (db: Db, post: PostPush) => async (body: string) => {
   if (!details) return;
   const on = new Set(members.map(memberId));
   if (message.kind === 'joined' && !on.has(message.userId)) return;
-  const listening = members.filter(({ muted }) => muted !== true).map(memberId);
+  // Muting a list is only about its items.
+  const listening = members
+    .filter(({ muted }) => message.kind === 'joined' || muted !== true)
+    .map(memberId);
 
   const listName = String(details.name);
   const actors = message.kind === 'joined' ? [message.userId] : [...adds.keys()];
