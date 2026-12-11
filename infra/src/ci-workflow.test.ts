@@ -40,6 +40,8 @@ describe('CI workflow', () => {
     'pnpm lint',
     'pnpm typecheck',
     'pnpm coverage',
+    'pnpm exec playwright install --with-deps chromium webkit',
+    'pnpm exec playwright test',
   ])('runs %s', (command) => {
     expect(steps().map((step) => step.run)).toContain(command);
   });
