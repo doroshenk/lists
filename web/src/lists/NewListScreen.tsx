@@ -37,8 +37,8 @@ export function NewListScreen({ lists }: { lists: ListsClient }) {
     setProblem(undefined);
     setBusy(true);
     try {
-      await lists.create({ ...list, name: result.name });
-      await navigate('/', { replace: true });
+      const { id } = await lists.create({ ...list, name: result.name });
+      await navigate(`/lists/${id}`, { replace: true });
     } catch (error) {
       setProblem({ text: failedText(error), badName: false });
       setBusy(false);

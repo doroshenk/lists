@@ -1,0 +1,169 @@
+import { useState } from 'react';
+import { useParams } from 'react-router';
+import { useProfile } from '../first-run/profile-context';
+import { Avatars } from '../lists/Avatars';
+import type { ListsClient } from '../lists/lists';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { TopBar } from '../ui/TopBar';
+import { AddItem } from './AddItem';
+import { arrange } from './arrange';
+import { ItemRow } from './ItemRow';
+import type { Item, ItemsClient } from './items';
+import { itemsCss } from './items-css';
+import { useItems } from './use-items';
+
+interface ListScreenProps {
+  lists: ListsClient;
+  items: ItemsClient;
+}
+
+/** One list (design/4-list-view.png). */
+export function ListScreen(props: ListScreenProps) {
+  const { listId = '' } = useParams();
+  // Going straight from one list to another starts afresh.
+  return <OpenList key={listId} listId={listId} {...props} />;
+}
+
+function OpenList({ listId, lists, items: client }: ListScreenProps & { listId: string }) {
+  const { displayName } = useProfile();
+  const open = useItems({
+    listId,
+    lists,
+    items: client,
+    displayName,
+  });
+  const { loaded, items } = open;
+  const [checkedOpen, setCheckedOpen] = useState(false);
+  const [clearing, setClearing] = useState<string[]>();
+
+  const { starred, others, checked } = arrange(items);
+  const rows = (some: Item[]) => (
+    <ul>
+      {some.map((item) => (
+        <ItemRow
+          key={item.id}
+          item={item}
+          onChange={(changes) => {
+            open.change(item, changes);
+          }}
+          onDelete={() => {
+            open.remove(item);
+          }}
+        />
+      ))}
+    </ul>
+  );
+
+  return (
+    <div className="list-view">
+      <style>{itemsCss}</style>
+      <TopBar
+        title={loaded.is === 'ready' ? loaded.list.name : 'List'}
+        backTo="/"
+        backLabel="Back to My Lists"
+      >
+        {loaded.is === 'ready' && <Avatars members={loaded.list.members} />}
+      </TopBar>
+      <main aria-busy={loaded.is === 'loading'}>
+        {loaded.is === 'failed' && (
+          <div className="message">
+            <p role="alert">This list could not be loaded. Check your connection.</p>
+            <button
+              type="button"
+              onClick={() => {
+                open.retry();
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+        {loaded.is === 'gone' && (
+          <p className="message">You are not on this list any more, or it has been deleted.</p>
+        )}
+        {loaded.is === 'ready' && (
+          <>
+            {items.length === 0 && <p className="message">Nothing on this list yet.</p>}
+            {starred.length > 0 && (
+              <section aria-labelledby="starred">
+                <h2 id="starred">Starred</h2>
+                {rows(starred)}
+              </section>
+            )}
+            {others.length > 0 && (
+              <section aria-labelledby="items">
+                <h2 id="items">Items</h2>
+                {rows(others)}
+              </section>
+            )}
+            {checked.length > 0 && (
+              <section aria-labelledby="checked" className="checked">
+                <div className="checked-bar">
+                  <button
+                    type="button"
+                    id="checked"
+                    aria-expanded={checkedOpen}
+                    onClick={() => {
+                      setCheckedOpen(!checkedOpen);
+                    }}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d={checkedOpen ? 'M4 8l8 8 8-8' : 'M8 4l8 8-8 8'} />
+                    </svg>
+                    Checked ({checked.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="clear"
+                    onClick={() => {
+                      setClearing(checked.map(({ id }) => id));
+                    }}
+                  >
+                    Clear checked items
+                  </button>
+                </div>
+                {checkedOpen && rows(checked)}
+              </section>
+            )}
+          </>
+        )}
+      </main>
+      {loaded.is === 'ready' && (
+        <AddItem
+          items={items}
+          problem={open.problem}
+          onProblem={open.explain}
+          onAdd={(item) => open.add(item)}
+        />
+      )}
+      {clearing && (
+        <ConfirmDialog
+          question={
+            clearing.length === 1
+              ? 'Delete 1 checked item?'
+              : `Delete ${String(clearing.length)} checked items?`
+          }
+          detail="This can't be undone."
+          confirmLabel="Delete"
+          onConfirm={() => {
+            setClearing(undefined);
+            void open.clearChecked(clearing);
+          }}
+          onCancel={() => {
+            setClearing(undefined);
+          }}
+        />
+      )}
+    </div>
+  );
+}

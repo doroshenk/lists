@@ -1,0 +1,40 @@
+import type { Field, Stamp } from '@lists/shared';
+
+/** Each field has when it was last changed and by whom, or is null if it was never set. */
+export interface Item {
+  id: string;
+  /** Who added it, and when. */
+  created: Stamp;
+  name: Field<string> | null;
+  quantity: Field<string> | null;
+  note: Field<string> | null;
+  starred: Field<boolean> | null;
+  checked: Field<boolean> | null;
+  /** Null for a former member. */
+  addedByName: string | null;
+  /** Null if it is not checked off, or for a former member. */
+  checkedByName: string | null;
+}
+
+export interface NewItem {
+  id: string;
+  name: string;
+  /** When it was added, by this phone's clock. */
+  at: number;
+}
+
+export interface ItemChanges {
+  starred?: boolean;
+  checked?: boolean;
+}
+
+export interface ItemsClient {
+  load: (listId: string) => Promise<Item[]>;
+  /** Sending the same item again after no answer is safe. */
+  add: (listId: string, item: NewItem) => Promise<Item>;
+  /** `at` is when it was changed, by this phone's clock. Gives back the item as it is afterwards. */
+  edit: (listId: string, itemId: string, changes: ItemChanges, at: number) => Promise<Item>;
+  remove: (listId: string, itemId: string) => Promise<void>;
+  /** Deletes those of these items that are still checked off, and gives back those now gone. */
+  clearChecked: (listId: string, itemIds: string[]) => Promise<string[]>;
+}
