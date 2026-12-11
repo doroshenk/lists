@@ -38,8 +38,7 @@ export function AuthGate({ auth, onSignedOut, children }: AuthGateProps) {
           value={{
             signedInWith: auth.signedInWith(),
             signOut: async () => {
-              await auth.signOut();
-              onSignedOut();
+              await auth.signOut(onSignedOut);
               setState('signed-out');
             },
           }}

@@ -24,8 +24,11 @@ export interface AuthClient {
   confirmCode: (sent: CodeSent, code: string) => Promise<'signed-in' | CodeSent>;
   /** How whoever is signed in did so, if it is known. */
   signedInWith: () => SignInMethod | undefined;
-  /** Signs out on this phone only. */
-  signOut: () => Promise<void>;
+  /**
+   * Signs out on this phone only. This may leave the page, so `onLeaving` is called just before,
+   * once there is nothing to stop it.
+   */
+  signOut: (onLeaving: () => void) => Promise<void>;
 }
 
 export type ProblemKind = 'wrong-code' | 'expired' | 'too-many' | 'offline' | 'unknown';
