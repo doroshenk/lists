@@ -8,6 +8,8 @@ interface Statement {
   Principal?: unknown;
 }
 
+const stringLike = (pattern: RegExp) => expect.stringMatching(pattern) as unknown;
+
 describe.each(['dev', 'prod'] as const)('PhotosStack (%s)', (stage) => {
   let built: Template;
   beforeAll(() => {
@@ -34,7 +36,13 @@ describe.each(['dev', 'prod'] as const)('PhotosStack (%s)', (stage) => {
         (policy as { Properties: { PolicyDocument: { Statement: Statement[] } } }).Properties
           .PolicyDocument.Statement,
     );
-    expect(statements.filter(({ Effect }) => Effect !== 'Deny')).toEqual([]);
+    // Only what empties dev's bucket when its stack is deleted is let in, and nothing in prod.
+    const letIn = statements.filter(({ Effect }) => Effect !== 'Deny');
+    expect(letIn.map(({ Principal }) => Principal)).toEqual(
+      stage === 'prod'
+        ? []
+        : [{ AWS: { 'Fn::GetAtt': [stringLike(/^CustomS3AutoDelete/), 'Arn'] } }],
+    );
   });
 
   it('encrypts them, and takes only encrypted connections', () => {
@@ -88,5 +96,6 @@ describe.each(['dev', 'prod'] as const)('PhotosStack (%s)', (stage) => {
     built.hasResource('AWS::S3::Bucket', {
       DeletionPolicy: stage === 'prod' ? 'Retain' : 'Delete',
     });
+    built.resourceCountIs('Custom::S3AutoDeleteObjects', stage === 'prod' ? 0 : 1);
   });
 });
