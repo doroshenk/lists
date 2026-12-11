@@ -198,10 +198,42 @@ describe('watching a list', () => {
     await accepted();
     const [id] = socket().started();
     socket().say({ type: 'complete', id });
-    await tick();
+    await tick(30_000);
 
     expect(socket().started()).toEqual([id, id]);
     expect(sockets).toHaveLength(1);
+  });
+
+  it('does not ask again and again when the API keeps ending it', async () => {
+    const onChange = vi.fn();
+    start().watchList('l1', onChange);
+    await accepted();
+    onChange.mockClear();
+    const [id] = socket().started();
+    for (let i = 0; i < 5; i += 1) {
+      socket().say({ type: 'complete', id });
+      await tick(29_999);
+      expect(socket().started()).toHaveLength(i + 1);
+      await tick(1);
+      expect(socket().started()).toHaveLength(i + 2);
+      socket().say({ type: 'start_ack', id });
+    }
+
+    expect(onChange).toHaveBeenCalledTimes(5);
+  });
+
+  it('does not ask twice after connecting again meanwhile', async () => {
+    start().watchList('l1', vi.fn());
+    await accepted();
+    const [id] = socket().started();
+    socket().say({ type: 'complete', id });
+    socket().onclose?.();
+    await tick(1_000);
+    await accepted();
+    await tick(60_000);
+
+    expect(sockets).toHaveLength(2);
+    expect(socket().started()).toEqual([id]);
   });
 
   it('does not ask again when it ended it itself', async () => {
@@ -211,7 +243,7 @@ describe('watching a list', () => {
     await accepted();
     stop();
     socket().say({ type: 'complete', id: socket().started()[1] });
-    await tick();
+    await tick(60_000);
 
     expect(socket().started()).toHaveLength(2);
   });
