@@ -62,6 +62,9 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Query', 'invites'],
     ['Mutation', 'createInvite'],
     ['Mutation', 'revokeInvite'],
+    ['Query', 'invite'],
+    ['Mutation', 'acceptInvite'],
+    ['Mutation', 'declineInvite'],
   ])('answers %s.%s', (TypeName, FieldName) => {
     built.hasResourceProperties('AWS::AppSync::Resolver', { TypeName, FieldName });
     built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {

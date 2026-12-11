@@ -2,9 +2,17 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeDb } from './fake-db';
-import { createInvite, hashOf, listPendingInvites, revokeInvite } from './invites';
+import {
+  acceptInvite,
+  createInvite,
+  declineInvite,
+  hashOf,
+  listPendingInvites,
+  readInvite,
+  revokeInvite,
+} from './invites';
 import { byUser, inviteKey, listKey, memberKey, profileKey } from './keys';
-import { createList, deleteList } from './lists';
+import { createList, deleteList, listMine } from './lists';
 
 const LIST = '00000000-0000-4000-8000-000000000001';
 const OTHER_LIST = '00000000-0000-4000-8000-000000000002';
@@ -211,6 +219,173 @@ describe('revokeInvite', () => {
     await revoke(id, 'dan', OTHER_LIST);
 
     expect(await pending()).toHaveLength(1);
+  });
+});
+
+/** Every way for an invite to be no good any more, or never to have been. */
+const noGood: [string, (token: string) => void | Promise<unknown>][] = [
+  ['expired', () => void vi.setSystemTime(NOW + 7 * DAY)],
+  ['been revoked', (token) => revoke(hashOf(token))],
+  ['been accepted by someone else', (token) => acceptInvite(db, 'eve', token)],
+  ['been declined', (token) => declineInvite(db, 'eve', token)],
+  ['lost its list', () => deleteList(db, 'ann', LIST)],
+  ['lost its list this moment', () => void db.rows.delete(`LIST#${LIST} META`)],
+];
+
+describe('readInvite', () => {
+  it('says what the invite is to', async () => {
+    const { token } = await invite('bob');
+
+    expect(await readInvite(db, 'dan', token)).toEqual({
+      listId: LIST,
+      listName: 'Costco',
+      icon: '🛒',
+      activeCount: 0,
+      members: [
+        { id: 'ann', displayName: 'Ann', role: 'owner' },
+        { id: 'bob', displayName: 'Bob', role: 'member' },
+        { id: 'cat', displayName: 'Cat', role: 'member' },
+      ],
+      sentByName: 'Bob',
+      expiresAt: NOW + 7 * DAY,
+      alreadyMember: false,
+    });
+  });
+
+  it('says so to someone already on the list', async () => {
+    const { token } = await invite();
+
+    expect(await readInvite(db, 'bob', token)).toMatchObject({ alreadyMember: true });
+  });
+
+  it.each(noGood)('refuses one that has %s', async (_, spoil) => {
+    const { token } = await invite();
+    await spoil(token);
+
+    await expect(readInvite(db, 'dan', token)).rejects.toThrow('INVITE_NOT_FOUND');
+  });
+
+  it.each(['', 'a#b', 'no-such-token'])('refuses one that never was (%j)', async (token) => {
+    await expect(readInvite(db, 'dan', token)).rejects.toThrow('INVITE_NOT_FOUND');
+  });
+
+  it("does not take an invite's id for its token", async () => {
+    const { id } = (await invite()).invite;
+
+    await expect(readInvite(db, 'dan', id)).rejects.toThrow('INVITE_NOT_FOUND');
+  });
+});
+
+describe('acceptInvite', () => {
+  const accept = (token: string, user = 'dan') => acceptInvite(db, user, token);
+
+  it('puts them on the list as a member', async () => {
+    const { token } = await invite();
+
+    expect(await accept(token)).toMatchObject({ id: LIST, name: 'Costco', role: 'member' });
+    expect(await listMine(db, 'dan')).toHaveLength(1);
+    expect(db.get(memberKey(LIST, 'dan'))).toMatchObject({ role: 'member', joinedAt: NOW });
+    expect(db.get(listKey(LIST))).toMatchObject({ memberCount: 2 });
+    expect(db.get(profileKey('dan'))).toMatchObject({ displayName: 'Dan', listCount: 1 });
+  });
+
+  it('works once', async () => {
+    const { token } = await invite();
+    await accept(token);
+
+    await expect(accept(token, 'eve')).rejects.toThrow('INVITE_NOT_FOUND');
+    expect(await listMine(db, 'eve')).toEqual([]);
+  });
+
+  it.each(noGood)('refuses one that has %s', async (_, spoil) => {
+    const { token } = await invite();
+    await spoil(token);
+
+    await expect(accept(token)).rejects.toThrow('INVITE_NOT_FOUND');
+    expect(await listMine(db, 'dan')).toEqual([]);
+  });
+
+  it('refuses one that goes at that very moment', async () => {
+    const { token } = await invite();
+    db.fail = (command) => {
+      if (command instanceof TransactWriteCommand) db.rows.delete(`INVITE#${hashOf(token)} INVITE`);
+      return false;
+    };
+
+    await expect(accept(token)).rejects.toThrow('INVITE_NOT_FOUND');
+    expect(db.get(memberKey(LIST, 'dan'))).toBeUndefined();
+  });
+
+  it('refuses one to a list that goes at that very moment', async () => {
+    const { token } = await invite();
+    db.fail = (command) => {
+      if (command instanceof TransactWriteCommand) db.rows.delete(`LIST#${LIST} META`);
+      return false;
+    };
+
+    await expect(accept(token)).rejects.toThrow('INVITE_NOT_FOUND');
+    expect(db.get(memberKey(LIST, 'dan'))).toBeUndefined();
+  });
+
+  it('keeps the invite for someone else if they are already on the list', async () => {
+    const { token } = await invite();
+
+    await expect(accept(token, 'bob')).rejects.toThrow('ALREADY_MEMBER');
+    expect(db.get(memberKey(LIST, 'bob'))).toMatchObject({ joinedAt: 5 });
+    expect(await pending()).toHaveLength(1);
+  });
+
+  it('never makes the owner a member', async () => {
+    const { token } = await invite();
+
+    await expect(accept(token, 'ann')).rejects.toThrow('ALREADY_MEMBER');
+    expect(db.get(memberKey(LIST, 'ann'))).toMatchObject({ role: 'owner' });
+  });
+
+  it('is refused once there are 20 members', async () => {
+    const [{ token: first }, { token: second }] = [await invite(), await invite()];
+    setMembers(19);
+    await accept(first);
+
+    await expect(accept(second, 'eve')).rejects.toThrow('TOO_MANY_MEMBERS');
+    expect(db.get(memberKey(LIST, 'eve'))).toBeUndefined();
+    expect(await pending()).toHaveLength(1);
+  });
+
+  it('is refused for someone on 50 lists already', async () => {
+    db.put({ ...profileKey('dan'), displayName: 'Dan', listCount: 50 });
+    const { token } = await invite();
+
+    await expect(accept(token)).rejects.toThrow('TOO_MANY_LISTS');
+    expect(db.get(memberKey(LIST, 'dan'))).toBeUndefined();
+    expect(await pending()).toHaveLength(1);
+  });
+
+  it('goes wrong when the table does', async () => {
+    const { token } = await invite();
+    db.fail = (command) => command instanceof TransactWriteCommand;
+
+    await expect(accept(token)).rejects.toThrow('DynamoDB is down');
+  });
+});
+
+describe('declineInvite', () => {
+  it('closes the invite', async () => {
+    const { token } = await invite();
+
+    expect(await declineInvite(db, 'dan', token)).toBe(true);
+    expect(await pending()).toEqual([]);
+  });
+
+  it('keeps the invite for someone else if they are already on the list', async () => {
+    const { token } = await invite();
+
+    await expect(declineInvite(db, 'bob', token)).rejects.toThrow('ALREADY_MEMBER');
+    expect(await pending()).toHaveLength(1);
+  });
+
+  it('is fine if it has already gone', async () => {
+    expect(await declineInvite(db, 'dan', 'no-such-token')).toBe(true);
   });
 });
 
