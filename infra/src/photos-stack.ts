@@ -32,6 +32,8 @@ export class PhotosStack extends Stack {
   constructor(scope: Construct, id: string, props: PhotosStackProps) {
     super(scope, id, props);
 
+    const isProd = props.stage === 'prod';
+
     const bucket = new Bucket(this, 'Bucket', {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
       objectOwnership: ObjectOwnership.BUCKET_OWNER_ENFORCED,
@@ -45,7 +47,9 @@ export class PhotosStack extends Stack {
         },
       ],
       lifecycleRules: [{ prefix: PHOTO_PREFIXES.uploads, expiration: Duration.days(3) }],
-      removalPolicy: props.stage === 'prod' ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+      removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+      // A bucket with anything in it cannot be deleted.
+      autoDeleteObjects: !isProd,
     });
     this.bucket = bucket;
 
