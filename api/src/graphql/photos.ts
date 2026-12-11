@@ -49,7 +49,7 @@ export const s3Photos = (client: S3Client, bucket: string): Photos => ({
 
   async copy(from, to) {
     try {
-      const { Body } = await client.send(
+      const { Body, ETag } = await client.send(
         new GetObjectCommand({
           Bucket: bucket,
           Key: from,
@@ -59,11 +59,18 @@ export const s3Photos = (client: S3Client, bucket: string): Photos => ({
       const start = (await Body?.transformToByteArray()) ?? new Uint8Array();
       if (!JPEG_START.every((byte, i) => start[i] === byte)) return false;
       await client.send(
-        new CopyObjectCommand({ Bucket: bucket, CopySource: `${bucket}/${from}`, Key: to }),
+        new CopyObjectCommand({
+          Bucket: bucket,
+          CopySource: `${bucket}/${from}`,
+          Key: to,
+          // The form can upload again for five minutes, so copy only the file that was looked at.
+          CopySourceIfMatch: ETag,
+        }),
       );
       return true;
     } catch (error) {
-      if (error instanceof Error && error.name === 'NoSuchKey') return false;
+      if (error instanceof Error && ['NoSuchKey', 'PreconditionFailed'].includes(error.name))
+        return false;
       throw error;
     }
   },
