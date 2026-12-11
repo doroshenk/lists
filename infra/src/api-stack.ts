@@ -15,6 +15,7 @@ import { PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime, StartingPosition } from 'aws-cdk-lib/aws-lambda';
 import { DynamoEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
+import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import { E2E_ROLE_NAME, authDomain } from './auth-stack';
@@ -33,6 +34,9 @@ export const API_HOST_PARAMETER = '/lists/api-host';
 
 /** SSM parameter holding the table's name, for the nightly tests. Dev only. */
 export const TABLE_NAME_PARAMETER = '/lists/table-name';
+
+/** SSM parameter holding the name of the publisher's log group, for the same. Dev only. */
+export const PUBLISHER_LOGS_PARAMETER = '/lists/publisher-logs';
 
 /** The list those tests share with a test user. e2e/src/dev/test-member.ts has it too. */
 export const E2E_LIST_ID = '00000000-0000-4000-8000-000000000e2e';
@@ -164,9 +168,11 @@ export class ApiStack extends Stack {
         }
         export function response(ctx) {
           if (ctx.error) util.error(ctx.error.message, ctx.error.type);
+          const list = { listId: { eq: ctx.args.listId } };
+          extensions.setSubscriptionFilter(util.transform.toSubscriptionFilter(list));
           const who = { listId: { eq: ctx.args.listId }, userId: { eq: ctx.identity.sub } };
           extensions.setSubscriptionInvalidationFilter(util.transform.toSubscriptionFilter(who));
-          return ctx.result;
+          return null;
         }
       `),
     });
@@ -200,6 +206,10 @@ export class ApiStack extends Stack {
         }
       `),
     });
+    const publisherLogs = new LogGroup(this, 'PublisherLogs', {
+      retention: RetentionDays.TWO_WEEKS,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
     const publisher = new NodejsFunction(this, 'Publisher', {
       entry: repoPath('api/src/live/handler.ts'),
       depsLockFilePath: repoPath('pnpm-lock.yaml'),
@@ -209,6 +219,7 @@ export class ApiStack extends Stack {
       timeout: Duration.seconds(10),
       bundling: { minify: true, sourceMap: true },
       environment: { GRAPHQL_URL: api.graphqlUrl },
+      logGroup: publisherLogs,
     });
     publisher.addEventSource(
       new DynamoEventSource(table, {
@@ -242,11 +253,15 @@ export class ApiStack extends Stack {
         parameterName: TABLE_NAME_PARAMETER,
         stringValue: table.tableName,
       });
+      const logsName = new StringParameter(this, 'PublisherLogsName', {
+        parameterName: PUBLISHER_LOGS_PARAMETER,
+        stringValue: publisherLogs.logGroupName,
+      });
       const role = Role.fromRoleName(this, 'E2eRole', E2E_ROLE_NAME);
       role.addToPrincipalPolicy(
         new PolicyStatement({
           actions: ['ssm:GetParameter'],
-          resources: [tableName.parameterArn],
+          resources: [tableName.parameterArn, logsName.parameterArn],
         }),
       );
       role.addToPrincipalPolicy(
@@ -258,6 +273,13 @@ export class ApiStack extends Stack {
             // Without this, a request that named no keys would get through.
             Null: { 'dynamodb:LeadingKeys': 'false' },
           },
+        }),
+      );
+      // If nothing says that a list changed, they say why.
+      role.addToPrincipalPolicy(
+        new PolicyStatement({
+          actions: ['logs:FilterLogEvents'],
+          resources: [publisherLogs.logGroupArn],
         }),
       );
     }
