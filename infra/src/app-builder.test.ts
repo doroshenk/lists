@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
@@ -7,6 +7,7 @@ import { buildApp, createIamClient, expectedAlias, fetchAccountAliases } from '.
 
 const webBuild = mkdtempSync(join(tmpdir(), 'lists-web-'));
 writeFileSync(join(webBuild, 'index.html'), '<!doctype html><title>Lists</title>');
+mkdirSync(join(webBuild, 'assets'));
 
 const dev = {
   stage: 'dev',

@@ -1,8 +1,13 @@
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import { Certificate, CertificateValidation } from 'aws-cdk-lib/aws-certificatemanager';
 import {
+  AccessLevel,
   CachePolicy,
   Distribution,
+  Function as CloudFrontFunction,
+  FunctionCode,
+  FunctionEventType,
+  FunctionRuntime,
   HeadersFrameOption,
   HeadersReferrerPolicy,
   HttpVersion,
@@ -15,6 +20,7 @@ import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3';
 import { BucketDeployment, CacheControl, Source } from 'aws-cdk-lib/aws-s3-deployment';
 import type { Construct } from 'constructs';
+import { join } from 'node:path';
 import type { Stage } from './github-deploy-stack';
 
 export const WEB_DOMAINS: Record<Stage, string> = {
@@ -37,6 +43,18 @@ const CONTENT_SECURITY_POLICY = [
   "form-action 'self'",
   "frame-ancestors 'none'",
 ].join('; ');
+
+/**
+ * Runs in CloudFront on each request. A path whose last part has no dot (`/`, `/lists/abc`) is a
+ * screen of the app, so it gets index.html and the app shows that screen. Anything with a dot is a
+ * file, which is served as it is or comes back as a real 404.
+ */
+export const APP_ROUTE_FUNCTION = `function handler(event) {
+  var request = event.request;
+  var last = request.uri.split('/').pop();
+  if (last.indexOf('.') === -1) request.uri = '/index.html';
+  return request;
+}`;
 
 export interface WebStackProps extends StackProps {
   stage: Stage;
@@ -87,53 +105,55 @@ export class WebStack extends Stack {
       },
     });
 
-    // The bucket has no public listing, so a path that is not a file comes back as 403, not 404.
-    // Both return the app, which then shows the right screen for the path.
-    const appForMissingPath = (httpStatus: number) => ({
-      httpStatus,
-      responseHttpStatus: 200,
-      responsePagePath: '/index.html',
-      ttl: Duration.seconds(0),
+    const appRoute = new CloudFrontFunction(this, 'AppRoute', {
+      code: FunctionCode.fromInline(APP_ROUTE_FUNCTION),
+      runtime: FunctionRuntime.JS_2_0,
     });
 
     const distribution = new Distribution(this, 'Distribution', {
       defaultBehavior: {
-        origin: S3BucketOrigin.withOriginAccessControl(bucket),
+        // List access lets S3 answer a missing file with 404 rather than 403.
+        origin: S3BucketOrigin.withOriginAccessControl(bucket, {
+          originAccessLevels: [AccessLevel.READ, AccessLevel.LIST],
+        }),
         viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: CachePolicy.CACHING_OPTIMIZED,
         responseHeadersPolicy: headers,
         compress: true,
+        functionAssociations: [{ function: appRoute, eventType: FunctionEventType.VIEWER_REQUEST }],
       },
       domainNames: [domainName],
       certificate,
       minimumProtocolVersion: SecurityPolicyProtocol.TLS_V1_2_2021,
       defaultRootObject: 'index.html',
-      errorResponses: [appForMissingPath(403), appForMissingPath(404)],
       httpVersion: HttpVersion.HTTP2_AND_3,
       priceClass: PriceClass.PRICE_CLASS_100,
     });
 
-    // Vite names build files by their content, so they can be cached for good. index.html points
-    // at the current ones, so it is never cached. It is uploaded second, after the files it needs.
-    const files = new BucketDeployment(this, 'HashedFiles', {
-      sources: [Source.asset(props.assetPath, { exclude: ['index.html'] })],
+    // Vite puts its build files in assets/ with their content in their names, so they can be
+    // cached for good. Old ones are kept, so a page still open on the last build can load them.
+    const hashed = new BucketDeployment(this, 'HashedFiles', {
+      sources: [Source.asset(join(props.assetPath, 'assets'))],
       destinationBucket: bucket,
-      exclude: ['index.html'],
+      destinationKeyPrefix: 'assets/',
+      prune: false,
       cacheControl: [
         CacheControl.setPublic(),
         CacheControl.maxAge(Duration.days(365)),
         CacheControl.immutable(),
       ],
     });
-    const page = new BucketDeployment(this, 'IndexPage', {
-      sources: [Source.asset(props.assetPath, { exclude: ['*', '!index.html'] })],
+    // Everything else (index.html, and later the service worker and manifest) keeps its name
+    // between builds, so it is never cached. It goes up after the files it points at.
+    const named = new BucketDeployment(this, 'NamedFiles', {
+      sources: [Source.asset(props.assetPath, { exclude: ['assets'] })],
       destinationBucket: bucket,
-      prune: false,
+      exclude: ['assets/*'],
       cacheControl: [CacheControl.noCache()],
       distribution,
-      distributionPaths: ['/index.html'],
+      distributionPaths: ['/*'],
     });
-    page.node.addDependency(files);
+    named.node.addDependency(hashed);
 
     new CfnOutput(this, 'DistributionDomainName', {
       value: distribution.distributionDomainName,

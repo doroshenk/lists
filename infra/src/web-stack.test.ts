@@ -144,7 +144,7 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
         Statement: Match.arrayWith([
           Match.objectLike({
             Effect: 'Allow',
-            Action: 's3:ListBucket',
+            Action: ['s3:GetObject', 's3:ListBucket'],
             Principal: { Service: 'cloudfront.amazonaws.com' },
           }),
         ]),
@@ -226,10 +226,10 @@ describe('WebStack bucket lifetime', () => {
 describe('APP_ROUTE_FUNCTION', () => {
   const route = (uri: string): string => {
     // The function source is what CloudFront runs; evaluate it here to check its behaviour.
+    type Handler = (event: { request: { uri: string } }) => { uri: string };
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
-    const handler = new Function(`${APP_ROUTE_FUNCTION}; return handler;`)() as (event: {
-      request: { uri: string };
-    }) => { uri: string };
+    const load = new Function(`${APP_ROUTE_FUNCTION}; return handler;`) as () => Handler;
+    const handler = load();
     return handler({ request: { uri } }).uri;
   };
 
