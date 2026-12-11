@@ -83,12 +83,14 @@ type Mutation {
   publishListChange(listId: ID!): ListChange @aws_iam
   "Likewise."
   publishMyListsChange(userId: ID!): MyListsChange @aws_iam
+  "Likewise. Ends that person's subscription to the list."
+  publishRemoval(listId: ID!, userId: ID!): Removal @aws_iam
 }
 
 type Subscription {
   """
   Says whenever something on a list changes, or who is on it does. What changed is not said: ask
-  for the list again. Fails with LIST_NOT_FOUND.
+  for the list again. Fails with LIST_NOT_FOUND, and ends if they are taken off the list.
   """
   listChanged(listId: ID!): ListChange @aws_subscribe(mutations: ["publishListChange"])
   """
@@ -99,6 +101,11 @@ type Subscription {
 }
 
 type MyListsChange @aws_iam @aws_cognito_user_pools {
+  userId: ID!
+}
+
+type Removal @aws_iam {
+  listId: ID!
   userId: ID!
 }
 
