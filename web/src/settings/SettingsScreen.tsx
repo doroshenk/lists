@@ -56,21 +56,24 @@ export function SettingsScreen() {
 /** Saves when the person presses Enter or leaves the field. */
 function DisplayName() {
   const { displayName, save } = useProfile();
-  const [name, setName] = useState(displayName);
+  // Set once they type. Until then the field follows the profile, which may still be loading a
+  // name changed on another phone.
+  const [typed, setTyped] = useState<string>();
+  const name = typed ?? displayName;
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<{ text: string; badName: boolean }>();
 
   const saveIfChanged = async () => {
-    if (busy) return;
+    if (busy || saved || typed === undefined) return;
     const result = validateDisplayName(name);
     if (!result.ok) {
       setProblem({ text: invalidNameText(result.error), badName: true });
       return;
     }
     setProblem(undefined);
-    setName(result.name);
-    if (result.name === displayName || saved) return;
+    setTyped(result.name);
+    if (result.name === displayName) return;
     setBusy(true);
     try {
       await save(result.name);
@@ -105,7 +108,7 @@ function DisplayName() {
             aria-describedby="display-name-problem"
             title={`Up to ${String(DISPLAY_NAME_MAX_LENGTH)} characters`}
             onChange={(event) => {
-              setName(event.target.value);
+              setTyped(event.target.value);
               setSaved(false);
             }}
             onBlur={() => {
