@@ -60,6 +60,7 @@ describe('my lists', () => {
       'Costco',
     ]);
     expect(rows[1]).toHaveTextContent('📦');
+    expect(screen.getByText(/^(Syncing|Synced|Offline)$/)).toBeInTheDocument();
   });
 
   it.each([

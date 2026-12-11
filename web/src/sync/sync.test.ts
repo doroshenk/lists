@@ -454,3 +454,79 @@ describe('being back after a while', () => {
     expect(await names('costco')).toEqual(['Eggs']);
   });
 });
+
+describe('how it is going', () => {
+  it('is syncing until it has caught up', async () => {
+    await start();
+    expect(sync.status()).toBe('syncing');
+    sync.wake();
+    await settle();
+
+    expect(sync.status()).toBe('synced');
+  });
+
+  it('is syncing while a change is sent', async () => {
+    let answer: (item: Item) => void = () => undefined;
+    await start({
+      add: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    sync.wake();
+    await settle();
+    await sync.change(add);
+    expect(sync.status()).toBe('syncing');
+    answer(fakeItem('Milk'));
+    await settle();
+
+    expect(sync.status()).toBe('synced');
+  });
+
+  it('is offline from when something fails until it works', async () => {
+    let answer: (lists: List[]) => void = () => undefined;
+    const load = vi.fn<ListsClient['load']>(fails('OFFLINE'));
+    await start({}, { load });
+    sync.wake();
+    await settle();
+    expect(sync.status()).toBe('offline');
+
+    load.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    sync.wake();
+    await settle();
+    expect(sync.status()).toBe('offline');
+    answer([GROCERIES]);
+    await settle();
+    expect(sync.status()).toBe('synced');
+  });
+
+  it('is offline as soon as the phone says there is no signal', async () => {
+    await start();
+    sync.wake();
+    await settle();
+    sync.lostSignal();
+
+    expect(sync.status()).toBe('offline');
+  });
+
+  it('is told to whoever is listening, when it changes', async () => {
+    await start();
+    const heard: string[] = [];
+    const stop = sync.onStatus(() => heard.push(sync.status()));
+    sync.wake();
+    await settle();
+    sync.lostSignal();
+    sync.lostSignal();
+    expect(heard).toEqual(['synced', 'offline']);
+    stop();
+    sync.wake();
+    await settle();
+
+    expect(heard).toHaveLength(2);
+  });
+});
