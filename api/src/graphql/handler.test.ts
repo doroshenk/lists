@@ -19,7 +19,8 @@ const request = (parentTypeName: string, fieldName: string, args: object = {}, s
   identity: { sub },
 });
 
-const makeHandler = (db: Db, photos = new FakePhotos()) => makeRealHandler(db, photos);
+const makeHandler = (db: Db, photos = new FakePhotos()) =>
+  makeRealHandler(db, { photos, pushKey: 'the-public-key' });
 
 describe('GraphQL handler', () => {
   it('answers me for the signed-in person', async () => {
@@ -136,6 +137,20 @@ describe('GraphQL handler', () => {
     expect(
       await handler(request('Mutation', 'setItemPhoto', { listId, itemId, at: 2 })),
     ).toMatchObject({ photo: { value: null } });
+  });
+
+  it('lets phones ask for push notifications, and stop', async () => {
+    const db = new FakeDb();
+    const handler = makeHandler(db);
+    const endpoint = 'https://web.push.apple.com/abc';
+    const p256dh = Buffer.alloc(65).toString('base64url');
+    const auth = Buffer.alloc(16).toString('base64url');
+
+    expect(await handler(request('Query', 'pushKey'))).toBe('the-public-key');
+    await handler(request('Mutation', 'savePushSubscription', { endpoint, p256dh, auth }));
+    expect(db.rows.size).toBe(1);
+    await handler(request('Mutation', 'removePushSubscription', { endpoint }));
+    expect(db.rows.size).toBe(0);
   });
 
   it('lets only people on a list hear about changes to it', async () => {
