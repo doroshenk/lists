@@ -1,11 +1,12 @@
 import { DISPLAY_NAME_MAX_LENGTH, initials, validateDisplayName } from '@lists/shared';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { AuthProblem } from '../auth/client';
 import { useSession } from '../auth/session-context';
 import { invalidNameText, saveFailedText } from '../first-run/name-problems';
 import { isInstalled } from '../first-run/phone';
 import { useProfile } from '../first-run/profile-context';
+import { TopBar } from '../ui/TopBar';
 import { settingsCss } from './settings-css';
 
 const SIGNED_IN_WITH = {
@@ -19,25 +20,7 @@ export function SettingsScreen() {
   return (
     <div className="settings">
       <style>{settingsCss}</style>
-      <header className="bar">
-        <Link to="/" aria-label="Back to My Lists">
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </Link>
-        <h1>Settings</h1>
-        <img src="/logo.svg" alt="Lists" width={32} height={32} />
-      </header>
+      <TopBar title="Settings" backTo="/" backLabel="Back to My Lists" />
       <main>
         <h2>Profile</h2>
         <DisplayName />
