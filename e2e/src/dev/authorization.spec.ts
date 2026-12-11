@@ -246,12 +246,13 @@ test('someone removed from a list is denied everything, and cannot let themselve
 
   // Even a subscription they already had open ends.
   const toMember = await subscribe(member, listChanged);
-  await expect(async () => {
+  const onlyMemberHears = expect(async () => {
     const before = { stranger: heard.length, member: toMember.heard.length };
     await ask(owner, `mutation { renameList(${list}, name: "Test") { id } }`);
     await expect.poll(() => toMember.heard.length).toBeGreaterThan(before.member);
     expect(heard.length).toBe(before.stranger);
   }).toPass({ timeout: 20_000 });
+  await explained(onlyMemberHears);
   toMember.close();
   close();
 });

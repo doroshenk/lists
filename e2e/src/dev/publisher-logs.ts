@@ -6,8 +6,7 @@ const TEN_MINUTES = 10 * 60 * 1000;
 
 /**
  * What became of the function that tells people a list has changed: how often it ran lately, and
- * its errors. Anyone can read what the nightly run prints, so anything that names something in
- * the account is left out.
+ * what kinds of error it had. Anyone can read what the nightly run prints, so no more is said.
  */
 export async function whatPublisherSaid(): Promise<string> {
   const { Parameter } = await new SSMClient({ region }).send(
@@ -29,21 +28,26 @@ export async function whatPublisherSaid(): Promise<string> {
   } while (nextToken);
 
   const runs = lines.filter((line) => line.startsWith('START')).length;
-  const errors = lines.flatMap(
-    (line) => /"errorMessage":"((?:[^"\\]|\\.)*)"/.exec(line)?.[1] ?? [],
-  );
-  const kinds = [...new Set(errors.map(withoutNames))].slice(0, 5);
-  return [
-    `The publisher ran ${String(runs)} times, with ${String(errors.length)} errors`,
-    ...kinds,
-  ].join('\n');
+  const errors = lines.filter((line) => /"errorType"|Task timed out/.test(line));
+  const kinds = [...new Set(errors.map(kindOf))];
+  const total = `The publisher ran ${String(runs)} times, with ${String(errors.length)} errors`;
+  return [total, ...kinds].join('\n');
 }
 
-/** Takes out whatever names someone, or something in the account. */
-export const withoutNames = (error: string): string =>
-  error
-    .replace(/arn:[^\s"\\]+/g, '(arn)')
-    .replace(/https?:[^\s"\\]+/g, '(url)')
-    .replace(/[^\s"\\@]+@[^\s"\\]+/g, '(email)')
-    .replace(/[\w-]*\d[\w-]{11,}/g, '(id)')
-    .slice(0, 300);
+/** What may be printed: wording that is the same whoever and whatever it is about. */
+const KNOWN = [
+  /errorType[\\":]+[A-Za-z]{1,40}/g,
+  /AppSync (answered \d{3}|refused)/g,
+  /Not Authorized to access (publishListChange|publishRemoval|listId|userId) on type \w+/g,
+  /Validation error of type \w+/g,
+  /Cannot return null for non-nullable type/g,
+  /Unable to \w+/g,
+  /fetch failed|is not a function|Cannot read properties|Cannot find module|Task timed out/g,
+  /security token|signature we calculated|is not authorized to perform|AccessDenied/g,
+];
+
+/** The parts of an error that are in so many words in `KNOWN`, and nothing else from it. */
+export const kindOf = (line: string): string =>
+  KNOWN.flatMap((known) => line.match(known) ?? [])
+    .map((words) => words.replace(/[\\":]+/, ' '))
+    .join(', ') || 'Something else';
