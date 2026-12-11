@@ -30,7 +30,7 @@ export async function joinTestList(user: TestUser): Promise<void> {
   );
 }
 
-function userId({ accessToken }: TestUser): string {
+export function userId({ accessToken }: TestUser): string {
   const payload = Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString();
   return (JSON.parse(payload) as { sub: string }).sub;
 }

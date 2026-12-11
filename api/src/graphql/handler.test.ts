@@ -91,6 +91,24 @@ describe('GraphQL handler', () => {
     expect(await send('Mutation', 'declineInvite', { token: another }, 'u3')).toBe(true);
   });
 
+  it('gives a list away, removes someone and leaves', async () => {
+    const handler = makeHandler(new FakeDb());
+    const listId = '00000000-0000-4000-8000-000000000001';
+    const send = (field: string, args: object, sub: string) =>
+      handler(request('Mutation', field, args, sub));
+
+    await send('createList', { id: listId, name: 'Costco', icon: '🛒' }, 'u1');
+    for (const sub of ['u2', 'u3']) {
+      const { token } = (await send('createInvite', { listId }, 'u1')) as { token: string };
+      await send('acceptInvite', { token }, sub);
+    }
+    expect(await send('transferOwnership', { listId, memberId: 'u2' }, 'u1')).toMatchObject({
+      role: 'member',
+    });
+    expect(await send('removeMember', { listId, memberId: 'u3' }, 'u2')).toBe('u3');
+    expect(await send('leaveList', { listId }, 'u1')).toBe(listId);
+  });
+
   it.each([
     ['nobody', null],
     ['an empty id', { sub: '' }],
