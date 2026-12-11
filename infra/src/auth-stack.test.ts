@@ -33,6 +33,7 @@ describe.each(['dev', 'prod'] as const)('AuthStack (%s)', (stage) => {
     built.hasResourceProperties('AWS::Cognito::UserPool', {
       UserPoolTier: 'ESSENTIALS',
       UsernameAttributes: ['email'],
+      UsernameConfiguration: { CaseSensitive: false },
       AutoVerifiedAttributes: ['email'],
       Policies: Match.objectLike({
         SignInPolicy: { AllowedFirstAuthFactors: Match.arrayWith(['EMAIL_OTP']) },

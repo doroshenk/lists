@@ -221,4 +221,20 @@ describe('pre-signup', () => {
     await expect(makePreSignUp(client)(google(verified))).rejects.toThrow(LINKED_RETRY);
     expect(sent.map((s) => s.name)).not.toContain(AdminDeleteUserCommand.name);
   });
+
+  it('finds and creates accounts by the address in lower case, whatever case Google sends', async () => {
+    const { client, sent } = fakeCognito();
+
+    await makePreSignUp(client)(
+      google({ email: ' Sam@Example.COM ', email_verified: 'true' }),
+    ).catch(() => undefined);
+    expect(sent[0]?.input).toMatchObject({ Filter: 'email = "sam@example.com"' });
+    expect(sent[1]?.input).toMatchObject({
+      Username: 'sam@example.com',
+      UserAttributes: [
+        { Name: 'email', Value: 'sam@example.com' },
+        { Name: 'email_verified', Value: 'true' },
+      ],
+    });
+  });
 });
