@@ -38,7 +38,9 @@ export const makePreSignUp =
   async (event: PreSignUpTriggerEvent): Promise<PreSignUpTriggerEvent> => {
     if (event.triggerSource !== 'PreSignUp_ExternalProvider') return event;
 
-    const { email, email_verified: emailVerified } = event.request.userAttributes;
+    const { email_verified: emailVerified } = event.request.userAttributes;
+    // Cognito compares addresses exactly, so every account is kept under its lower-case address.
+    const email = event.request.userAttributes.email?.trim().toLowerCase();
     if (!email || emailVerified !== 'true')
       throw new Error('Sign in with a Google account that has a verified email');
     // The address goes into a quoted search filter, so it must not be able to close the quotes.

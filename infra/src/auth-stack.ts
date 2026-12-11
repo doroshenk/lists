@@ -88,6 +88,7 @@ export class AuthStack extends Stack {
       featurePlan: FeaturePlan.ESSENTIALS,
       selfSignUpEnabled: true,
       signInAliases: { email: true },
+      signInCaseSensitive: false,
       autoVerify: { email: true },
       standardAttributes: { email: { required: true, mutable: true } },
       // Cognito always lists passwords as a sign-in option, but nobody is ever given one.
