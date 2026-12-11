@@ -176,6 +176,18 @@ describe('sign out', () => {
     expect(signOut).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['before it knows whether they are on', () => new Promise<never>(() => undefined)],
+    ['when it could not tell whether they are on', () => Promise.reject(new Error('No worker'))],
+  ])('stops them %s', async (_, status) => {
+    const push = fakePush('on', { status: vi.fn(status) });
+    const { signOut } = open({}, push);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(push.turnOff).toHaveBeenCalledOnce();
+    expect(signOut).toHaveBeenCalledOnce();
+  });
+
   it('starts them again if it fails', async () => {
     const push = fakePush('on');
     open({ signOut: () => Promise.reject(new AuthProblem('unknown')) }, push);
