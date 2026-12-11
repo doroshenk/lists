@@ -35,6 +35,13 @@ const operations = {
   deleteList: () => `mutation { deleteList(${list}) }`,
 };
 
+/** Every operation on an invite. Whoever has its link may use it, so these go by the token alone. */
+const inviteOperations = {
+  invite: (token: string) => `{ invite(token: "${token}") { listId alreadyMember } }`,
+  acceptInvite: (token: string) => `mutation { acceptInvite(token: "${token}") { id } }`,
+  declineInvite: (token: string) => `mutation { declineInvite(token: "${token}") }`,
+};
+
 interface Answer {
   data: Record<string, unknown> | null;
   errors?: { message: string }[];
@@ -69,6 +76,12 @@ async function testList() {
     list: (data.lists as { id: string }[]).find(({ id }) => id === TEST_LIST_ID),
     items: data.items,
   };
+}
+
+/** Makes an invite to the test list, and gives back its token. */
+async function inviteToTestList(): Promise<string> {
+  const data = await ask(owner, operations.createInvite());
+  return (data.createInvite as { token: string }).token;
 }
 
 const createTestList = `mutation { createList(id: "${TEST_LIST_ID}", name: "Test", icon: "🧪") { id } }`;
@@ -120,8 +133,77 @@ test('someone who is not signed in is denied everything', async () => {
   expect(await testList()).toEqual(before);
 });
 
+<<<<<<< HEAD
 test('a member can do everything but delete the list, remove people or give it away', async () => {
   const { deleteList, removeMember, transferOwnership, ...allowed } = operations;
+=======
+test('every operation on an invite is tested here', () => {
+  const schema = readFileSync(new URL('../../../api/schema.graphql', import.meta.url), 'utf8');
+  const names = [...schema.matchAll(/^ {2}(\w+)\([^)]*\btoken:/gm)].map(([, name]) => name);
+
+  expect(names.sort()).toEqual(Object.keys(inviteOperations).sort());
+});
+
+test('an invite is no use to someone who is not signed in', async () => {
+  const token = await inviteToTestList();
+
+  for (const [name, query] of Object.entries(inviteOperations))
+    expect((await post(owner.graphqlUrl, query(token))).status, name).toBe(401);
+
+  expect(await problemWith(stranger, inviteOperations.invite(token))).toBeNull();
+});
+
+test('a made-up invite lets nobody in', async () => {
+  const token = 'A'.repeat(43);
+
+  expect(await problemWith(stranger, inviteOperations.invite(token))).toBe('INVITE_NOT_FOUND');
+  expect(await problemWith(stranger, inviteOperations.acceptInvite(token))).toBe(
+    'INVITE_NOT_FOUND',
+  );
+  expect(await problemWith(stranger, operations.items())).toBe('LIST_NOT_FOUND');
+});
+
+test('someone already on the list can neither use nor close an invite', async () => {
+  const token = await inviteToTestList();
+
+  for (const user of [owner, member]) {
+    const { invite } = await ask(user, inviteOperations.invite(token));
+    expect(invite).toEqual({ listId: TEST_LIST_ID, alreadyMember: true });
+    expect(await problemWith(user, inviteOperations.acceptInvite(token))).toBe('ALREADY_MEMBER');
+    expect(await problemWith(user, inviteOperations.declineInvite(token))).toBe('ALREADY_MEMBER');
+  }
+  expect(await problemWith(stranger, inviteOperations.invite(token))).toBeNull();
+});
+
+test('a declined or revoked invite lets nobody in', async () => {
+  const declined = await inviteToTestList();
+  await ask(stranger, inviteOperations.declineInvite(declined));
+  const { createInvite } = await ask(
+    owner,
+    `mutation { createInvite(${list}) { token invite { id } } }`,
+  );
+  const revoked = createInvite as { token: string; invite: { id: string } };
+  await ask(owner, `mutation { revokeInvite(${list}, inviteId: "${revoked.invite.id}") }`);
+
+  for (const token of [declined, revoked.token])
+    expect(await problemWith(stranger, inviteOperations.acceptInvite(token))).toBe(
+      'INVITE_NOT_FOUND',
+    );
+  expect(await problemWith(stranger, operations.items())).toBe('LIST_NOT_FOUND');
+});
+
+test('an invite lets one person in, once', async () => {
+  const token = await inviteToTestList();
+
+  expect(await problemWith(stranger, inviteOperations.acceptInvite(token))).toBeNull();
+  expect(await problemWith(stranger, operations.items())).toBeNull();
+  for (const query of [inviteOperations.invite, inviteOperations.acceptInvite])
+    expect(await problemWith(stranger, query(token))).toBe('INVITE_NOT_FOUND');
+});
+
+test('a member can do everything but delete the list', async () => {
+  const { deleteList, ...allowed } = operations;
+>>>>>>> lst-031-accept-decline
 
   for (const query of [deleteList, removeMember, transferOwnership])
     expect(await problemWith(member, query()), query()).toBe('NOT_ALLOWED');
