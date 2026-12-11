@@ -7,6 +7,11 @@ type Query {
   items(listId: ID!): [Item!]!
   "A list's invites that nobody has answered yet, oldest first. Fails with LIST_NOT_FOUND."
   invites(listId: ID!): [Invite!]!
+  """
+  What an invite's link is to. Fails with INVITE_NOT_FOUND if it has expired, been used or revoked,
+  or never was.
+  """
+  invite(token: String!): ReceivedInvite!
 }
 
 type Mutation {
@@ -55,6 +60,13 @@ type Mutation {
   NOT_ALLOWED for a member who did not send it, or LIST_NOT_FOUND.
   """
   revokeInvite(listId: ID!, inviteId: ID!): ID!
+  """
+  Puts the signed-in person on the list, and uses up the invite. Fails with INVITE_NOT_FOUND,
+  ALREADY_MEMBER, TOO_MANY_MEMBERS or TOO_MANY_LISTS.
+  """
+  acceptInvite(token: String!): List!
+  "Closes the invite, so its link stops working. Fails with ALREADY_MEMBER."
+  declineInvite(token: String!): Boolean!
 }
 
 type Me {
@@ -126,6 +138,19 @@ type Invite {
   "In ms since 1970, by the server's clock."
   createdAt: Float!
   expiresAt: Float!
+}
+
+type ReceivedInvite {
+  listId: ID!
+  listName: String!
+  icon: String!
+  activeCount: Int!
+  members: [Member!]!
+  "Null for a former member."
+  sentByName: String
+  expiresAt: Float!
+  "Whether the signed-in person is on the list already."
+  alreadyMember: Boolean!
 }
 
 type NewInvite {
