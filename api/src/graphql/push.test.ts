@@ -79,6 +79,7 @@ describe('a phone that wants push notifications', () => {
 
     expect(phonesOf('ann')).toHaveLength(10);
     expect(phonesOf('ann')).not.toContain(phone(1).endpoint);
+    expect(rows().filter(({ sk }) => sk === 'OWNER')).toHaveLength(10);
   });
 
   it('is kept over the others when they were all saved at the same moment', async () => {
