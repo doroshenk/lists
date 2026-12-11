@@ -48,6 +48,9 @@ const FIELDS = [
   ['Mutation', 'editItem'],
   ['Mutation', 'deleteItem'],
   ['Mutation', 'clearChecked'],
+  ['Query', 'invites'],
+  ['Mutation', 'createInvite'],
+  ['Mutation', 'revokeInvite'],
 ] as const;
 
 export interface ApiStackProps extends StackProps {
@@ -98,6 +101,7 @@ export class ApiStack extends Stack {
       resolver,
       'dynamodb:BatchGetItem',
       'dynamodb:BatchWriteItem',
+      'dynamodb:ConditionCheckItem',
       'dynamodb:DeleteItem',
       'dynamodb:GetItem',
       'dynamodb:PutItem',

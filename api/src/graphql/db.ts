@@ -120,6 +120,20 @@ export function rowsBusy(error: unknown): boolean {
   );
 }
 
+/** Makes a write, trying again for a while if something else is changing the same rows. */
+export async function untilFree(write: () => Promise<unknown>): Promise<void> {
+  for (let tries = 1; ; tries++) {
+    try {
+      await write();
+      return;
+    } catch (error) {
+      if (!rowsBusy(error) || tries === 6) throw error;
+    }
+    // Longer each time, and not the same for two people who got in each other's way.
+    await new Promise((resolve) => setTimeout(resolve, 2 ** tries * 5 * (1 + Math.random())));
+  }
+}
+
 const reasons = (error: Error): (string | undefined)[] =>
   ((error as { CancellationReasons?: { Code?: string }[] }).CancellationReasons ?? []).map(
     ({ Code }) => Code,
