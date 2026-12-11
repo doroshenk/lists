@@ -5,7 +5,7 @@ import {
   CognitoIdentityProviderClient,
   InitiateAuthCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
-import type { APIRequestContext, Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 export interface TestUser {
   email: string;
@@ -70,8 +70,8 @@ export async function getTestUser(request: APIRequestContext, name: string): Pro
   };
 }
 
-/** Signs a test user in to the app on dev. */
-export async function signInTestUser(page: Page, name: string): Promise<void> {
+/** Opens the app on dev as a test user, at My Lists. */
+export async function openAsTestUser(page: Page, name: string): Promise<TestUser> {
   const user = await getTestUser(page.request, name);
 
   // Where Amplify looks for a session. Only the first page gets it, so signing out lasts.
@@ -90,4 +90,30 @@ export async function signInTestUser(page: Page, name: string): Promise<void> {
     },
   );
   await page.reload();
+
+  // A brand new test user has first-run setup to get through.
+  const settings = page.getByRole('link', { name: 'Settings' });
+  const newcomer = page.getByRole('button', { name: 'Continue', exact: true });
+  await expect(settings.or(newcomer)).toBeVisible({ timeout: 15_000 });
+  if (await newcomer.isVisible()) {
+    await page.getByLabel('Display name').fill('Nightly');
+    await newcomer.click();
+    await page.getByRole('button', { name: 'Skip for now' }).click();
+  }
+  return user;
+}
+
+/** Asks dev's API something directly, as a test user. */
+export async function ask(user: TestUser, query: string): Promise<Record<string, unknown>> {
+  const response = await fetch(user.graphqlUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: user.accessToken },
+    body: JSON.stringify({ query }),
+  });
+  const { data, errors } = (await response.json()) as {
+    data: Record<string, unknown> | null;
+    errors?: { message: string }[];
+  };
+  if (errors || !data) throw new Error(JSON.stringify(errors));
+  return data;
 }
