@@ -244,7 +244,7 @@ describe('a change the API refuses', () => {
     await sync.change(edit);
     for (let i = 0; i < 10; i += 1) await later(60_000);
 
-    expect(client.edit.mock.calls.length).toBeGreaterThan(5);
+    expect(vi.mocked(client.edit).mock.calls.length).toBeGreaterThan(5);
     expect(refused).toEqual([]);
     expect(await waiting()).toEqual(['edit']);
   });

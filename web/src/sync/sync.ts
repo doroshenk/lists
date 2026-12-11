@@ -35,8 +35,6 @@ const FIRST_WAIT = 5_000;
 const LONGEST_WAIT = 60_000;
 /** How long the API has to answer. Everything is safe to send again. */
 const PATIENCE = 30_000;
-/** How often the API may go wrong with one change, so it cannot hold up the rest forever. */
-const MOST_TRIES = 5;
 
 /**
  * Everything happens in one loop: changes made here are sent in order, then what was asked for is
@@ -52,8 +50,6 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
   let stopped = false;
   let failures = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  /** The change being tried, and how often the API has gone wrong with it. */
-  let trying = { seq: 0, tries: 0 };
 
   const run = async () => {
     askedAgain = true;
@@ -127,10 +123,7 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
       await store.forgetList(change.listId);
       return;
     }
-    if (code === 'SOMETHING_WENT_WRONG') {
-      trying = { seq: change.seq, tries: trying.seq === change.seq ? trying.tries + 1 : 1 };
-      if (trying.tries < MOST_TRIES) throw error;
-    } else if (!isRefusal(code)) throw error;
+    if (!isRefusal(code)) throw error;
 
     if (change.kind === 'add')
       for (const later of await store.changes())
@@ -205,6 +198,10 @@ async function answerTo<T>(request: Promise<T>): Promise<T> {
 
 const codeOf = (error: unknown): string => (error instanceof ApiProblem ? error.code : 'UNKNOWN');
 
-/** Whether a problem is the API's answer, rather than a sign that it never gave one. */
-const isRefusal = (code: string): boolean =>
-  /^[A-Z_]+$/.test(code) && code !== 'OFFLINE' && code !== 'UNKNOWN';
+/**
+ * Whether a problem is the API refusing the change, rather than failing to answer. When the API
+ * goes wrong the change is kept, however long that lasts: dropping it would lose someone's work,
+ * and the alarms say when the API keeps failing.
+ */
+const NOT_REFUSALS = new Set(['OFFLINE', 'UNKNOWN', 'SOMETHING_WENT_WRONG']);
+const isRefusal = (code: string): boolean => /^[A-Z_]+$/.test(code) && !NOT_REFUSALS.has(code);
