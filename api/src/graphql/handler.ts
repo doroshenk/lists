@@ -118,8 +118,10 @@ const resolvers = new Map<string, Resolver>([
       const item = args as NewItem;
       return addItem(db, userId, item, () =>
         quietly(async () => {
-          const at = await noteAdd(db, item.listId, userId);
+          const at = Date.now();
+          // First, because noting it makes the messages about earlier ones do nothing.
           await tell({ kind: 'added', listId: item.listId, at }, QUIET_SECONDS);
+          await noteAdd(db, item.listId, userId, at);
         }),
       );
     },
