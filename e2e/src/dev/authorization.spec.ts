@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { subscribe } from './live';
+import { subscribe, type Subscription } from './live';
+import { whatPublisherSaid } from './publisher-logs';
 import { joinTestList, TEST_LIST_ID, userId } from './test-member';
 import { ask, getTestUser, type TestUser } from './test-user';
 
@@ -92,6 +93,17 @@ let owner: TestUser;
 let member: TestUser;
 let stranger: TestUser;
 
+/** Runs a test's check that people heard something. If they did not, says why, if it can. */
+async function explained(check: Promise<void>, { otherwise }: Subscription): Promise<void> {
+  try {
+    await check;
+  } catch (error) {
+    console.log(`On the subscription: ${otherwise.join(', ') || 'nothing at all'}`);
+    console.log(await whatPublisherSaid().catch(() => 'The publisher could not be asked'));
+    throw error;
+  }
+}
+
 test.beforeAll(async ({ request }) => {
   owner = await getTestUser(request, 'owner');
   member = await getTestUser(request, 'member');
@@ -141,13 +153,15 @@ test('only someone on a list hears when it changes, and only that it did', async
     'Unauthorized',
   );
 
-  const { heard, close } = await subscribe(member, listChanged);
+  const subscription = await subscribe(member, listChanged);
+  const { heard, close } = subscription;
   await ask(owner, `mutation { renameList(${list}, name: "Test") { id } }`);
-  await expect
-    .poll(() => heard, { timeout: 10_000 })
-    .toContainEqual({
-      listChanged: { listId: TEST_LIST_ID },
-    });
+  await explained(
+    expect
+      .poll(() => heard, { timeout: 10_000 })
+      .toContainEqual({ listChanged: { listId: TEST_LIST_ID } }),
+    subscription,
+  );
   close();
 });
 
@@ -254,12 +268,13 @@ test('someone removed from a list is denied everything, and cannot let themselve
 
   // Even a subscription they already had open ends.
   const toMember = await subscribe(member, listChanged);
-  await expect(async () => {
+  const onlyMemberHears = expect(async () => {
     const before = { stranger: heard.length, member: toMember.heard.length };
     await ask(owner, `mutation { renameList(${list}, name: "Test") { id } }`);
     await expect.poll(() => toMember.heard.length).toBeGreaterThan(before.member);
     expect(heard.length).toBe(before.stranger);
   }).toPass({ timeout: 20_000 });
+  await explained(onlyMemberHears, toMember);
   toMember.close();
   close();
 });
