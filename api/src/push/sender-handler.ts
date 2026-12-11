@@ -23,6 +23,7 @@ const send = makeSender(
     client: DynamoDBDocumentClient.from(new DynamoDBClient({})),
   },
   makePostPush(readKeys),
+  readKeys,
 );
 
 export const handler = async ({ Records }: SQSEvent): Promise<void> => {

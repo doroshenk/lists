@@ -12,15 +12,25 @@ export async function noteAdd(db: Db, listId: string, userId: string, at: number
     new UpdateCommand({
       TableName: db.tableName,
       Key: addsKey(listId),
-      UpdateExpression: 'ADD #count :one SET lastAt = :at, expiresAt = :later',
+      UpdateExpression: 'ADD #count :one SET expiresAt = :later',
       ExpressionAttributeNames: { '#count': `${COUNT}${userId}` },
-      ExpressionAttributeValues: {
-        ':one': 1,
-        ':at': at,
-        ':later': Math.floor(at / 1000) + KEPT_SECONDS,
-      },
+      ExpressionAttributeValues: { ':one': 1, ':later': Math.floor(at / 1000) + KEPT_SECONDS },
     }),
   );
+  // Two adds at once may get here in either order, and only the later one may say when it was.
+  try {
+    await db.client.send(
+      new UpdateCommand({
+        TableName: db.tableName,
+        Key: addsKey(listId),
+        UpdateExpression: 'SET lastAt = :at',
+        ConditionExpression: 'attribute_not_exists(lastAt) OR lastAt < :at',
+        ExpressionAttributeValues: { ':at': at },
+      }),
+    );
+  } catch (error) {
+    if (!conditionFailed(error)) throw error;
+  }
 }
 
 /** How many items each person has added since people last heard, if none has been since `at`. */
