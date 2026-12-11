@@ -14,11 +14,18 @@ const change = (pk: string, sk: string, images: object = {}): DynamoDBRecord => 
   dynamodb: { Keys: { pk: { S: pk }, sk: { S: sk } }, ...images },
 });
 const event = (...Records: DynamoDBRecord[]): DynamoDBStreamEvent => ({ Records });
+const sent = () =>
+  send.mock.calls.map(([body]) => JSON.parse(body) as { query: string; variables: { id: string } });
 /** The lists it said had changed. */
 const told = () =>
-  send.mock.calls.map(
-    ([body]) => (JSON.parse(body) as { variables: { listId: string } }).variables.listId,
-  );
+  sent()
+    .filter(({ query }) => query.includes('publishListChange'))
+    .map(({ variables }) => variables.id);
+/** Whose lists it said had changed. */
+const toldPeople = () =>
+  sent()
+    .filter(({ query }) => query.includes('publishMyListsChange'))
+    .map(({ variables }) => variables.id);
 
 describe('publisher', () => {
   it.each(['META', 'MEMBER#ann', 'ITEM#milk'])(
@@ -52,6 +59,20 @@ describe('publisher', () => {
     );
 
     expect(told()).toEqual(['l1', 'l2']);
+  });
+
+  it('tells someone who joins or leaves a list that theirs have changed', async () => {
+    await publish(
+      event(
+        change('LIST#l1', 'MEMBER#ann'),
+        change('LIST#l2', 'MEMBER#ann'),
+        change('LIST#l2', 'MEMBER#bob'),
+        change('LIST#l2', 'ITEM#milk'),
+      ),
+    );
+
+    expect(told()).toEqual(['l1', 'l2']);
+    expect(toldPeople()).toEqual(['ann', 'bob']);
   });
 
   it('says nothing about what is on the list', async () => {

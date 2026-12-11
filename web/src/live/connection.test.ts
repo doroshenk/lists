@@ -194,6 +194,23 @@ describe('watching a list', () => {
   });
 });
 
+describe('watching which lists someone is on', () => {
+  it('says when that changes', async () => {
+    const onChange = vi.fn();
+    start().watchMyLists('u1', onChange);
+    await accepted();
+    onChange.mockClear();
+    const { payload } = socket().sent[1] as { payload: { data: string } };
+    expect(JSON.parse(payload.data)).toMatchObject({
+      query: expect.stringContaining('myListsChanged') as unknown,
+      variables: { userId: 'u1' },
+    });
+    socket().say({ type: 'data', id: socket().started()[0] });
+
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+});
+
 describe('losing the connection', () => {
   it('connects again, and says the list may have changed', async () => {
     const onChange = vi.fn();
