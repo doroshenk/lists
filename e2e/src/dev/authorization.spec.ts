@@ -133,10 +133,6 @@ test('someone who is not signed in is denied everything', async () => {
   expect(await testList()).toEqual(before);
 });
 
-<<<<<<< HEAD
-test('a member can do everything but delete the list, remove people or give it away', async () => {
-  const { deleteList, removeMember, transferOwnership, ...allowed } = operations;
-=======
 test('every operation on an invite is tested here', () => {
   const schema = readFileSync(new URL('../../../api/schema.graphql', import.meta.url), 'utf8');
   const names = [...schema.matchAll(/^ {2}(\w+)\([^)]*\btoken:/gm)].map(([, name]) => name);
@@ -201,9 +197,20 @@ test('an invite lets one person in, once', async () => {
     expect(await problemWith(stranger, query(token))).toBe('INVITE_NOT_FOUND');
 });
 
-test('a member can do everything but delete the list', async () => {
-  const { deleteList, ...allowed } = operations;
->>>>>>> lst-031-accept-decline
+test('someone removed from a list is denied everything, and cannot let themselves back in', async () => {
+  const { createInvite } = await ask(stranger, operations.createInvite());
+  const { token } = createInvite as { token: string };
+  await ask(owner, `mutation { removeMember(${list}, memberId: "${userId(stranger)}") }`);
+
+  for (const [name, query] of Object.entries(operations))
+    expect(await problemWith(stranger, query()), name).toBe('LIST_NOT_FOUND');
+  expect(await problemWith(stranger, inviteOperations.acceptInvite(token))).toBe(
+    'INVITE_NOT_FOUND',
+  );
+});
+
+test('a member can do everything but delete the list, remove people or give it away', async () => {
+  const { deleteList, removeMember, transferOwnership, ...allowed } = operations;
 
   for (const query of [deleteList, removeMember, transferOwnership])
     expect(await problemWith(member, query()), query()).toBe('NOT_ALLOWED');
