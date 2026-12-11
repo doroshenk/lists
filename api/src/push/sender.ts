@@ -1,8 +1,8 @@
-import { deleteAll, keyOf, queryAll, type Db } from '../graphql/db';
+import { deleteAll, keyOf, queryAll, type Db, type Row } from '../graphql/db';
 import { profileKey } from '../graphql/keys';
 import { memberId, readList } from '../graphql/lists';
 import { displayNames } from '../graphql/profile';
-import { takeAdds } from './adds';
+import { forgetAdds, readAdds } from './adds';
 import type { PushMessage } from './messages';
 
 /** What a phone is sent. The service worker shows it. */
@@ -27,7 +27,7 @@ export const makeSender = (db: Db, post: PostPush) => async (body: string) => {
   const message = JSON.parse(body) as PushMessage;
   const { listId } = message;
   const adds =
-    message.kind === 'added' ? await takeAdds(db, listId, message.at) : new Map<string, number>();
+    message.kind === 'added' ? await readAdds(db, listId, message.at) : new Map<string, number>();
   if (!adds) return;
 
   const { details, members } = await readList(db, listId);
@@ -54,12 +54,16 @@ export const makeSender = (db: Db, post: PostPush) => async (body: string) => {
     );
   };
 
+  // All of this comes first, so that if it fails it can be tried again.
+  const sending: [Row, Push][] = [];
   for (const userId of listening) {
     const title = titleFor(userId);
     if (title === undefined) continue;
     const push = { title, path: `/lists/${listId}`, tag: `${message.kind}-${listId}` };
-    await sendTo(db, post, userId, push);
+    for (const phone of await phonesOf(db, userId)) sending.push([phone, push]);
   }
+  if (message.kind === 'added' && !(await forgetAdds(db, listId, message.at))) return;
+  await Promise.all(sending.map(([phone, push]) => sendTo(db, post, phone, push)));
 };
 
 /** Says who added how many items, if anyone did. */
@@ -77,23 +81,21 @@ function addedText(
   return `${String(total)} items were added to ${listName}`;
 }
 
-/** Sends one person a push notification, on every phone they have asked for them on. */
-async function sendTo(db: Db, post: PostPush, userId: string, push: Push): Promise<void> {
-  const phones = await queryAll(db, {
+/** Every phone someone has asked for push notifications on. */
+const phonesOf = (db: Db, userId: string): Promise<Row[]> =>
+  queryAll(db, {
     KeyConditionExpression: 'pk = :user AND begins_with(sk, :push)',
     ExpressionAttributeValues: { ':user': profileKey(userId).pk, ':push': 'PUSH#' },
   });
-  await Promise.all(
-    phones.map(async (row) => {
-      const { endpoint, p256dh, auth } = row;
-      const keys = { p256dh: String(p256dh), auth: String(auth) };
-      try {
-        const result = await post({ endpoint: String(endpoint), keys }, push);
-        if (result === 'gone') await deleteAll(db, [keyOf(row)]);
-      } catch (error) {
-        // Trying again would send it twice to the phones that got it.
-        console.error('A push notification was not sent', error);
-      }
-    }),
-  );
+
+async function sendTo(db: Db, post: PostPush, phone: Row, push: Push): Promise<void> {
+  const { endpoint, p256dh, auth } = phone;
+  const keys = { p256dh: String(p256dh), auth: String(auth) };
+  try {
+    const result = await post({ endpoint: String(endpoint), keys }, push);
+    if (result === 'gone') await deleteAll(db, [keyOf(phone)]);
+  } catch (error) {
+    // Trying again would send it twice to the phones that got it.
+    console.error('A push notification was not sent', error);
+  }
 }
