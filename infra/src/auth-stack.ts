@@ -10,6 +10,7 @@ import {
 import {
   AccountRecovery,
   FeaturePlan,
+  type IUserPool,
   OAuthScope,
   ProviderAttribute,
   UserPool,
@@ -57,6 +58,8 @@ export interface AuthStackProps extends StackProps {
  * and no passwords. A session lasts 30 days and is renewed whenever the app refreshes it.
  */
 export class AuthStack extends Stack {
+  readonly userPool: IUserPool;
+
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     super(scope, id, props);
     const { stage } = props;
@@ -116,6 +119,8 @@ export class AuthStack extends Stack {
       deletionProtection: isProd,
       removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
+
+    this.userPool = pool;
 
     const google = new UserPoolIdentityProviderGoogle(this, 'Google', {
       userPool: pool,
