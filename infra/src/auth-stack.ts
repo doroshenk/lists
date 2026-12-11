@@ -1,0 +1,160 @@
+import { fileURLToPath } from 'node:url';
+import {
+  CfnOutput,
+  Duration,
+  RemovalPolicy,
+  SecretValue,
+  Stack,
+  type StackProps,
+} from 'aws-cdk-lib';
+import {
+  AccountRecovery,
+  FeaturePlan,
+  OAuthScope,
+  ProviderAttribute,
+  UserPool,
+  UserPoolClientIdentityProvider,
+  UserPoolEmail,
+  UserPoolIdentityProviderGoogle,
+} from 'aws-cdk-lib/aws-cognito';
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
+import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
+import type { Construct } from 'constructs';
+import { EMAIL_DOMAINS, senderAddress } from './email-stack';
+import type { Stage } from './github-deploy-stack';
+import { APP_DOMAINS } from './domains';
+
+/** Google's redirect URIs name these domains, so they must not change. */
+export const AUTH_DOMAIN_PREFIXES: Record<Stage, string> = {
+  dev: 'doroshenk-lists-dev',
+  prod: 'doroshenk-lists-prod',
+};
+
+/** Secrets Manager secret, set by hand, holding `{ "clientId": ..., "clientSecret": ... }`. */
+export const GOOGLE_OAUTH_SECRET = 'lists/google-oauth';
+
+const authEntry = (name: string): string =>
+  fileURLToPath(new URL(`../../api/src/auth/${name}.ts`, import.meta.url));
+const LOCK_FILE = fileURLToPath(new URL('../../pnpm-lock.yaml', import.meta.url));
+
+export interface AuthStackProps extends StackProps {
+  stage: Stage;
+}
+
+/**
+ * Sign-in (docs/plan.md, "Accounts and sign-in"): Google, or a 6-digit code emailed through SES,
+ * and no passwords. A session lasts 30 days and is renewed whenever the app refreshes it.
+ */
+export class AuthStack extends Stack {
+  constructor(scope: Construct, id: string, props: AuthStackProps) {
+    super(scope, id, props);
+    const { stage } = props;
+    const isProd = stage === 'prod';
+
+    // The pool's own ARN would make the pool and its triggers depend on each other, so these name
+    // every pool in the account and region; this account holds only this app's pools.
+    const trigger = (id: string, entry: string, actions: string[]) => {
+      const fn = new NodejsFunction(this, id, {
+        entry: authEntry(entry),
+        depsLockFilePath: LOCK_FILE,
+        runtime: Runtime.NODEJS_22_X,
+        architecture: Architecture.ARM_64,
+        memorySize: 256,
+        timeout: Duration.seconds(10),
+        bundling: { minify: true, sourceMap: true },
+      });
+      fn.addToRolePolicy(
+        new PolicyStatement({
+          actions: actions.map((a) => `cognito-idp:${a}`),
+          resources: [`arn:aws:cognito-idp:${this.region}:${this.account}:userpool/*`],
+        }),
+      );
+      return fn;
+    };
+    const preSignUp = trigger('PreSignUp', 'pre-signup', [
+      'AdminCreateUser',
+      'AdminDeleteUser',
+      'AdminLinkProviderForUser',
+      'AdminSetUserPassword',
+      'ListUsers',
+    ]);
+    const postConfirmation = trigger('PostConfirmation', 'post-confirmation', [
+      'AdminSetUserPassword',
+    ]);
+
+    const pool = new UserPool(this, 'Users', {
+      userPoolName: `lists-${stage}-users`,
+      featurePlan: FeaturePlan.ESSENTIALS,
+      selfSignUpEnabled: true,
+      signInAliases: { email: true },
+      signInCaseSensitive: false,
+      autoVerify: { email: true },
+      // A new address only takes over once its owner has verified it.
+      keepOriginal: { email: true },
+      standardAttributes: { email: { required: true, mutable: true } },
+      // Cognito always lists passwords as a sign-in option, but nobody is ever given one.
+      signInPolicy: { allowedFirstAuthFactors: { password: true, emailOtp: true } },
+      accountRecovery: AccountRecovery.NONE,
+      email: UserPoolEmail.withSES({
+        fromEmail: senderAddress(stage),
+        fromName: 'Lists',
+        sesRegion: this.region,
+        sesVerifiedDomain: EMAIL_DOMAINS[stage],
+      }),
+      lambdaTriggers: { preSignUp, postConfirmation },
+      deletionProtection: isProd,
+      removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+    });
+
+    const google = new UserPoolIdentityProviderGoogle(this, 'Google', {
+      userPool: pool,
+      clientId: SecretValue.secretsManager(GOOGLE_OAUTH_SECRET, {
+        jsonField: 'clientId',
+      }).unsafeUnwrap(),
+      clientSecretValue: SecretValue.secretsManager(GOOGLE_OAUTH_SECRET, {
+        jsonField: 'clientSecret',
+      }),
+      scopes: ['openid', 'email', 'profile'],
+      attributeMapping: {
+        email: ProviderAttribute.GOOGLE_EMAIL,
+        fullname: ProviderAttribute.GOOGLE_NAME,
+        custom: { email_verified: ProviderAttribute.other('email_verified') },
+      },
+    });
+
+    const domain = pool.addDomain('Domain', {
+      cognitoDomain: { domainPrefix: AUTH_DOMAIN_PREFIXES[stage] },
+    });
+
+    const appUrls = [`https://${APP_DOMAINS[stage]}/`];
+    if (!isProd) appUrls.push('http://localhost:5173/');
+
+    const client = pool.addClient('Web', {
+      userPoolClientName: 'web',
+      generateSecret: false,
+      authFlows: { user: true },
+      refreshTokenValidity: Duration.days(30),
+      refreshTokenRotationGracePeriod: Duration.seconds(60),
+      accessTokenValidity: Duration.hours(1),
+      idTokenValidity: Duration.hours(1),
+      enableTokenRevocation: true,
+      preventUserExistenceErrors: true,
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [OAuthScope.OPENID, OAuthScope.EMAIL, OAuthScope.PROFILE],
+        callbackUrls: appUrls,
+        logoutUrls: appUrls,
+      },
+      supportedIdentityProviders: [
+        UserPoolClientIdentityProvider.COGNITO,
+        UserPoolClientIdentityProvider.GOOGLE,
+      ],
+    });
+    client.node.addDependency(google);
+
+    new CfnOutput(this, 'UserPoolId', { value: pool.userPoolId });
+    new CfnOutput(this, 'UserPoolClientId', { value: client.userPoolClientId });
+    new CfnOutput(this, 'AuthDomain', { value: domain.baseUrl() });
+  }
+}

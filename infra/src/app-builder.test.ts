@@ -22,13 +22,9 @@ describe('buildApp', () => {
     const stacks = app.node.children.map((c) => c.node.id);
     const assembly = app.synth();
 
-    expect(stacks).toEqual([
-      'Lists-dev-GitHubDeploy',
-      'Lists-dev-Email',
-      'Lists-dev-Monitoring',
-      'Lists-dev-Web',
-    ]);
-    for (const name of ['Lists-dev-GitHubDeploy', 'Lists-dev-Email', 'Lists-dev-Monitoring'])
+    const ohio = ['GitHubDeploy', 'Email', 'Auth', 'Monitoring'].map((s) => `Lists-dev-${s}`);
+    expect(stacks).toEqual([...ohio, 'Lists-dev-Web']);
+    for (const name of ohio)
       expect(assembly.getStackByName(name).environment.region).toBe('us-east-2');
     // CloudFront only accepts certificates from us-east-1.
     expect(assembly.getStackByName('Lists-dev-Web').environment.region).toBe('us-east-1');
