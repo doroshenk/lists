@@ -16,6 +16,7 @@ const s3 = () => vi.spyOn(client, 'send') as unknown as ReturnType<typeof vi.fn>
 const failWith = (name: string) => Object.assign(new Error(name), { name });
 /** What S3 answers when asked for the start of a file. */
 const startingWith = (...bytes: number[]) => ({
+  ETag: '"abc"',
   Body: { transformToByteArray: () => Promise.resolve(new Uint8Array(bytes)) },
 });
 const JPEG = [0xff, 0xd8, 0xff];
@@ -70,7 +71,16 @@ describe('copying', () => {
       Bucket: 'bucket',
       CopySource: 'bucket/uploads/ann/1',
       Key: 'photos/l/i/1',
+      CopySourceIfMatch: '"abc"',
     });
+  });
+
+  it('copies nothing if the upload is replaced after it was looked at', async () => {
+    s3()
+      .mockResolvedValueOnce(startingWith(...JPEG))
+      .mockRejectedValueOnce(failWith('PreconditionFailed'));
+
+    expect(await photos.copy('uploads/ann/1', 'photos/l/i/1')).toBe(false);
   });
 
   it.each([
