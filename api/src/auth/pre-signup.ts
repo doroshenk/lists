@@ -36,11 +36,18 @@ interface Cognito {
 export const makePreSignUp =
   (cognito: Cognito) =>
   async (event: PreSignUpTriggerEvent): Promise<PreSignUpTriggerEvent> => {
+    if (event.triggerSource === 'PreSignUp_SignUp') {
+      // The search below only finds an exact match, so addresses must be stored in lower case.
+      // The app sends them that way; this stops anything else from slipping through.
+      const { email } = event.request.userAttributes;
+      if (email !== tidy(email)) throw new Error('Use a lower case email address');
+      return event;
+    }
     if (event.triggerSource !== 'PreSignUp_ExternalProvider') return event;
 
     const { email_verified: emailVerified } = event.request.userAttributes;
     // Cognito compares addresses exactly, so every account is kept under its lower-case address.
-    const email = event.request.userAttributes.email?.trim().toLowerCase();
+    const email = tidy(event.request.userAttributes.email);
     if (!email || emailVerified !== 'true')
       throw new Error('Sign in with a Google account that has a verified email');
     // The address goes into a quoted search filter, so it must not be able to close the quotes.
@@ -57,12 +64,15 @@ export const makePreSignUp =
     const natives = (found.Users ?? []).filter((u) => u.UserStatus !== 'EXTERNAL_PROVIDER');
     let destination = natives.find(ownsInbox)?.Username;
     if (!destination) {
+      // Never delete a finished account: it may be a real person's, with lists of its own.
+      if (!natives.every(isUnfinished))
+        throw new Error('There is already an account with this email. Sign in with a code instead');
       // Anyone can start a sign-up for someone else's address and set a password on it, but
-      // cannot confirm it without the emailed code. Such an account is replaced, never linked.
-      for (const unproven of natives)
-        if (unproven.Username)
+      // cannot finish it without the emailed code. Such a sign-up is replaced, never linked.
+      for (const unfinished of natives)
+        if (unfinished.Username)
           await cognito.send(
-            new AdminDeleteUserCommand({ UserPoolId: userPoolId, Username: unproven.Username }),
+            new AdminDeleteUserCommand({ UserPoolId: userPoolId, Username: unfinished.Username }),
           );
       destination = await createEmailAccount(cognito, userPoolId, email);
     }
@@ -111,6 +121,15 @@ async function createEmailAccount(
   );
   return username;
 }
+
+const tidy = (email: string | undefined): string | undefined => email?.trim().toLowerCase();
+
+/**
+ * A sign-up whose code was never entered, or an account this trigger created but failed to finish
+ * setting up. Nobody has ever signed in to either.
+ */
+const isUnfinished = (user: UserType): boolean =>
+  user.UserStatus === 'UNCONFIRMED' || user.UserStatus === 'FORCE_CHANGE_PASSWORD';
 
 /** A confirmed account whose address has been verified: its owner has proved they read it. */
 const ownsInbox = (user: UserType): boolean =>

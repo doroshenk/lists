@@ -90,6 +90,8 @@ export class AuthStack extends Stack {
       signInAliases: { email: true },
       signInCaseSensitive: false,
       autoVerify: { email: true },
+      // A new address only takes over once its owner has verified it.
+      keepOriginal: { email: true },
       standardAttributes: { email: { required: true, mutable: true } },
       // Cognito always lists passwords as a sign-in option, but nobody is ever given one.
       signInPolicy: { allowedFirstAuthFactors: { password: true, emailOtp: true } },
