@@ -3,7 +3,16 @@ import { DeleteCommand, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dy
 import { allow } from './access';
 import { failedConditions, queryAll, untilFree, type Db, type Row } from './db';
 import { UserError } from './errors';
-import { inviteKey, listInvites, listKey, memberKey } from './keys';
+import { byUser, inviteKey, listInvites, listKey, memberKey, profileKey } from './keys';
+import {
+  loadList,
+  MAX_LISTS,
+  memberId,
+  membersForApp,
+  readList,
+  type List,
+  type Member,
+} from './lists';
 import { displayNames } from './profile';
 
 const MAX_MEMBERS = 20;
@@ -25,6 +34,19 @@ export interface NewInvite {
   invite: Invite;
   /** Goes in the link. It is not kept, so this is the only chance to see it. */
   token: string;
+}
+
+/** What someone with an invite's link is told about it. */
+export interface ReceivedInvite {
+  listId: string;
+  listName: string;
+  icon: string;
+  activeCount: number;
+  members: Member[];
+  /** Null for a former member. */
+  sentByName: string | null;
+  expiresAt: number;
+  alreadyMember: boolean;
 }
 
 export const hashOf = (token: string): string => createHash('sha256').update(token).digest('hex');
@@ -95,10 +117,7 @@ export async function listPendingInvites(
     KeyConditionExpression: 'gsi1pk = :list AND begins_with(gsi1sk, :invite)',
     ExpressionAttributeValues: { ':list': listKey(listId).pk, ':invite': 'INVITE#' },
   });
-  // DynamoDB takes up to two days to delete a row that has expired.
-  const rows = found
-    .filter(({ expiresAt }) => Number(expiresAt) * 1000 > Date.now())
-    .sort((a, b) => Number(a.createdAt) - Number(b.createdAt));
+  const rows = found.filter(isLive).sort((a, b) => Number(a.createdAt) - Number(b.createdAt));
   const names = await displayNames(
     db,
     rows.map(({ sentBy }) => String(sentBy)),
@@ -124,6 +143,120 @@ export async function revokeInvite(
   await db.client.send(new DeleteCommand({ TableName: db.tableName, Key }));
   return inviteId;
 }
+
+export async function readInvite(db: Db, userId: string, token: string): Promise<ReceivedInvite> {
+  const { row, listId } = await findInvite(db, token);
+  const { details, members } = await readList(db, listId);
+  if (!details) throw new UserError('INVITE_NOT_FOUND');
+  const ids = members.map(memberId);
+  const names = await displayNames(db, [...ids, String(row.sentBy)]);
+  return {
+    listId,
+    listName: String(details.name),
+    icon: String(details.icon),
+    activeCount: Number(details.activeCount),
+    members: membersForApp(members, names),
+    sentByName: names.get(String(row.sentBy)) ?? null,
+    expiresAt: Number(row.expiresAt) * 1000,
+    alreadyMember: ids.includes(userId),
+  };
+}
+
+/** Puts someone on a list, and uses up the invite, both or neither. */
+export async function acceptInvite(db: Db, userId: string, token: string): Promise<List> {
+  const { listId } = await findInvite(db, token);
+  const now = Date.now();
+  try {
+    await untilFree(() =>
+      db.client.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Delete: {
+                TableName: db.tableName,
+                Key: inviteKey(hashOf(token)),
+                ConditionExpression: 'attribute_exists(pk)',
+              },
+            },
+            {
+              Put: {
+                TableName: db.tableName,
+                Item: {
+                  ...memberKey(listId, userId),
+                  ...byUser(userId, listId),
+                  role: 'member',
+                  joinedAt: now,
+                },
+                ConditionExpression: 'attribute_not_exists(pk)',
+              },
+            },
+            {
+              Update: {
+                TableName: db.tableName,
+                Key: listKey(listId),
+                UpdateExpression: 'ADD memberCount :one',
+                ConditionExpression: 'attribute_exists(pk) AND memberCount < :max',
+                ExpressionAttributeValues: { ':one': 1, ':max': MAX_MEMBERS },
+              },
+            },
+            {
+              Update: {
+                TableName: db.tableName,
+                Key: profileKey(userId),
+                UpdateExpression: 'ADD listCount :one',
+                ConditionExpression: 'attribute_not_exists(listCount) OR listCount < :max',
+                ExpressionAttributeValues: { ':one': 1, ':max': MAX_LISTS },
+              },
+            },
+          ],
+        }),
+      ),
+    );
+  } catch (error) {
+    const [inviteGone, alreadyMember, listRefused, tooManyLists] = failedConditions(error);
+    if (inviteGone) throw new UserError('INVITE_NOT_FOUND');
+    if (alreadyMember) throw new UserError('ALREADY_MEMBER');
+    if (listRefused) {
+      const { details } = await readList(db, listId);
+      throw new UserError(details ? 'TOO_MANY_MEMBERS' : 'INVITE_NOT_FOUND');
+    }
+    if (tooManyLists) throw new UserError('TOO_MANY_LISTS');
+    throw error;
+  }
+  return loadList(db, userId, listId);
+}
+
+/** Closes an invite. If it has already gone, that is fine. */
+export async function declineInvite(db: Db, userId: string, token: string): Promise<true> {
+  const Key = inviteKey(hashOf(token));
+  const { Item: row } = await db.client.send(
+    new GetCommand({ TableName: db.tableName, Key, ConsistentRead: true }),
+  );
+  if (!row) return true;
+  // It is not theirs to close: they may have opened the link they are about to send. Those on the
+  // list revoke invites instead, which checks whose they are.
+  const { members } = await readList(db, listIdOf(row));
+  if (members.map(memberId).includes(userId)) throw new UserError('ALREADY_MEMBER');
+  await db.client.send(new DeleteCommand({ TableName: db.tableName, Key }));
+  return true;
+}
+
+async function findInvite(db: Db, token: string): Promise<{ row: Row; listId: string }> {
+  const { Item: row } = await db.client.send(
+    new GetCommand({
+      TableName: db.tableName,
+      Key: inviteKey(hashOf(token)),
+      ConsistentRead: true,
+    }),
+  );
+  if (!row || !isLive(row)) throw new UserError('INVITE_NOT_FOUND');
+  return { row, listId: listIdOf(row) };
+}
+
+/** DynamoDB takes up to two days to delete a row that has expired. */
+const isLive = ({ expiresAt }: Row): boolean => Number(expiresAt) * 1000 > Date.now();
+
+const listIdOf = ({ gsi1pk }: Row): string => String(gsi1pk).slice('LIST#'.length);
 
 const forApp = (row: Row, userId: string, names: Map<string, string>): Invite => ({
   id: String(row.pk).slice('INVITE#'.length),

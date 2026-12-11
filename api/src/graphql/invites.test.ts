@@ -223,13 +223,13 @@ describe('revokeInvite', () => {
 });
 
 /** Every way for an invite to be no good any more, or never to have been. */
-const noGood: [string, (token: string) => void | Promise<unknown>][] = [
-  ['expired', () => void vi.setSystemTime(NOW + 7 * DAY)],
+const noGood: [string, (token: string) => unknown][] = [
+  ['expired', () => vi.setSystemTime(NOW + 7 * DAY)],
   ['been revoked', (token) => revoke(hashOf(token))],
   ['been accepted by someone else', (token) => acceptInvite(db, 'eve', token)],
   ['been declined', (token) => declineInvite(db, 'eve', token)],
   ['lost its list', () => deleteList(db, 'ann', LIST)],
-  ['lost its list this moment', () => void db.rows.delete(`LIST#${LIST} META`)],
+  ['lost its list this moment', () => db.rows.delete(`LIST#${LIST} META`)],
 ];
 
 describe('readInvite', () => {

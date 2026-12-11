@@ -14,7 +14,7 @@ import { UserError } from './errors';
 import { byUser, listKey, memberKey, profileKey } from './keys';
 import { displayNames } from './profile';
 
-const MAX_LISTS = 50;
+export const MAX_LISTS = 50;
 
 export interface NewList {
   id: string;
@@ -241,7 +241,7 @@ async function changeList(
   }
 }
 
-async function loadList(db: Db, userId: string, listId: string): Promise<List> {
+export async function loadList(db: Db, userId: string, listId: string): Promise<List> {
   const [list] = await loadLists(db, userId, [listId]);
   if (!list) throw new UserError('LIST_NOT_FOUND');
   return list;
@@ -251,18 +251,7 @@ async function loadList(db: Db, userId: string, listId: string): Promise<List> {
 async function loadLists(db: Db, userId: string, listIds: string[]): Promise<List[]> {
   const loaded = await Promise.all(
     listIds.map(async (id) => {
-      // `sk` from MEMBER# to META is the members and then the list itself.
-      const rows = await queryAll(db, {
-        KeyConditionExpression: 'pk = :list AND sk BETWEEN :first AND :last',
-        ExpressionAttributeValues: {
-          ':list': listKey(id).pk,
-          ':first': 'MEMBER#',
-          ':last': listKey(id).sk,
-        },
-        ConsistentRead: true,
-      });
-      const details = rows.find((row) => !isMember(row));
-      const members = rows.filter(isMember);
+      const { details, members } = await readList(db, id);
       const me = members.find((row) => memberId(row) === userId);
       const role = roleIn(me);
       return details && me && role
@@ -283,16 +272,37 @@ async function loadLists(db: Db, userId: string, listIds: string[]): Promise<Lis
     role,
     activeCount: Number(details.activeCount),
     starredCount: Number(details.starredCount),
-    members: members.sort(ownerThenOldest).map((row) => ({
-      id: memberId(row),
-      displayName: names.get(memberId(row)) ?? null,
-      role: roleIn(row) ?? 'member',
-    })),
+    members: membersForApp(members, names),
   }));
 }
 
+/** A list's own row, if it has one, and those of the people on it. */
+export async function readList(
+  db: Db,
+  listId: string,
+): Promise<{ details: Row | undefined; members: Row[] }> {
+  // `sk` from MEMBER# to META is the members and then the list itself.
+  const rows = await queryAll(db, {
+    KeyConditionExpression: 'pk = :list AND sk BETWEEN :first AND :last',
+    ExpressionAttributeValues: {
+      ':list': listKey(listId).pk,
+      ':first': 'MEMBER#',
+      ':last': listKey(listId).sk,
+    },
+    ConsistentRead: true,
+  });
+  return { details: rows.find((row) => !isMember(row)), members: rows.filter(isMember) };
+}
+
+export const membersForApp = (rows: Row[], names: Map<string, string>): Member[] =>
+  rows.sort(ownerThenOldest).map((row) => ({
+    id: memberId(row),
+    displayName: names.get(memberId(row)) ?? null,
+    role: roleIn(row) ?? 'member',
+  }));
+
 const isMember = ({ sk }: Row): boolean => String(sk).startsWith('MEMBER#');
-const memberId = ({ sk }: Row): string => String(sk).slice('MEMBER#'.length);
+export const memberId = ({ sk }: Row): string => String(sk).slice('MEMBER#'.length);
 
 const ownerThenOldest = (a: Row, b: Row): number =>
   Number(b.role === 'owner') - Number(a.role === 'owner') ||
