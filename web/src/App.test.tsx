@@ -12,6 +12,7 @@ import { fakeAuth } from './auth/fake-client';
 import { fakeProfile } from './first-run/fake-profile';
 import { fakeInvites } from './invites/fake-invites';
 import { fakePhotos } from './photos/fake-photos';
+import { fakePush } from './push/fake-push';
 import { fakeLive } from './live/fake-live';
 import { fakeItems } from './items/fake-items';
 import { fakeLists, GROCERIES } from './lists/fake-lists';
@@ -36,6 +37,7 @@ const renderAt = async (path: string, parts: Partial<AuthClient> = {}) => {
         photos={fakePhotos()}
         invites={fakeInvites()}
         live={fakeLive()}
+        push={fakePush('off')}
       />
     </MemoryRouter>,
   );
@@ -47,6 +49,12 @@ describe('app shell', () => {
     await renderAt('/');
 
     expect(screen.getByRole('heading', { level: 1, name: 'My Lists' })).toBeInTheDocument();
+  });
+
+  it('offers push notifications at the root', async () => {
+    await renderAt('/');
+
+    expect(await screen.findByRole('complementary', { name: 'Notifications' })).toBeInTheDocument();
   });
 
   it('leads to a new list', async () => {

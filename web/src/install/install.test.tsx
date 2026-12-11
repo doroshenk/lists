@@ -25,7 +25,7 @@ const open = (path = '/') => {
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/" element={<InstallBanner />} />
+        <Route path="/" element={<InstallBanner otherwise={<p>Something else</p>} />} />
         <Route path="/install" element={<InstallScreen />} />
       </Routes>
     </MemoryRouter>,
@@ -51,6 +51,7 @@ describe('the banner', () => {
     open();
 
     expect(banner()).toBeNull();
+    expect(screen.getByText('Something else')).toBeInTheDocument();
   });
 
   it('is not shown on a computer', () => {
