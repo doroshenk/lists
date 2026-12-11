@@ -130,6 +130,10 @@ export function createLive({ prepare, openSocket, random }: LiveOptions): LiveCo
       case 'data':
         watch?.onChange();
         break;
+      case 'complete':
+        // They have been taken off the list, and the API says whether they are still off it.
+        if (watch && id !== undefined) void ask(id);
+        break;
       case 'error':
         // They are not on that list, which whoever is showing it will find out by loading it.
         if (watch && data.includes('LIST_NOT_FOUND')) {

@@ -192,6 +192,29 @@ describe('watching a list', () => {
     expect(onChange).toHaveBeenCalledOnce();
     expect(sockets).toHaveLength(1);
   });
+
+  it('asks again when the API ends it, in case they are only just back on the list', async () => {
+    start().watchList('l1', vi.fn());
+    await accepted();
+    const [id] = socket().started();
+    socket().say({ type: 'complete', id });
+    await tick();
+
+    expect(socket().started()).toEqual([id, id]);
+    expect(sockets).toHaveLength(1);
+  });
+
+  it('does not ask again when it ended it itself', async () => {
+    const live = start();
+    live.watchList('l2', vi.fn());
+    const stop = live.watchList('l1', vi.fn());
+    await accepted();
+    stop();
+    socket().say({ type: 'complete', id: socket().started()[1] });
+    await tick();
+
+    expect(socket().started()).toHaveLength(2);
+  });
 });
 
 describe('watching which lists someone is on', () => {
