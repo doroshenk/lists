@@ -72,6 +72,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Mutation', 'transferOwnership'],
     ['Mutation', 'startPhotoUpload'],
     ['Mutation', 'setItemPhoto'],
+    ['Query', 'photoUrls'],
     ['Subscription', 'listChanged'],
   ])('answers %s.%s', (TypeName, FieldName) => {
     built.hasResourceProperties('AWS::AppSync::Resolver', { TypeName, FieldName });
@@ -146,7 +147,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     expect(statements[0]?.Resource).toEqual([table, { 'Fn::Join': ['', [table, '/index/*']] }]);
   });
 
-  it('lets the function upload, put away and delete photos, and tells it where', () => {
+  it('lets the function upload, show and delete photos, and tells it where', () => {
     const statements = Object.entries(built.findResources('AWS::IAM::Policy'))
       .filter(([id]) => id.startsWith('Resolver'))
       .flatMap(
@@ -163,7 +164,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
 
     expect(allowed).toEqual([
       { Action: ['s3:PutObject', 's3:DeleteObject'], Resource: ['/uploads/*', '/photos/*'] },
-      { Action: 's3:GetObject', Resource: ['/uploads/*'] },
+      { Action: 's3:GetObject', Resource: ['/uploads/*', '/photos/*'] },
       // Without this, S3 says "denied" when a photo is not there.
       { Action: 's3:ListBucket', Resource: null },
     ]);

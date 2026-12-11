@@ -130,6 +130,9 @@ describe('GraphQL handler', () => {
     expect(
       await handler(request('Mutation', 'setItemPhoto', { listId, itemId, photoId: id, at })),
     ).toMatchObject({ photo: { value: id } });
+    expect(await handler(request('Query', 'photoUrls', { listId }))).toMatchObject([
+      { itemId, photoId: id },
+    ]);
     expect(
       await handler(request('Mutation', 'setItemPhoto', { listId, itemId, at: 2 })),
     ).toMatchObject({ photo: { value: null } });
