@@ -50,6 +50,34 @@ export const listsCss = `
   font-size: 14px;
   color: var(--color-text-secondary);
 }
+.my-lists .install {
+  margin-bottom: 16px;
+  padding: 14px;
+  border-radius: var(--radius-large);
+  background: var(--color-icon-background);
+}
+.my-lists .install p {
+  margin: 0;
+}
+.my-lists .install div {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.my-lists .install a,
+.my-lists .install button {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
 .my-lists .message {
   margin: 24px 0;
   text-align: center;

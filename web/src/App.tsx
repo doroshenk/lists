@@ -6,6 +6,7 @@ import type { AuthClient } from './auth/client';
 import { amplifyProfile } from './first-run/amplify-profile';
 import { FirstRunGate } from './first-run/FirstRunGate';
 import { forgetProfile, recallProfile, type ProfileClient } from './first-run/profile';
+import { InstallScreen } from './install/InstallScreen';
 import { amplifyInvites } from './invites/amplify-invites';
 import { INVITE_PATH, type InvitesClient } from './invites/invites';
 import { InviteScreen } from './invites/InviteScreen';
@@ -257,6 +258,7 @@ function Screens({ invites, live }: { invites: InvitesClient; live: LiveClient }
       />
       <Route path={INVITE_PATH} element={<InviteScreen invites={invites} lists={lists} />} />
       <Route path="/settings" element={<SettingsScreen />} />
+      <Route path="/install" element={<InstallScreen />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

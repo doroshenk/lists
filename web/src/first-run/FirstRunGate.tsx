@@ -121,6 +121,7 @@ export function FirstRunGate({
     case 'home-screen':
       return (
         <HomeScreenStep
+          stepLabel="Step 2 of 2"
           onDone={() => {
             setState({ step: 'ready', named: state.named });
           }}

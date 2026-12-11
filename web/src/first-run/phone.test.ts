@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isInstalled, phoneType } from './phone';
+import { isInstalled, isPhone, phoneType } from './phone';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -13,6 +13,16 @@ describe('phoneType', () => {
     ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'iphone'],
   ])('of %s is %s', (userAgent, expected) => {
     expect(phoneType(userAgent)).toBe(expected);
+  });
+});
+
+describe('isPhone', () => {
+  it.each([
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15', true],
+    ['Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36', true],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', false],
+  ])('of %s is %s', (userAgent, expected) => {
+    expect(isPhone(userAgent)).toBe(expected);
   });
 });
 
