@@ -78,6 +78,27 @@ describe('display name', () => {
     expect(screen.queryByText('Saved')).toBeNull();
   });
 
+  it('follows a name changed on another phone, rather than putting the old one back', async () => {
+    const save = vi.fn(() => Promise.resolve());
+    const session = { signedInWith: undefined, signOut: () => Promise.resolve() };
+    const withName = (displayName: string) => (
+      <MemoryRouter>
+        <SessionContext value={session}>
+          <ProfileContext value={{ displayName, save }}>
+            <SettingsScreen />
+          </ProfileContext>
+        </SessionContext>
+      </MemoryRouter>
+    );
+    const { rerender } = render(withName('Alex'));
+    await userEvent.click(nameField());
+    rerender(withName('Alexandra'));
+    expect(nameField()).toHaveValue('Alexandra');
+    await userEvent.tab();
+
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it.each([
     [' ', 'Enter a name'],
     ['a'.repeat(31), '30 characters or fewer'],
