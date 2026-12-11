@@ -476,6 +476,7 @@ describe('how it is going', () => {
     sync.wake();
     await settle();
     await sync.change(add);
+    await settle();
     expect(sync.status()).toBe('syncing');
     answer(fakeItem('Milk'));
     await settle();

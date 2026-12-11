@@ -36,7 +36,7 @@ export function TopBar({
       </Link>
       <div className="title">
         <h1>{title}</h1>
-        {children}
+        {children && <div className="under">{children}</div>}
       </div>
       {action ?? <img src="/logo.svg" alt="Lists" width={32} height={32} />}
     </header>

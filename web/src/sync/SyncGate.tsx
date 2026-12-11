@@ -26,12 +26,14 @@ export function SyncGate({ lists, items, children }: SyncGateProps) {
       if (document.visibilityState === 'visible') sync.wake();
     };
     window.addEventListener('online', sync.wake);
+    window.addEventListener('offline', sync.lostSignal);
     document.addEventListener('visibilitychange', onVisible);
     // There may be changes from the last time the app was open.
     sync.wake();
     setOpen({ store, sync, lists: keptLists({ store, sync, lists }) });
     return () => {
       window.removeEventListener('online', sync.wake);
+      window.removeEventListener('offline', sync.lostSignal);
       document.removeEventListener('visibilitychange', onVisible);
       sync.stop();
       store.close();

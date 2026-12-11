@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Avatars } from '../lists/Avatars';
 import type { LiveClient } from '../live/live';
+import { StatusPill } from '../sync/StatusPill';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TopBar } from '../ui/TopBar';
 import { AddItem } from './AddItem';
@@ -118,6 +119,7 @@ function OpenList({ listId, live }: ListScreenProps & { listId: string }) {
         }
       >
         {loaded.is === 'ready' && <Avatars members={loaded.list.members} />}
+        <StatusPill />
       </TopBar>
       <main aria-busy={loaded.is === 'loading'}>
         {loaded.is === 'failed' && (
