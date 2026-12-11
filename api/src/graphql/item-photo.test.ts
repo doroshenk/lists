@@ -120,6 +120,7 @@ describe('setItemPhoto', () => {
   ])('can be sent twice even if the photo has since been %s', async (_, later) => {
     uploaded(P1);
     await set(P1);
+    vi.setSystemTime(NOW + 10);
     if (later !== null) uploaded(later, 'bob');
     await set(later, NOW + 5, 'bob');
 
@@ -127,7 +128,8 @@ describe('setItemPhoto', () => {
     expect(inBucket()).toEqual(later === null ? [] : [kept(later)]);
   });
 
-  it('still refuses a photo that never arrived, if there is a newer one', async () => {
+  it('still refuses a photo that never arrived, when it would have been the newest', async () => {
+    vi.setSystemTime(NOW + 20);
     uploaded(P2, 'bob');
     await set(P2, NOW + 5, 'bob');
 
