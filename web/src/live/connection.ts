@@ -131,8 +131,12 @@ export function createLive({ prepare, openSocket, random }: LiveOptions): LiveCo
         watch?.onChange();
         break;
       case 'complete':
-        // They have been taken off the list, and the API says whether they are still off it.
-        if (watch && id !== undefined) void ask(id);
+        // They have been taken off the list, but may be let back in while it is open. The wait is
+        // so that this cannot go round and round.
+        if (watch && id !== undefined)
+          setTimeout(() => {
+            if (attempt === mine) void ask(id);
+          }, LONGEST_WAIT);
         break;
       case 'error':
         // They are not on that list, which whoever is showing it will find out by loading it.
