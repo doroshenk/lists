@@ -9,7 +9,7 @@ describe('buildApp', () => {
     const app = buildApp(new App(), dev);
     const stacks = app.node.children.map((c) => c.node.id);
 
-    expect(stacks).toEqual(['Lists-dev-GitHubDeploy', 'Lists-dev-Monitoring']);
+    expect(stacks).toEqual(['Lists-dev-GitHubDeploy', 'Lists-dev-Email', 'Lists-dev-Monitoring']);
     const assembly = app.synth();
     expect(assembly.getStackByName('Lists-dev-GitHubDeploy').environment.region).toBe('us-east-2');
     expect(assembly.getStackByName('Lists-dev-Monitoring').environment.region).toBe('us-east-2');

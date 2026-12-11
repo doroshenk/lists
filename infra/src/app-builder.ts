@@ -1,6 +1,7 @@
 import type { ListAccountAliasesCommandOutput } from '@aws-sdk/client-iam';
 import { IAMClient, ListAccountAliasesCommand } from '@aws-sdk/client-iam';
 import { App, Aspects } from 'aws-cdk-lib';
+import { EmailStack } from './email-stack';
 import { GitHubDeployStack, type Stage } from './github-deploy-stack';
 import { DefaultLogRetention } from './log-retention';
 import { MonitoringStack } from './monitoring-stack';
@@ -43,6 +44,7 @@ export function buildApp(
     stage,
     env: { account, region: REGION },
   });
+  new EmailStack(app, `Lists-${stage}-Email`, { stage, env: { account, region: REGION } });
   new MonitoringStack(app, `Lists-${stage}-Monitoring`, {
     stage,
     env: { account, region: REGION },
