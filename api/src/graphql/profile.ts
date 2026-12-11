@@ -1,6 +1,6 @@
 import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { validateDisplayName } from '@lists/shared';
-import type { Db } from './db';
+import { getAll, type Db } from './db';
 import { UserError } from './errors';
 import { profileKey } from './keys';
 
@@ -33,4 +33,13 @@ export async function updateDisplayName(db: Db, userId: string, input: string): 
     }),
   );
   return { id: userId, displayName: result.name };
+}
+
+/** Those of these people who have names. */
+export async function displayNames(db: Db, userIds: string[]): Promise<Map<string, string>> {
+  const rows = await getAll(db, [...new Set(userIds)].map(profileKey));
+  const names = new Map<string, string>();
+  for (const { pk, displayName } of rows)
+    if (typeof displayName === 'string') names.set(String(pk).slice('USER#'.length), displayName);
+  return names;
 }

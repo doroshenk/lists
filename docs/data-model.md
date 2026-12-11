@@ -15,13 +15,14 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
 | List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
-| Item | `LIST#<list>` | `ITEM#<item>` | | | `created`, `fields`, `deleted`, `checkedBy` | see below |
+| Item | `LIST#<list>` | `ITEM#<item>` | | | `created`, `fields`, `deleted`, `version` | see below |
 | Invite | `INVITE#<token hash>` | `INVITE` | `LIST#<list>` | `INVITE#<token hash>` | `sentBy`, `createdAt` | 7 days |
 
 - `<user>` is the person's Cognito id (`sub`). `<list>` and `<item>` are random ids. The app makes
   them itself, so it can add things with no signal, and send them again if no answer came.
 - An item's `created` and `fields` are `ItemState` from `shared/src/merge.ts`: each field keeps
-  when it was last changed and by whom.
+  when it was last changed and by whom. `version` goes up with every change, and a change is saved
+  only if it has not moved since the item was read.
 - Nobody's email is in the table.
 
 ## The index

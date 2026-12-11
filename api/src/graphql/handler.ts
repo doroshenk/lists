@@ -2,6 +2,15 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { Db } from './db';
 import { UserError } from './errors';
+import {
+  addItem,
+  clearChecked,
+  deleteItem,
+  editItem,
+  listItems,
+  type ItemEdit,
+  type NewItem,
+} from './items';
 import { createList, deleteList, listMine, renameList, setListIcon, type NewList } from './lists';
 import { getMe, updateDisplayName } from './profile';
 
@@ -41,6 +50,17 @@ const resolvers = new Map<string, Resolver>([
   [
     'Mutation.deleteList',
     (db, userId, args) => deleteList(db, userId, (args as { listId: string }).listId),
+  ],
+  ['Query.items', (db, userId, args) => listItems(db, userId, (args as { listId: string }).listId)],
+  ['Mutation.addItem', (db, userId, args) => addItem(db, userId, args as NewItem)],
+  ['Mutation.editItem', (db, userId, args) => editItem(db, userId, args as ItemEdit)],
+  [
+    'Mutation.deleteItem',
+    (db, userId, args) => deleteItem(db, userId, args as { listId: string; itemId: string }),
+  ],
+  [
+    'Mutation.clearChecked',
+    (db, userId, args) => clearChecked(db, userId, args as { listId: string; itemIds: string[] }),
   ],
 ]);
 

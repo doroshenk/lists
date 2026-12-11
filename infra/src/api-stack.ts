@@ -36,6 +36,11 @@ const FIELDS = [
   ['Mutation', 'renameList'],
   ['Mutation', 'setListIcon'],
   ['Mutation', 'deleteList'],
+  ['Query', 'items'],
+  ['Mutation', 'addItem'],
+  ['Mutation', 'editItem'],
+  ['Mutation', 'deleteItem'],
+  ['Mutation', 'clearChecked'],
 ] as const;
 
 export interface ApiStackProps extends StackProps {

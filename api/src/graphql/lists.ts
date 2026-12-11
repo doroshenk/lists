@@ -1,15 +1,10 @@
-import {
-  DeleteCommand,
-  GetCommand,
-  TransactWriteCommand,
-  UpdateCommand,
-} from '@aws-sdk/lib-dynamodb';
-import { can, isListIcon, validateListName, type Action, type Role } from '@lists/shared';
+import { DeleteCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { isListIcon, validateListName, type Role } from '@lists/shared';
+import { allow, isUuid, roleIn } from './access';
 import {
   conditionFailed,
   deleteAll,
   failedConditions,
-  getAll,
   keyOf,
   queryAll,
   type Db,
@@ -17,9 +12,9 @@ import {
 } from './db';
 import { UserError } from './errors';
 import { byUser, listKey, memberKey, profileKey } from './keys';
+import { displayNames } from './profile';
 
 const MAX_LISTS = 50;
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export interface NewList {
   id: string;
@@ -62,7 +57,7 @@ export async function createList(db: Db, userId: string, input: NewList): Promis
   const { id } = input;
   const name = checkName(input.name);
   const icon = checkIcon(input.icon);
-  if (!UUID.test(id)) throw new UserError('LIST_ID_INVALID');
+  if (!isUuid(id)) throw new UserError('LIST_ID_INVALID');
 
   const now = Date.now();
   try {
@@ -223,22 +218,6 @@ async function removeFromList(db: Db, listId: string, userId: string): Promise<v
   }
 }
 
-/** Lets someone carry on only if their role on the list allows it. */
-async function allow(db: Db, userId: string, listId: string, action: Action): Promise<void> {
-  if (!UUID.test(listId)) throw new UserError('LIST_NOT_FOUND');
-  const { Item } = await db.client.send(
-    new GetCommand({
-      TableName: db.tableName,
-      Key: memberKey(listId, userId),
-      ConsistentRead: true,
-    }),
-  );
-  const role = roleIn(Item);
-  // Someone who is not on a list is not told whether it exists.
-  if (!role) throw new UserError('LIST_NOT_FOUND');
-  if (!can(role, action)) throw new UserError('NOT_ALLOWED');
-}
-
 async function changeList(
   db: Db,
   listId: string,
@@ -293,11 +272,10 @@ async function loadLists(db: Db, userId: string, listIds: string[]): Promise<Lis
   );
   const lists = loaded.flat().sort((a, b) => a.joinedAt - b.joinedAt);
 
-  const people = new Set(lists.flatMap(({ members }) => members.map(memberId)));
-  const names = new Map<unknown, unknown>();
-  for (const { pk, displayName } of await getAll(db, [...people].map(profileKey)))
-    names.set(pk, displayName);
-
+  const names = await displayNames(
+    db,
+    lists.flatMap(({ members }) => members.map(memberId)),
+  );
   return lists.map(({ id, details, members, role }) => ({
     id,
     name: String(details.name),
@@ -305,22 +283,16 @@ async function loadLists(db: Db, userId: string, listIds: string[]): Promise<Lis
     role,
     activeCount: Number(details.activeCount),
     starredCount: Number(details.starredCount),
-    members: members.sort(ownerThenOldest).map((row) => {
-      const displayName = names.get(profileKey(memberId(row)).pk);
-      return {
-        id: memberId(row),
-        displayName: typeof displayName === 'string' ? displayName : null,
-        role: roleIn(row) ?? 'member',
-      };
-    }),
+    members: members.sort(ownerThenOldest).map((row) => ({
+      id: memberId(row),
+      displayName: names.get(memberId(row)) ?? null,
+      role: roleIn(row) ?? 'member',
+    })),
   }));
 }
 
 const isMember = ({ sk }: Row): boolean => String(sk).startsWith('MEMBER#');
 const memberId = ({ sk }: Row): string => String(sk).slice('MEMBER#'.length);
-
-const roleIn = (row: Row | undefined): Role | null =>
-  row?.role === 'owner' || row?.role === 'member' ? row.role : null;
 
 const ownerThenOldest = (a: Row, b: Row): number =>
   Number(b.role === 'owner') - Number(a.role === 'owner') ||

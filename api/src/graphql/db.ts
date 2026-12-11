@@ -108,6 +108,19 @@ export const conditionFailed = (error: unknown): boolean =>
 /** Which writes in a refused transaction had a condition that did not hold; none if it failed some other way. */
 export function failedConditions(error: unknown): boolean[] {
   if (!(error instanceof Error) || error.name !== 'TransactionCanceledException') return [];
-  const { CancellationReasons: reasons } = error as { CancellationReasons?: { Code?: string }[] };
-  return (reasons ?? []).map(({ Code }) => Code === 'ConditionalCheckFailed');
+  return reasons(error).map((code) => code === 'ConditionalCheckFailed');
 }
+
+/** Whether a write was refused because something else was changing the same rows. */
+export function rowsBusy(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.name === 'TransactionConflictException') return true;
+  return (
+    error.name === 'TransactionCanceledException' && reasons(error).includes('TransactionConflict')
+  );
+}
+
+const reasons = (error: Error): (string | undefined)[] =>
+  ((error as { CancellationReasons?: { Code?: string }[] }).CancellationReasons ?? []).map(
+    ({ Code }) => Code,
+  );
