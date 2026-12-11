@@ -1,0 +1,267 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAmplifyAuth } from './amplify-client';
+import { AuthProblem } from './client';
+
+const amplify = vi.hoisted(() => ({
+  configure: vi.fn(),
+  getCurrentUser: vi.fn(),
+  signUp: vi.fn(),
+  confirmSignUp: vi.fn(),
+  resendSignUpCode: vi.fn(),
+  autoSignIn: vi.fn(),
+  signIn: vi.fn(),
+  confirmSignIn: vi.fn(),
+  signInWithRedirect: vi.fn(),
+  listen: vi.fn(),
+}));
+vi.mock('aws-amplify', () => ({ Amplify: { configure: amplify.configure } }));
+vi.mock('aws-amplify/utils', () => ({ Hub: { listen: amplify.listen } }));
+vi.mock('aws-amplify/auth', () => amplify);
+vi.mock('aws-amplify/auth/enable-oauth-listener', () => ({}));
+
+const named = (name: string, message = name) => Object.assign(new Error(message), { name });
+const config = { userPoolId: 'pool', userPoolClientId: 'client', authDomain: 'auth.example.com' };
+const create = () => createAmplifyAuth(() => Promise.resolve(config));
+
+const codeSent = { isSignedIn: false, nextStep: { signInStep: 'CONFIRM_SIGN_IN_WITH_EMAIL_CODE' } };
+const done = { isSignedIn: true, nextStep: { signInStep: 'DONE' } };
+
+/** Makes the redirect back from Google fail while the app starts. */
+const googleFails = (message: string) => {
+  amplify.configure.mockImplementation(() => {
+    const listener = amplify.listen.mock.calls[0]?.[1] as (event: unknown) => void;
+    listener({
+      payload: {
+        event: 'signInWithRedirect_failure',
+        data: { error: named('OAuthSignInException', message) },
+      },
+    });
+  });
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  sessionStorage.clear();
+  amplify.getCurrentUser.mockRejectedValue(named('UserUnAuthenticatedException'));
+  amplify.signUp.mockResolvedValue({ nextStep: { signUpStep: 'CONFIRM_SIGN_UP' } });
+  amplify.signIn.mockResolvedValue(codeSent);
+});
+
+describe('start', () => {
+  it('sets Amplify up for this pool, coming back from Google to the app', async () => {
+    await create().start();
+
+    expect(amplify.configure).toHaveBeenCalledExactlyOnceWith({
+      Auth: {
+        Cognito: {
+          userPoolId: 'pool',
+          userPoolClientId: 'client',
+          loginWith: {
+            oauth: {
+              domain: 'auth.example.com',
+              scopes: ['openid', 'email', 'profile'],
+              redirectSignIn: [`${location.origin}/`],
+              redirectSignOut: [`${location.origin}/`],
+              responseType: 'code',
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('starts only once, however often it is asked', async () => {
+    const auth = create();
+    await Promise.all([auth.start(), auth.start()]);
+
+    expect(amplify.configure).toHaveBeenCalledOnce();
+  });
+
+  it('can be tried again after failing', async () => {
+    const load = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(config);
+    const auth = createAmplifyAuth(load);
+
+    await expect(auth.start()).rejects.toThrow('offline');
+    expect(await auth.start()).toBe('signed-out');
+  });
+
+  it('finds nobody signed in', async () => {
+    expect(await create().start()).toBe('signed-out');
+  });
+
+  it('finds someone signed in', async () => {
+    amplify.getCurrentUser.mockResolvedValue({ userId: 'u' });
+
+    expect(await create().start()).toBe('signed-in');
+  });
+
+  it('keeps someone signed in when there is no signal to renew their session', async () => {
+    amplify.getCurrentUser.mockRejectedValue(named('NetworkError'));
+
+    expect(await create().start()).toBe('signed-in');
+  });
+
+  it('says when Google sign-in failed', async () => {
+    googleFails('Sign in with a Google account that has a verified email');
+
+    expect(await create().start()).toBe('google-failed');
+  });
+
+  it.each(['access_denied', 'User cancelled OAuth flow.'])(
+    'treats backing out of Google (%s) as no problem',
+    async (message) => {
+      googleFails(message);
+
+      expect(await create().start()).toBe('signed-out');
+    },
+  );
+
+  it('goes to Google again after a first Google sign-in was linked, but only once', async () => {
+    googleFails('PreSignUp failed with error LINKED_RETRY.');
+
+    expect(await create().start()).toBe('redirecting');
+    expect(amplify.signInWithRedirect).toHaveBeenCalledExactlyOnceWith({ provider: 'Google' });
+
+    amplify.listen.mockClear();
+    expect(await create().start()).toBe('google-failed');
+    expect(amplify.signInWithRedirect).toHaveBeenCalledOnce();
+  });
+});
+
+describe('sendCode', () => {
+  it('signs up someone new, with a tidy address and no password', async () => {
+    expect(await create().sendCode('  Alex@Example.com ')).toEqual({
+      email: 'alex@example.com',
+      confirms: 'sign-up',
+    });
+    expect(amplify.signUp).toHaveBeenCalledWith({
+      username: 'alex@example.com',
+      options: {
+        userAttributes: { email: 'alex@example.com' },
+        autoSignIn: { authFlowType: 'USER_AUTH', preferredChallenge: 'EMAIL_OTP' },
+      },
+    });
+    expect(amplify.signIn).not.toHaveBeenCalled();
+  });
+
+  it('signs in someone who has an account', async () => {
+    amplify.signUp.mockRejectedValue(named('UsernameExistsException'));
+    amplify.resendSignUpCode.mockRejectedValue(named('InvalidParameterException'));
+
+    expect(await create().sendCode('alex@example.com')).toEqual({
+      email: 'alex@example.com',
+      confirms: 'sign-in',
+    });
+    expect(amplify.signIn).toHaveBeenCalledWith({
+      username: 'alex@example.com',
+      options: { authFlowType: 'USER_AUTH', preferredChallenge: 'EMAIL_OTP' },
+    });
+  });
+
+  it('finishes a sign-up that was never confirmed, which clears any password set on it', async () => {
+    amplify.signUp.mockRejectedValue(named('UsernameExistsException'));
+    amplify.resendSignUpCode.mockResolvedValue({});
+
+    expect(await create().sendCode('alex@example.com')).toEqual({
+      email: 'alex@example.com',
+      confirms: 'sign-up',
+    });
+    expect(amplify.signIn).not.toHaveBeenCalled();
+  });
+
+  it('does not offer a code step Cognito did not ask for', async () => {
+    amplify.signUp.mockRejectedValue(named('UsernameExistsException'));
+    amplify.resendSignUpCode.mockRejectedValue(named('InvalidParameterException'));
+    amplify.signIn.mockResolvedValue({ nextStep: { signInStep: 'CONFIRM_SIGN_IN_WITH_PASSWORD' } });
+
+    await expect(create().sendCode('alex@example.com')).rejects.toMatchObject({ kind: 'unknown' });
+  });
+});
+
+describe('confirmCode', () => {
+  const signIn = { email: 'alex@example.com', confirms: 'sign-in' } as const;
+  const signUp = { email: 'alex@example.com', confirms: 'sign-up' } as const;
+
+  it('signs in', async () => {
+    amplify.confirmSignIn.mockResolvedValue(done);
+
+    expect(await create().confirmCode(signIn, '123456')).toBe('signed-in');
+    expect(amplify.confirmSignIn).toHaveBeenCalledWith({ challengeResponse: '123456' });
+  });
+
+  it('is not signed in until Cognito says so', async () => {
+    amplify.confirmSignIn.mockResolvedValue(codeSent);
+
+    await expect(create().confirmCode(signIn, '1')).rejects.toMatchObject({ kind: 'wrong-code' });
+  });
+
+  it('confirms a new account and signs straight in', async () => {
+    amplify.confirmSignUp.mockResolvedValue({ nextStep: { signUpStep: 'COMPLETE_AUTO_SIGN_IN' } });
+    amplify.autoSignIn.mockResolvedValue(done);
+
+    expect(await create().confirmCode(signUp, '123456')).toBe('signed-in');
+    expect(amplify.confirmSignUp).toHaveBeenCalledWith({
+      username: 'alex@example.com',
+      confirmationCode: '123456',
+    });
+  });
+
+  it('emails a second code when it cannot sign straight in', async () => {
+    amplify.confirmSignUp.mockResolvedValue({ nextStep: { signUpStep: 'DONE' } });
+
+    expect(await create().confirmCode(signUp, '123456')).toEqual(signIn);
+    expect(amplify.signIn).toHaveBeenCalledOnce();
+  });
+
+  it('emails a second code when signing straight in fails, as the first code is used up', async () => {
+    amplify.confirmSignUp.mockResolvedValue({ nextStep: { signUpStep: 'COMPLETE_AUTO_SIGN_IN' } });
+    amplify.autoSignIn.mockRejectedValue(named('AutoSignInException'));
+
+    expect(await create().confirmCode(signUp, '123456')).toEqual(signIn);
+  });
+});
+
+describe('problems', () => {
+  it.each([
+    ['CodeMismatchException', 'wrong-code'],
+    ['ExpiredCodeException', 'expired'],
+    ['NotAuthorizedException', 'unknown'],
+    ['SignInException', 'expired'],
+    ['LimitExceededException', 'too-many'],
+    ['TooManyRequestsException', 'too-many'],
+    ['TooManyFailedAttemptsException', 'too-many'],
+    ['NetworkError', 'offline'],
+    ['SomethingElse', 'unknown'],
+  ])('reports %s as %s', async (name, kind) => {
+    amplify.confirmSignIn.mockRejectedValue(named(name));
+
+    const problem = await create()
+      .confirmCode({ email: 'a@example.com', confirms: 'sign-in' }, '1')
+      .catch((e: unknown) => e);
+    expect(problem).toBeInstanceOf(AuthProblem);
+    expect(problem).toMatchObject({ kind });
+  });
+
+  it('tells an expired session from other refusals with the same name', async () => {
+    amplify.confirmSignIn.mockRejectedValue(
+      named('NotAuthorizedException', 'Invalid session for the user, session is expired.'),
+    );
+
+    await expect(
+      create().confirmCode({ email: 'a@example.com', confirms: 'sign-in' }, '1'),
+    ).rejects.toMatchObject({ kind: 'expired' });
+  });
+
+  it('reports a failed start of Google sign-in', async () => {
+    amplify.signInWithRedirect.mockRejectedValue(named('NetworkError'));
+
+    await expect(create().signInWithGoogle()).rejects.toMatchObject({ kind: 'offline' });
+  });
+
+  it('reports a sign-up that Cognito turns down', async () => {
+    amplify.signUp.mockRejectedValue(named('LimitExceededException'));
+
+    await expect(create().sendCode('a@example.com')).rejects.toMatchObject({ kind: 'too-many' });
+  });
+});

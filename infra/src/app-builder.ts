@@ -61,10 +61,11 @@ export function buildApp(
     env: { account, region: REGION },
   });
   // Cognito checks that SES has verified the sending domain, so the domain comes first.
-  new AuthStack(app, `Lists-${stage}-Auth`, {
+  const auth = new AuthStack(app, `Lists-${stage}-Auth`, {
     stage,
     env: { account, region: REGION },
-  }).addStackDependency(email);
+  });
+  auth.addStackDependency(email);
   new MonitoringStack(app, `Lists-${stage}-Monitoring`, {
     stage,
     env: { account, region: REGION },
@@ -72,11 +73,13 @@ export function buildApp(
 
   if (!existsSync(join(webAssetPath, 'index.html')))
     throw new Error(`No web app build at ${webAssetPath}: run pnpm exec vite build in web/ first`);
+  // The web app's sign-in settings come from the auth stack.
   new WebStack(app, `Lists-${stage}-Web`, {
     stage,
     assetPath: webAssetPath,
+    authRegion: REGION,
     env: { account, region: WEB_REGION },
-  });
+  }).addStackDependency(auth);
 
   Aspects.of(app).add(new DefaultLogRetention());
   return app;

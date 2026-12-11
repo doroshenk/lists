@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { APP_ROUTE_FUNCTION, WEB_DOMAINS, WebStack } from './web-stack';
 
 const fakeBuild = () => {
@@ -20,6 +20,7 @@ const synth = (stage: 'dev' | 'prod') =>
     new WebStack(new App(), `Lists-${stage}-Web`, {
       stage,
       assetPath: fakeBuild(),
+      authRegion: 'us-east-2',
       env: { account: '111111111111', region: 'us-east-1' },
     }),
   );
@@ -202,6 +203,56 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
       SystemMetadata: { 'cache-control': 'no-cache' },
       Exclude: ['assets/*'],
       DistributionPaths: ['/*'],
+    });
+  });
+
+  it("publishes the sign-in settings, read from the auth stack's region on every deploy", () => {
+    const [reader] = Object.values(built.findResources('Custom::AWS')) as {
+      Properties: { Create: unknown; Update: unknown };
+    }[];
+    for (const call of [reader?.Properties.Create, reader?.Properties.Update]) {
+      const text = JSON.stringify(call);
+      expect(text).toContain('/lists/web-config');
+      expect(text).toContain('us-east-2');
+    }
+    expect(JSON.stringify(built.findResources('AWS::IAM::Policy'))).toContain(
+      ':ssm:us-east-2:111111111111:parameter/lists/web-config',
+    );
+    // Part of the never-cached files, so pruning those leaves it alone.
+    built.hasResourceProperties('Custom::CDKBucketDeployment', {
+      SystemMetadata: { 'cache-control': 'no-cache' },
+      SourceMarkers: [{}, Match.objectLike({})],
+      SourceObjectKeys: [Match.anyValue(), Match.anyValue()],
+    });
+  });
+
+  it('reads the sign-in settings again on every deploy', () => {
+    const readerId = () => {
+      const [reader] = Object.values(synth(stage).findResources('Custom::AWS')) as {
+        Properties: { Update: unknown };
+      }[];
+      return JSON.stringify(reader?.Properties.Update);
+    };
+    vi.spyOn(Date, 'now').mockReturnValue(1);
+    const first = readerId();
+    vi.spyOn(Date, 'now').mockReturnValue(2);
+    const second = readerId();
+    vi.restoreAllMocks();
+
+    expect(second).not.toBe(first);
+  }, 60_000);
+
+  it('lets the app talk to Cognito, and to nothing else', () => {
+    built.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: Match.objectLike({
+        SecurityHeadersConfig: Match.objectLike({
+          ContentSecurityPolicy: Match.objectLike({
+            ContentSecurityPolicy: Match.stringLikeRegexp(
+              `connect-src 'self' https://cognito-idp\\.us-east-2\\.amazonaws\\.com https://doroshenk-lists-${stage}\\.auth\\.us-east-2\\.amazoncognito\\.com;`,
+            ),
+          }),
+        }),
+      }),
     });
   });
 

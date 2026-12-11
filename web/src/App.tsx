@@ -1,4 +1,7 @@
 import { BrowserRouter, Link, Route, Routes } from 'react-router';
+import { createAmplifyAuth } from './auth/amplify-client';
+import { AuthGate } from './auth/AuthGate';
+import type { AuthClient } from './auth/client';
 import { themeCss } from './theme/tokens';
 
 const baseCss = `
@@ -55,22 +58,26 @@ function NotFoundPage() {
   );
 }
 
-export function AppRoutes() {
+export function AppRoutes({ auth }: { auth: AuthClient }) {
   return (
     <>
       <style data-theme>{themeCss() + baseCss}</style>
-      <Routes>
-        <Route path="/" element={<MyListsPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      <AuthGate auth={auth}>
+        <Routes>
+          <Route path="/" element={<MyListsPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </AuthGate>
     </>
   );
 }
 
+const auth = createAmplifyAuth();
+
 export function App() {
   return (
     <BrowserRouter>
-      <AppRoutes />
+      <AppRoutes auth={auth} />
     </BrowserRouter>
   );
 }
