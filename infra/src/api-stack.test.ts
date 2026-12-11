@@ -61,6 +61,33 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     });
   });
 
+  it('can be looked up the other way round, for the lists a person is on', () => {
+    built.hasResourceProperties('AWS::DynamoDB::Table', {
+      GlobalSecondaryIndexes: [
+        {
+          IndexName: 'gsi1',
+          KeySchema: [
+            { AttributeName: 'gsi1pk', KeyType: 'HASH' },
+            { AttributeName: 'gsi1sk', KeyType: 'RANGE' },
+          ],
+          Projection: { ProjectionType: 'ALL' },
+        },
+      ],
+    });
+  });
+
+  it('deletes rows whose time is up, such as items checked off two days ago', () => {
+    built.hasResourceProperties('AWS::DynamoDB::Table', {
+      TimeToLiveSpecification: { AttributeName: 'expiresAt', Enabled: true },
+    });
+  });
+
+  it('streams what each row was and became, so photos can be cleaned up after it', () => {
+    built.hasResourceProperties('AWS::DynamoDB::Table', {
+      StreamSpecification: { StreamViewType: 'NEW_AND_OLD_IMAGES' },
+    });
+  });
+
   it('lets the function do only what it needs, on that table', () => {
     const statements = Object.values(built.findResources('AWS::IAM::Policy'))
       .flatMap(
@@ -72,9 +99,8 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
 
     expect(statements).toHaveLength(1);
     expect(statements[0]?.Action).toEqual(['dynamodb:GetItem', 'dynamodb:UpdateItem']);
-    expect(statements[0]?.Resource).toEqual([
-      { 'Fn::GetAtt': [expect.stringMatching(/^Table/), 'Arn'] },
-    ]);
+    const table = { 'Fn::GetAtt': [expect.stringMatching(/^Table/) as unknown, 'Arn'] };
+    expect(statements[0]?.Resource).toEqual([table, { 'Fn::Join': ['', [table, '/index/*']] }]);
   });
 
   it('tells the function which table to use', () => {
