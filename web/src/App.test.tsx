@@ -11,6 +11,7 @@ import type { AuthClient } from './auth/client';
 import { fakeAuth } from './auth/fake-client';
 import { fakeProfile } from './first-run/fake-profile';
 import { fakeInvites } from './invites/fake-invites';
+import { fakePhotos } from './photos/fake-photos';
 import { fakeLive } from './live/fake-live';
 import { fakeItems } from './items/fake-items';
 import { fakeLists, GROCERIES } from './lists/fake-lists';
@@ -32,6 +33,7 @@ const renderAt = async (path: string, parts: Partial<AuthClient> = {}) => {
         profile={fakeProfile()}
         lists={fakeLists()}
         items={fakeItems()}
+        photos={fakePhotos()}
         invites={fakeInvites()}
         live={fakeLive()}
       />

@@ -5,6 +5,8 @@ import { fakeItem, fakeItems } from '../items/fake-items';
 import type { Item, ItemsClient } from '../items/items';
 import { fakeLists, GROCERIES } from '../lists/fake-lists';
 import type { List, ListsClient } from '../lists/lists';
+import { fakePhotos } from '../photos/fake-photos';
+import type { PhotosClient } from '../photos/photos';
 import { openStore, type Change, type Store } from '../store/store';
 import { createSync, type Refused, type Sync } from './sync';
 
@@ -32,12 +34,13 @@ const start = async (
   parts: Partial<ItemsClient> = {},
   listParts: Partial<ListsClient> = {},
   items: Item[] = [EGGS],
+  photos: PhotosClient = fakePhotos(),
 ) => {
   await store.saveLists([GROCERIES]);
   await store.saveItems(L1, items);
   const client = fakeItems(items, parts);
   const lists = fakeLists(listParts);
-  sync = createSync({ store, lists, items: client });
+  sync = createSync({ store, lists, items: client, photos });
   sync.onRefused((each) => refused.push(each));
   return { client, lists };
 };
@@ -113,6 +116,118 @@ describe('a change made here', () => {
     sync.wake();
     await settle();
     expect(client.add).toHaveBeenCalledOnce();
+    expect(await waiting()).toEqual([]);
+  });
+});
+
+describe('a photo', () => {
+  const put: Change = {
+    kind: 'photo',
+    listId: L1,
+    itemId: EGGS.id,
+    photo: new TextEncoder().encode('a photo').buffer,
+    at: 9,
+  };
+  const stamp = { at: 9, by: 'u1' };
+  const startWith = async (parts: Partial<PhotosClient> = {}, items: Partial<ItemsClient> = {}) => {
+    const photos = fakePhotos({
+      set: vi.fn<PhotosClient['set']>((_, __, value) =>
+        Promise.resolve({ ...EGGS, photo: { value, stamp } }),
+      ),
+      ...parts,
+    });
+    return { photos, ...(await start(items, {}, [EGGS], photos)) };
+  };
+  const photoOnEggs = async () => (await store.items(L1))[0]?.photo?.value;
+
+  it('is uploaded, and then put on its item', async () => {
+    const { photos } = await startWith();
+    await sync.change(put);
+    await settle();
+
+    expect(photos.upload).toHaveBeenCalledExactlyOnceWith(L1, expect.any(Blob));
+    const sent = vi.mocked(photos.upload).mock.calls[0]?.[1];
+    expect(await sent?.text()).toBe('a photo');
+    expect(photos.set).toHaveBeenCalledExactlyOnceWith(L1, EGGS.id, 'p1', 9);
+    expect(await photoOnEggs()).toBe('p1');
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('is taken off without uploading anything', async () => {
+    const { photos } = await startWith();
+    await sync.change({ ...put, photo: null });
+    await settle();
+
+    expect(photos.upload).not.toHaveBeenCalled();
+    expect(photos.set).toHaveBeenCalledExactlyOnceWith(L1, EGGS.id, null, 9);
+  });
+
+  it('taken with no signal is kept, and uploaded once there is one', async () => {
+    const upload = vi.fn<PhotosClient['upload']>(fails('OFFLINE'));
+    const { photos } = await startWith({ upload });
+    await sync.change(put);
+    await settle();
+    expect(await waiting()).toEqual(['photo']);
+
+    upload.mockResolvedValue('p2');
+    sync.wake();
+    await settle();
+    expect(photos.set).toHaveBeenCalledExactlyOnceWith(L1, EGGS.id, 'p2', 9);
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('waits for everything quicker to be sent', async () => {
+    const sent: string[] = [];
+    const note = (what: string) => () => {
+      sent.push(what);
+      return Promise.resolve(EGGS);
+    };
+    let signal = false;
+    const upload = () => {
+      if (!signal) return Promise.reject(new ApiProblem('OFFLINE'));
+      sent.push('photo');
+      return Promise.resolve('p1');
+    };
+    const whenSignal = (what: string) => () =>
+      signal ? note(what)() : Promise.reject(new ApiProblem('OFFLINE'));
+    await startWith({ upload }, { add: whenSignal('add'), edit: whenSignal('edit') });
+    for (const change of [add, put, edit]) await sync.change(change);
+    await settle();
+
+    signal = true;
+    sync.wake();
+    await settle();
+    expect(sent).toEqual(['add', 'edit', 'photo']);
+  });
+
+  it('has longer to be sent than anything else', async () => {
+    let finish: (id: string) => void = () => undefined;
+    const upload = vi.fn(() => new Promise<string>((resolve) => (finish = resolve)));
+    await startWith({ upload });
+    await sync.change(put);
+    await later(100_000);
+    expect(upload).toHaveBeenCalledOnce();
+    expect(sync.status()).toBe('syncing');
+
+    finish('p1');
+    await settle();
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('that replaces one still being uploaded is the one that is kept', async () => {
+    let finish: (id: string) => void = () => undefined;
+    const upload = vi
+      .fn<PhotosClient['upload']>()
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+      .mockResolvedValue('p2');
+    await startWith({ upload });
+    await sync.change(put);
+    await settle();
+    await sync.change({ ...put, at: 10 });
+    finish('p1');
+    await settle();
+
+    expect(await photoOnEggs()).toBe('p2');
     expect(await waiting()).toEqual([]);
   });
 });

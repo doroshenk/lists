@@ -1,5 +1,6 @@
 import { createContext, use } from 'react';
 import type { ListsClient } from '../lists/lists';
+import type { PhotosClient } from '../photos/photos';
 import type { Store } from '../store/store';
 import type { Sync } from './sync';
 
@@ -9,6 +10,7 @@ export interface SyncInApp {
   sync: Sync;
   /** For the screens that need a signal. What it answers is kept on the phone too. */
   lists: ListsClient;
+  photos: PhotosClient;
 }
 
 export const SyncContext = createContext<SyncInApp | null>(null);

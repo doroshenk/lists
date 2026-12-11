@@ -6,19 +6,17 @@ import type { List, Member } from '../lists/lists';
 export type Change = { listId: string } & (
   | { kind: 'add'; itemId: string; name: string; at: number }
   | { kind: 'edit'; itemId: string; changes: ItemChanges; at: number }
+  /**
+   * The JPEG to put on an item, or null to take its photo off. Not as a Blob, which an iPhone
+   * will not keep while browsing privately.
+   */
+  | { kind: 'photo'; itemId: string; photo: ArrayBuffer | null; at: number }
   | { kind: 'remove'; itemId: string }
   | { kind: 'clear'; itemIds: string[] }
 );
 
 /** `seq` says which came first. */
 export type QueuedChange = Change & { seq: number };
-
-/** A photo waiting to be sent. An item has only one. */
-export interface PendingPhoto {
-  itemId: string;
-  listId: string;
-  photo: Blob;
-}
 
 /** What the API made of a change: an item as it is now, or some that are gone. */
 export interface Answer {
@@ -68,10 +66,6 @@ export interface Store {
   /** Drops a change, and keeps what the API made of it. */
   sent: (seq: number, answer?: Answer) => Promise<void>;
 
-  photos: () => Promise<PendingPhoto[]>;
-  savePhoto: (photo: PendingPhoto) => Promise<void>;
-  forgetPhoto: (itemId: string) => Promise<void>;
-
   /** Reads something now, and again whenever it changes. Gives back a way to stop. */
   watch: <T>(read: () => Promise<T>, onChange: (value: T) => void) => () => void;
   close: () => void;
@@ -85,7 +79,6 @@ class Tables extends Dexie {
   items!: Table<Item & { listId: string }, [string, string]>;
   // TypeScript loses track of a union's parts here, so `changes` puts them back.
   outbox!: EntityTable<{ seq: number; listId: string }, 'seq'>;
-  photos!: EntityTable<PendingPhoto, 'itemId'>;
 
   constructor(userId: string) {
     super(`lists-${userId}`);
@@ -122,9 +115,19 @@ export function openStore(userId: string): Store {
   };
   const dropList = async (listId: string) => {
     await db.lists.delete(listId);
-    for (const table of [db.members, db.items, db.outbox, db.photos])
-      await table.where({ listId }).delete();
+    for (const table of [db.members, db.items, db.outbox]) await table.where({ listId }).delete();
   };
+
+  /** The changes waiting to be sent about these items alone, of those that pass. */
+  const changesTo = (
+    listId: string,
+    itemIds: string[],
+    passes: (change: QueuedChange) => boolean = () => true,
+  ) =>
+    db.outbox.where({ listId }).filter((row) => {
+      const change = row as QueuedChange;
+      return change.kind !== 'clear' && itemIds.includes(change.itemId) && passes(change);
+    });
 
   const readLists = async (): Promise<List[]> => {
     const [lists, members] = await Promise.all([
@@ -202,10 +205,14 @@ export function openStore(userId: string): Store {
       return (await db.outbox.orderBy('seq').toArray()) as QueuedChange[];
     },
 
-    async queue(change) {
-      // A copy, because Dexie writes the new number on what it is given.
-      await db.outbox.add({ ...change });
-    },
+    queue: (change) =>
+      together(async () => {
+        // Only the last photo put on an item matters, and they are big.
+        if (change.kind === 'photo')
+          await changesTo(change.listId, [change.itemId], ({ kind }) => kind === 'photo').delete();
+        // A copy, because Dexie writes the new number on what it is given.
+        await db.outbox.add({ ...change });
+      }),
 
     sent: (seq, { saved, gone = [] } = {}) =>
       together(async () => {
@@ -214,24 +221,9 @@ export function openStore(userId: string): Store {
         const { listId } = change;
         await db.outbox.delete(seq);
         await db.items.bulkDelete(gone.map((id): [string, string] => [listId, id]));
-        await db.photos.bulkDelete(gone);
-        await db.outbox
-          .where({ listId })
-          .filter((row) => {
-            const other = row as QueuedChange;
-            return other.kind !== 'clear' && gone.includes(other.itemId);
-          })
-          .delete();
+        await changesTo(listId, gone).delete();
         if (saved) await db.items.put({ ...saved, listId });
       }),
-
-    photos: () => db.photos.toArray(),
-
-    async savePhoto(photo) {
-      await db.photos.put(photo);
-    },
-
-    forgetPhoto: (itemId) => db.photos.delete(itemId),
 
     watch(read, onChange) {
       const subscription = liveQuery(read).subscribe(onChange);

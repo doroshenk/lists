@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeItems } from '../items/fake-items';
 import { fakeLists, GROCERIES } from '../lists/fake-lists';
 import type { List, ListsClient } from '../lists/lists';
+import { fakePhotos } from '../photos/fake-photos';
 import { openStore, type Store } from '../store/store';
 import { keptLists } from './kept-lists';
 import { createSync, type Sync } from './sync';
@@ -21,7 +22,7 @@ afterEach(async () => {
 });
 const start = (parts: Partial<ListsClient> = {}) => {
   const lists = fakeLists(parts);
-  sync = createSync({ store, lists, items: fakeItems() });
+  sync = createSync({ photos: fakePhotos(), store, lists, items: fakeItems() });
   return keptLists({ store, sync, lists });
 };
 const failed = () => Promise.reject(new Error('failed'));
