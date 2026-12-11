@@ -143,6 +143,14 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     expect(statements[0]?.Resource).toEqual([table, { 'Fn::Join': ['', [table, '/index/*']] }]);
   });
 
+  it('takes every kind of request there is in the schema', () => {
+    // AppSync ignores a kind of request that `schema` leaves out, without saying so.
+    for (const kind of ['query: Query', 'mutation: Mutation', 'subscription: Subscription'])
+      built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {
+        Definition: Match.stringLikeRegexp(`schema \\{[^}]*${kind}`),
+      });
+  });
+
   it('lets only its own function say that a list has changed', () => {
     built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {
       Definition: Match.stringLikeRegexp('publishListChange\\(listId: ID!\\): ListChange @aws_iam'),
