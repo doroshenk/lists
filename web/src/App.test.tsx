@@ -111,6 +111,24 @@ describe('app shell', () => {
     expect(await screen.findByRole('heading', { name: 'My Lists' })).toBeInTheDocument();
   });
 
+  it('asks the browser to keep what is on the phone', async () => {
+    const persist = vi.fn(() => Promise.resolve(true));
+    const storage = { persisted: () => Promise.resolve(false), persist };
+    Object.defineProperty(navigator, 'storage', { value: storage, configurable: true });
+    await renderAt('/');
+    Reflect.deleteProperty(navigator, 'storage');
+
+    expect(persist).toHaveBeenCalled();
+  });
+
+  it('has instructions for putting it on the home screen', async () => {
+    await renderAt('/install');
+
+    expect(
+      screen.getByRole('heading', { name: 'Add Lists to your Home Screen' }),
+    ).toBeInTheDocument();
+  });
+
   it('keeps nothing on the phone after signing out', async () => {
     await renderAt(`/lists/${GROCERIES.id}`);
     await screen.findByRole('heading', { name: 'Groceries' });
