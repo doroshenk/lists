@@ -1,20 +1,26 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ProfileContext } from '../first-run/profile-context';
+import { fakeLive } from '../live/fake-live';
 import { fakeLists, GROCERIES } from './fake-lists';
 import type { List, ListsClient } from './lists';
 import { MyListsScreen } from './MyListsScreen';
 
 afterEach(cleanup);
 
+let live: ReturnType<typeof fakeLive>;
 const open = (parts: Partial<ListsClient> = {}) => {
   const lists = fakeLists(parts);
+  live = fakeLive();
   render(
     <MemoryRouter>
-      <MyListsScreen lists={lists} />
+      <ProfileContext value={{ id: 'u1', displayName: 'John', save: () => Promise.resolve() }}>
+        <MyListsScreen lists={lists} live={live} />
+      </ProfileContext>
     </MemoryRouter>,
   );
   return lists;
@@ -114,5 +120,87 @@ describe('my lists', () => {
     open();
 
     expect(await screen.findByRole('link', { name: 'New list' })).toHaveAttribute('href', '/new');
+  });
+});
+
+describe('live updates', () => {
+  const COSTCO = { ...GROCERIES, id: 'costco', name: 'Costco' };
+  /** Gives back the lists they are on, which a test can change. */
+  const openLive = async () => {
+    const mine = { lists: [GROCERIES] };
+    const { load } = open({ load: vi.fn(() => Promise.resolve(mine.lists)) });
+    await screen.findByText('Groceries');
+    return { mine, load: vi.mocked(load) };
+  };
+  const joinOrLeave = () => {
+    act(() => {
+      live.changeMine('u1');
+    });
+  };
+
+  it('shows a list they have just joined', async () => {
+    const { mine } = await openLive();
+    mine.lists = [GROCERIES, COSTCO];
+    joinOrLeave();
+
+    expect(await screen.findByText('Costco')).toBeInTheDocument();
+  });
+
+  it('drops a list they have been taken off', async () => {
+    const { mine } = await openLive();
+    mine.lists = [];
+    joinOrLeave();
+
+    expect(await screen.findByText(/No lists yet/)).toBeInTheDocument();
+  });
+
+  it('keeps count of what is on each list, including ones just joined', async () => {
+    const { mine } = await openLive();
+    mine.lists = [GROCERIES, COSTCO];
+    joinOrLeave();
+    await waitFor(() => {
+      expect(live.count()).toBe(3);
+    });
+    mine.lists = [GROCERIES, { ...COSTCO, activeCount: 40, starredCount: 0 }];
+    act(() => {
+      live.change('costco');
+    });
+
+    expect(await screen.findByText('40 items')).toBeInTheDocument();
+  });
+
+  it('keeps what is shown when it cannot be loaded again', async () => {
+    const { load } = await openLive();
+    load.mockRejectedValueOnce(new Error('no signal'));
+    joinOrLeave();
+    await waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    expect(screen.getByText('Groceries')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('recovers when there is a signal again', async () => {
+    const load = vi
+      .fn<ListsClient['load']>()
+      .mockRejectedValueOnce(new Error('no signal'))
+      .mockResolvedValue([GROCERIES]);
+    open({ load });
+    await screen.findByRole('alert');
+    joinOrLeave();
+
+    expect(await screen.findByText('Groceries')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('stops when the screen is closed', async () => {
+    await openLive();
+    await waitFor(() => {
+      expect(live.count()).toBe(2);
+    });
+    cleanup();
+
+    expect(live.count()).toBe(0);
   });
 });

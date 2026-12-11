@@ -188,7 +188,7 @@ export function AppRoutes({
       <AuthGate auth={auth} onSignedOut={forgetProfile} onReturn={goTo}>
         <FirstRunGate profile={profile}>
           <Routes>
-            <Route path="/" element={<MyListsScreen lists={lists} />} />
+            <Route path="/" element={<MyListsScreen lists={lists} live={live} />} />
             <Route path="/new" element={<NewListScreen lists={lists} />} />
             <Route
               path={LIST_PATH}

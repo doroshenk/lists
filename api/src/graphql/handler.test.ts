@@ -109,6 +109,17 @@ describe('GraphQL handler', () => {
     expect(await send('leaveList', { listId }, 'u1')).toBe(listId);
   });
 
+  it("lets people hear about changes to their own lists, and nobody else's", async () => {
+    const handler = makeHandler(new FakeDb());
+
+    expect(
+      await handler(request('Subscription', 'myListsChanged', { userId: 'u1' }, 'u1')),
+    ).toBeNull();
+    await expect(
+      handler(request('Subscription', 'myListsChanged', { userId: 'u1' }, 'u2')),
+    ).rejects.toThrow('NOT_ALLOWED');
+  });
+
   it('lets only people on a list hear about changes to it', async () => {
     const handler = makeHandler(new FakeDb());
     const listId = '00000000-0000-4000-8000-000000000001';

@@ -110,6 +110,13 @@ const resolvers = new Map<string, Resolver>([
     },
   ],
   [
+    'Subscription.myListsChanged',
+    (_, userId, args) =>
+      (args as { userId: string }).userId === userId
+        ? Promise.resolve(null)
+        : Promise.reject(new UserError('NOT_ALLOWED')),
+  ],
+  [
     'Mutation.revokeInvite',
     (db, userId, args) => revokeInvite(db, userId, args as { listId: string; inviteId: string }),
   ],
