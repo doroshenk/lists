@@ -5,28 +5,6 @@ export const settingsCss = `
   display: flex;
   flex-direction: column;
 }
-.settings .bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: calc(10px + env(safe-area-inset-top)) max(16px, calc(50% - 224px)) 10px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-}
-.settings .bar a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  margin-left: -12px;
-  color: var(--color-accent);
-}
-.settings .bar h1 {
-  flex: 1;
-  font-size: 20px;
-}
 .settings main {
   box-sizing: border-box;
   width: 100%;

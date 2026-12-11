@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import { createAmplifyAuth } from './auth/amplify-client';
 import { AuthGate } from './auth/AuthGate';
@@ -6,8 +5,13 @@ import type { AuthClient } from './auth/client';
 import { amplifyProfile } from './first-run/amplify-profile';
 import { FirstRunGate } from './first-run/FirstRunGate';
 import { forgetProfile, type ProfileClient } from './first-run/profile';
+import { amplifyLists } from './lists/amplify-lists';
+import type { ListsClient } from './lists/lists';
+import { MyListsScreen } from './lists/MyListsScreen';
+import { NewListScreen } from './lists/NewListScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
 import { themeCss } from './theme/tokens';
+import { PageHeader } from './ui/PageHeader';
 
 const baseCss = `
 body {
@@ -26,7 +30,7 @@ h1 {
   font-size: var(--font-size-title);
   margin: 0;
 }
-header {
+.page-header {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -34,6 +38,26 @@ header {
 }
 a {
   color: var(--color-accent);
+}
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(10px + env(safe-area-inset-top)) max(16px, calc(50% - 224px)) 10px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.top-bar a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+}
+.top-bar h1 {
+  flex: 1;
+  font-size: 20px;
 }
 .icon-link {
   display: flex;
@@ -45,40 +69,6 @@ a {
 }
 `;
 
-function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <header>
-      <img src="/logo.svg" alt="Lists" width={44} height={44} />
-      <h1>{title}</h1>
-      {children}
-    </header>
-  );
-}
-
-function MyListsPage() {
-  return (
-    <main>
-      <PageHeader title="My Lists">
-        <Link to="/settings" aria-label="Settings" className="icon-link">
-          <svg
-            width="28"
-            height="28"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="3.5" />
-            <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" />
-          </svg>
-        </Link>
-      </PageHeader>
-    </main>
-  );
-}
-
 function NotFoundPage() {
   return (
     <main>
@@ -88,14 +78,23 @@ function NotFoundPage() {
   );
 }
 
-export function AppRoutes({ auth, profile }: { auth: AuthClient; profile: ProfileClient }) {
+export function AppRoutes({
+  auth,
+  profile,
+  lists,
+}: {
+  auth: AuthClient;
+  profile: ProfileClient;
+  lists: ListsClient;
+}) {
   return (
     <>
       <style data-theme>{themeCss() + baseCss}</style>
       <AuthGate auth={auth} onSignedOut={forgetProfile}>
         <FirstRunGate profile={profile}>
           <Routes>
-            <Route path="/" element={<MyListsPage />} />
+            <Route path="/" element={<MyListsScreen lists={lists} />} />
+            <Route path="/new" element={<NewListScreen lists={lists} />} />
             <Route path="/settings" element={<SettingsScreen />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
@@ -110,7 +109,7 @@ const auth = createAmplifyAuth();
 export function App() {
   return (
     <BrowserRouter>
-      <AppRoutes auth={auth} profile={amplifyProfile} />
+      <AppRoutes auth={auth} profile={amplifyProfile} lists={amplifyLists} />
     </BrowserRouter>
   );
 }

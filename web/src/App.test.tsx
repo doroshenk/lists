@@ -9,6 +9,7 @@ import { AppRoutes } from './App';
 import type { AuthClient } from './auth/client';
 import { fakeAuth } from './auth/fake-client';
 import { fakeProfile } from './first-run/fake-profile';
+import { fakeLists } from './lists/fake-lists';
 
 vi.stubGlobal('matchMedia', () => ({ matches: false }));
 afterEach(cleanup);
@@ -19,6 +20,7 @@ const renderAt = async (path: string, parts: Partial<AuthClient> = {}) => {
       <AppRoutes
         auth={fakeAuth({ start: () => Promise.resolve('signed-in'), ...parts })}
         profile={fakeProfile()}
+        lists={fakeLists()}
       />
     </MemoryRouter>,
   );
@@ -30,6 +32,13 @@ describe('app shell', () => {
     await renderAt('/');
 
     expect(screen.getByRole('heading', { level: 1, name: 'My Lists' })).toBeInTheDocument();
+  });
+
+  it('leads to a new list', async () => {
+    await renderAt('/');
+    await userEvent.click(screen.getByRole('link', { name: 'New list' }));
+
+    expect(screen.getByRole('heading', { level: 1, name: 'New list' })).toBeInTheDocument();
   });
 
   it('shows a way home from an unknown address', async () => {
@@ -47,7 +56,7 @@ describe('app shell', () => {
     );
   });
 
-  it.each(['/', '/settings', '/no-such-page'])('shows the logo at %s', async (path) => {
+  it.each(['/', '/new', '/settings', '/no-such-page'])('shows the logo at %s', async (path) => {
     await renderAt(path);
 
     expect(screen.getByRole('img', { name: 'Lists' })).toHaveAttribute('src', '/logo.svg');

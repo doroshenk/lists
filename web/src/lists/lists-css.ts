@@ -1,0 +1,201 @@
+/** Styles for My Lists (design/3-my-lists.png) and New list. */
+export const listsCss = `
+.my-lists {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-top: calc(24px + env(safe-area-inset-top));
+  padding-bottom: 0;
+}
+.my-lists ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.my-lists li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+}
+.my-lists .icon {
+  flex: none;
+  width: 48px;
+  line-height: 48px;
+  border-radius: var(--radius-medium);
+  background: var(--color-icon-background);
+  text-align: center;
+  font-size: 24px;
+}
+.my-lists .about {
+  flex: 1;
+  min-width: 0;
+}
+.my-lists h2 {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.my-lists li p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+.my-lists .message {
+  margin: 24px 0;
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+.my-lists .message button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.avatars {
+  flex: none;
+  display: flex;
+}
+.avatars span {
+  width: 26px;
+  line-height: 26px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+}
+.avatars span + span {
+  margin-left: -8px;
+}
+.avatars span:nth-child(2) {
+  background: var(--color-avatar-second);
+}
+.avatars span:nth-child(3) {
+  background: var(--color-avatar-third);
+}
+.my-lists .bottom,
+.new-list .bottom {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 16px 0 calc(32px + env(safe-area-inset-bottom));
+  background: var(--color-background);
+}
+.my-lists .primary,
+.new-list .primary {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.new-list .primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.new-list {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.new-list main,
+.new-list form {
+  box-sizing: border-box;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.new-list main {
+  padding-bottom: 0;
+}
+.new-list label[for],
+.new-list legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: var(--font-size-callout);
+  font-weight: 600;
+}
+.new-list input:not([type='radio']) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+.new-list input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+.new-list .problem {
+  margin: 0 0 12px;
+  text-align: center;
+  font-size: var(--font-size-callout);
+  color: var(--color-danger);
+}
+.icon-picker {
+  min-width: 0;
+  margin: 20px 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 8px;
+}
+.icon-picker legend {
+  grid-column: 1 / -1;
+}
+.icon-picker label {
+  position: relative;
+  border: 2px solid transparent;
+  border-radius: var(--radius-medium);
+  background: var(--color-icon-background);
+  text-align: center;
+  font-size: 24px;
+  line-height: 48px;
+}
+.icon-picker label:has(:checked) {
+  border-color: var(--color-accent);
+}
+.icon-picker label:has(:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.icon-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+`;

@@ -1,0 +1,34 @@
+import { Link } from 'react-router';
+
+/** The bar across the top of a screen, with a way back. */
+export function TopBar({
+  title,
+  backTo,
+  backLabel,
+}: {
+  title: string;
+  backTo: string;
+  backLabel: string;
+}) {
+  return (
+    <header className="top-bar">
+      <Link to={backTo} aria-label={backLabel}>
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M15 5l-7 7 7 7" />
+        </svg>
+      </Link>
+      <h1>{title}</h1>
+      <img src="/logo.svg" alt="Lists" width={32} height={32} />
+    </header>
+  );
+}
