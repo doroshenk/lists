@@ -1,12 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AuthClient, StartResult } from './client';
+import { SessionContext } from './session-context';
 import { SignInScreen } from './SignInScreen';
 import { entryCss } from '../entry-css';
 
 interface AuthGateProps {
   auth: AuthClient;
-  /** Called when the app opens and nobody is signed in. */
-  onSignedOut: () => void;
+  /**
+   * Called when the app opens and nobody is signed in, and when someone signs out. Gives back a
+   * way to undo what it did, for when signing out fails.
+   */
+  onSignedOut: () => () => void;
   children: ReactNode;
 }
 
@@ -32,7 +36,19 @@ export function AuthGate({ auth, onSignedOut, children }: AuthGateProps) {
 
   switch (state) {
     case 'signed-in':
-      return children;
+      return (
+        <SessionContext
+          value={{
+            signedInWith: auth.signedInWith(),
+            signOut: async () => {
+              await auth.signOut(onSignedOut);
+              setState('signed-out');
+            },
+          }}
+        >
+          {children}
+        </SessionContext>
+      );
     case 'starting':
     case 'redirecting':
       return null;

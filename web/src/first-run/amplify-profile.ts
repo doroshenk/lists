@@ -1,7 +1,7 @@
 import { DISPLAY_NAME_MAX_LENGTH } from '@lists/shared';
 import { fetchAuthSession, getCurrentUser } from 'aws-amplify/auth';
 import { graphql } from '../api/graphql';
-import type { Profile, ProfileClient } from './profile';
+import type { NamedProfile, Profile, ProfileClient } from './profile';
 
 /** The signed-in person's profile, from the API. */
 export const amplifyProfile: ProfileClient = {
@@ -19,7 +19,7 @@ export const amplifyProfile: ProfileClient = {
   },
 
   async save(displayName) {
-    const { updateDisplayName } = await graphql<{ updateDisplayName: Profile }>(
+    const { updateDisplayName } = await graphql<{ updateDisplayName: NamedProfile }>(
       `
         mutation UpdateDisplayName($displayName: String!) {
           updateDisplayName(displayName: $displayName) {

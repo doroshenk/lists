@@ -7,6 +7,7 @@ import {
   resendSignUpCode,
   signIn,
   signInWithRedirect,
+  signOut,
   signUp,
 } from 'aws-amplify/auth';
 import 'aws-amplify/auth/enable-oauth-listener';
@@ -16,6 +17,7 @@ import {
   type AuthClient,
   type CodeSent,
   type ProblemKind,
+  type SignInMethod,
   type StartResult,
 } from './client';
 import { loadConfig, type AuthConfig } from './config';
@@ -25,6 +27,11 @@ const WITH_CODE = { authFlowType: 'USER_AUTH', preferredChallenge: 'EMAIL_OTP' }
 /** What api/src/auth/pre-signup.ts fails with after linking a first Google sign-in. */
 const LINKED_RETRY = 'LINKED_RETRY';
 const GOOGLE_RETRIED_KEY = 'lists-google-retried';
+const METHOD_KEY = 'lists-signed-in-with';
+
+const rememberMethod = (method: SignInMethod) => {
+  localStorage.setItem(METHOD_KEY, method);
+};
 
 const PROBLEMS: Partial<Record<string, ProblemKind>> = {
   CodeMismatchException: 'wrong-code',
@@ -82,10 +89,36 @@ export function createAmplifyAuth(load: () => Promise<AuthConfig> = loadConfig):
 
     confirmCode: (sent, code) =>
       explained(async () => {
-        if (sent.confirms === 'sign-up') return confirmNewAccount(sent.email, code);
+        if (sent.confirms === 'sign-up') {
+          const result = await confirmNewAccount(sent.email, code);
+          if (result === 'signed-in') rememberMethod('code');
+          return result;
+        }
         const { isSignedIn } = await confirmSignIn({ challengeResponse: code });
         if (!isSignedIn) throw new AuthProblem('wrong-code');
+        rememberMethod('code');
         return 'signed-in';
+      }),
+
+    signedInWith() {
+      const method = localStorage.getItem(METHOD_KEY);
+      return method === 'google' || method === 'code' ? method : undefined;
+    },
+
+    signOut: (onLeaving) =>
+      explained(async () => {
+        // Signing out of Google goes by way of Cognito's own page, which needs a signal.
+        if (!navigator.onLine) throw new AuthProblem('offline');
+        const method = localStorage.getItem(METHOD_KEY);
+        localStorage.removeItem(METHOD_KEY);
+        const undo = onLeaving();
+        try {
+          await signOut();
+        } catch (error) {
+          if (method !== null) localStorage.setItem(METHOD_KEY, method);
+          undo();
+          throw error;
+        }
       }),
   };
 }
@@ -97,6 +130,7 @@ async function start(load: () => Promise<AuthConfig>): Promise<StartResult> {
   // Configuring Amplify finishes a sign-in that is on its way back from Google, so listen first.
   let googleError: string | undefined;
   Hub.listen('auth', ({ payload }) => {
+    if (payload.event === 'signInWithRedirect') rememberMethod('google');
     if (payload.event === 'signInWithRedirect_failure')
       googleError = payload.data.error?.message ?? 'unknown';
   });

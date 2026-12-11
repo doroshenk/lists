@@ -12,6 +12,8 @@ export type StartResult =
   /** On the way to Google; this page is about to go away. */
   | 'redirecting';
 
+export type SignInMethod = 'google' | 'code';
+
 /** What the app needs from sign-in. The screens use this, so their tests need no AWS. */
 export interface AuthClient {
   start: () => Promise<StartResult>;
@@ -20,6 +22,13 @@ export interface AuthClient {
   sendCode: (email: string) => Promise<CodeSent>;
   /** Gives back a `CodeSent` when a second code is needed. */
   confirmCode: (sent: CodeSent, code: string) => Promise<'signed-in' | CodeSent>;
+  /** How whoever is signed in did so, if it is known. */
+  signedInWith: () => SignInMethod | undefined;
+  /**
+   * Signs out on this phone only. This may leave the page, so `onLeaving` is called just before,
+   * to forget the person. It gives back a way to undo that, for when signing out fails.
+   */
+  signOut: (onLeaving: () => () => void) => Promise<void>;
 }
 
 export type ProblemKind = 'wrong-code' | 'expired' | 'too-many' | 'offline' | 'unknown';
