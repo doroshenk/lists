@@ -148,7 +148,7 @@ describe('GraphQL handler', () => {
 
     expect(await handler(request('Query', 'pushKey'))).toBe('the-public-key');
     await handler(request('Mutation', 'savePushSubscription', { endpoint, p256dh, auth }));
-    expect(db.rows.size).toBe(1);
+    expect(db.rows.size).toBe(2);
     await handler(request('Mutation', 'removePushSubscription', { endpoint }));
     expect(db.rows.size).toBe(0);
   });

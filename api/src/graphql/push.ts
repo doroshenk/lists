@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { DeleteCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
-import { deleteAll, keyOf, queryAll, type Db } from './db';
+import { DeleteCommand, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
+import { conditionFailed, deleteAll, keyOf, queryAll, type Db } from './db';
 import { UserError } from './errors';
-import { byPhone, profileKey, pushKey, pushPk } from './keys';
+import { byPhone, phoneOwnerKey, profileKey, pushKey, pushPk } from './keys';
 
 /** Most phones one person can get push notifications on. */
 const MAX_PHONES = 10;
@@ -34,15 +34,24 @@ export async function savePushSubscription(
 
   const phone = idOf(endpoint);
   const mine = pushKey(userId, phone);
+  // Whoever was signed in on it before did not sign out. The owner row says who, at once; the
+  // index may lag a moment behind, but also finds phones saved before there were owner rows.
+  const { Item: owner } = await db.client.send(
+    new GetCommand({ TableName: db.tableName, Key: phoneOwnerKey(phone), ConsistentRead: true }),
+  );
   const savedBefore = await queryAll(db, {
     IndexName: 'gsi1',
     KeyConditionExpression: 'gsi1pk = :phone',
     ExpressionAttributeValues: { ':phone': pushPk(phone) },
   });
-  // Whoever was signed in on it before did not sign out.
-  await deleteAll(
-    db,
-    savedBefore.map(keyOf).filter(({ pk }) => pk !== mine.pk),
+  const before = savedBefore.map(keyOf);
+  if (typeof owner?.userId === 'string') before.push(pushKey(owner.userId, phone));
+  const others = new Map(
+    before.filter(({ pk }) => pk !== mine.pk).map((key) => [`${key.pk} ${key.sk}`, key]),
+  );
+  await deleteAll(db, [...others.values()]);
+  await db.client.send(
+    new PutCommand({ TableName: db.tableName, Item: { ...phoneOwnerKey(phone), userId } }),
   );
   await db.client.send(
     new PutCommand({
@@ -56,8 +65,10 @@ export async function savePushSubscription(
     ExpressionAttributeValues: { ':user': profileKey(userId).pk, ':push': 'PUSH#' },
     ConsistentRead: true,
   });
-  phones.sort((a, b) => Number(b.savedAt) - Number(a.savedAt));
-  await deleteAll(db, phones.slice(MAX_PHONES).map(keyOf));
+  // This phone stays, even if others were saved at the same moment.
+  const rest = phones.filter(({ sk }) => sk !== mine.sk);
+  rest.sort((a, b) => Number(b.savedAt) - Number(a.savedAt));
+  await deleteAll(db, rest.slice(MAX_PHONES - 1).map(keyOf));
   return true;
 }
 
@@ -66,9 +77,21 @@ export async function removePushSubscription(
   userId: string,
   endpoint: string,
 ): Promise<boolean> {
-  await db.client.send(
-    new DeleteCommand({ TableName: db.tableName, Key: pushKey(userId, idOf(endpoint)) }),
-  );
+  const phone = idOf(endpoint);
+  await db.client.send(new DeleteCommand({ TableName: db.tableName, Key: pushKey(userId, phone) }));
+  try {
+    await db.client.send(
+      new DeleteCommand({
+        TableName: db.tableName,
+        Key: phoneOwnerKey(phone),
+        ConditionExpression: 'userId = :me',
+        ExpressionAttributeValues: { ':me': userId },
+      }),
+    );
+  } catch (error) {
+    // Someone else is signed in on it now, or nobody is.
+    if (!conditionFailed(error)) throw error;
+  }
   return true;
 }
 
