@@ -9,13 +9,15 @@ import {
   WEB_CONFIG_PARAMETER,
 } from './api-stack';
 import { AuthStack, authDomain } from './auth-stack';
+import { PhotosStack } from './photos-stack';
 
 const synth = (stage: 'dev' | 'prod') => {
   const app = new App();
   const env = { account: '111111111111', region: 'us-east-2' };
   const { userPool, userPoolClient } = new AuthStack(app, `Lists-${stage}-Auth`, { stage, env });
+  const { bucket: photos } = new PhotosStack(app, `Lists-${stage}-Photos`, { stage, env });
   return Template.fromStack(
-    new ApiStack(app, `Lists-${stage}-Api`, { stage, env, userPool, userPoolClient }),
+    new ApiStack(app, `Lists-${stage}-Api`, { stage, env, userPool, userPoolClient, photos }),
   );
 };
 
@@ -68,6 +70,12 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Mutation', 'removeMember'],
     ['Mutation', 'leaveList'],
     ['Mutation', 'transferOwnership'],
+    ['Mutation', 'startPhotoUpload'],
+    ['Mutation', 'setItemPhoto'],
+    ['Query', 'photoUrls'],
+    ['Query', 'pushKey'],
+    ['Mutation', 'savePushSubscription'],
+    ['Mutation', 'removePushSubscription'],
     ['Subscription', 'listChanged'],
     ['Subscription', 'myListsChanged'],
   ])('answers %s.%s', (TypeName, FieldName) => {
@@ -143,6 +151,32 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     expect(statements[0]?.Resource).toEqual([table, { 'Fn::Join': ['', [table, '/index/*']] }]);
   });
 
+  it('lets the function upload, show and delete photos, and tells it where', () => {
+    const statements = Object.entries(built.findResources('AWS::IAM::Policy'))
+      .filter(([id]) => id.startsWith('Resolver'))
+      .flatMap(
+        ([, policy]) =>
+          (policy as { Properties: { PolicyDocument: { Statement: Statement[] } } }).Properties
+            .PolicyDocument.Statement,
+      )
+      .filter((s) => JSON.stringify(s.Action).includes('s3:'));
+    const allowed = statements.map(({ Action, Resource }) => ({
+      Action,
+      // What comes after the bucket's own name, which is in another stack.
+      Resource: JSON.stringify(Resource).match(/\/[a-z]+\/\*/g),
+    }));
+
+    expect(allowed).toEqual([
+      { Action: ['s3:PutObject', 's3:DeleteObject'], Resource: ['/uploads/*', '/photos/*'] },
+      { Action: 's3:GetObject', Resource: ['/uploads/*', '/photos/*'] },
+      // Without this, S3 says "denied" when a photo is not there.
+      { Action: 's3:ListBucket', Resource: null },
+    ]);
+    built.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: Match.objectLike({ PHOTO_BUCKET: Match.anyValue() }) },
+    });
+  });
+
   it('takes every kind of request there is in the schema', () => {
     // AppSync ignores a kind of request that `schema` leaves out, without saying so.
     for (const kind of ['query: Query', 'mutation: Mutation', 'subscription: Subscription'])
@@ -216,6 +250,98 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
       .join();
     expect(actions).toContain('dynamodb:GetRecords');
     expect(actions).not.toMatch(/dynamodb:(GetItem|Query|Scan|PutItem|UpdateItem|DeleteItem)/);
+  });
+
+  it('makes the keys push notifications are signed with, and keeps them secret', () => {
+    built.resourceCountIs('AWS::SecretsManager::Secret', 1);
+    built.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({
+          PUSH_KEY: { 'Fn::GetAtt': [Match.stringLikeRegexp('^PushKeys'), 'publicKey'] },
+        }),
+      },
+    });
+    // Only the function that makes them, and the one that signs with them, may read them.
+    const allowed = Object.entries(built.findResources('AWS::IAM::Policy'))
+      .filter(([, policy]) => JSON.stringify(policy).includes('secretsmanager:'))
+      .map(([id]) => id);
+    expect(allowed).toEqual([
+      expect.stringMatching(/^PushKeysMaker/),
+      expect.stringMatching(/^PushSender/),
+    ]);
+  });
+
+  it('sends push notifications apart from the API, and keeps note of any it could not', () => {
+    built.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+      FunctionName: { Ref: Match.stringLikeRegexp('^PushSender') },
+      EventSourceArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^PushQueue'), 'Arn'] },
+      BatchSize: 1,
+    });
+    built.hasResourceProperties('AWS::SQS::Queue', {
+      RedrivePolicy: {
+        deadLetterTargetArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^PushFailures'), 'Arn'] },
+        maxReceiveCount: 3,
+      },
+    });
+    built.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({
+          PUSH_KEY: Match.anyValue(),
+          PUSH_QUEUE_URL: { Ref: Match.stringLikeRegexp('^PushQueue') },
+        }),
+      },
+    });
+  });
+
+  it('keeps those keys if the stack is deleted, in prod', () => {
+    built.hasResource('AWS::SecretsManager::Secret', {
+      DeletionPolicy: stage === 'prod' ? 'Retain' : 'Delete',
+    });
+  });
+
+  it('gives each item that has a photo and changes to the function that deletes photos', () => {
+    built.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+      FunctionName: { Ref: Match.stringLikeRegexp('^PhotoCleaner') },
+      FilterCriteria: {
+        Filters: [
+          {
+            Pattern: JSON.stringify({
+              dynamodb: {
+                OldImage: { fields: { M: { photo: { M: { value: { S: [{ exists: true }] } } } } } },
+              },
+            }),
+          },
+        ],
+      },
+    });
+  });
+
+  it('keeps note of photos it could not delete', () => {
+    built.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+      FunctionName: { Ref: Match.stringLikeRegexp('^PhotoCleaner') },
+      BisectBatchOnFunctionError: true,
+      MaximumRetryAttempts: 10,
+      DestinationConfig: {
+        OnFailure: {
+          Destination: { 'Fn::GetAtt': [Match.stringLikeRegexp('^PhotoCleanerFailures'), 'Arn'] },
+        },
+      },
+    });
+    built.hasResourceProperties('AWS::SQS::Queue', { MessageRetentionPeriod: 14 * 24 * 60 * 60 });
+  });
+
+  it('lets that function delete photos, and do nothing else with them', () => {
+    const actions = Object.entries(built.findResources('AWS::IAM::Policy'))
+      .filter(([id]) => id.startsWith('PhotoCleaner'))
+      .flatMap(
+        ([, policy]) =>
+          (policy as { Properties: { PolicyDocument: { Statement: Statement[] } } }).Properties
+            .PolicyDocument.Statement,
+      )
+      .filter(({ Action }) => JSON.stringify(Action).includes('s3:'));
+
+    expect(actions.map(({ Action }) => Action)).toEqual(['s3:DeleteObject']);
+    expect(JSON.stringify(actions[0]?.Resource)).toContain('/photos/*');
   });
 
   it('tells the function which table to use', () => {
