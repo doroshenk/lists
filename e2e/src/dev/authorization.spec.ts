@@ -288,7 +288,8 @@ test('a member can do everything but delete the list, remove people or give it a
   for (const query of [deleteList, removeMember, transferOwnership])
     expect(await problemWith(member, query()), query()).toBe('NOT_ALLOWED');
   const { list: kept, items } = await testList();
-  expect(kept).toMatchObject({ name: 'Test' });
+  // Still there, by any of the names other tests give it.
+  expect(kept).toMatchObject({ name: expect.stringMatching(/^Test/) });
   expect(items).toContainEqual(expect.objectContaining({ id: itemId }));
 
   for (const [name, query] of Object.entries(allowed))
