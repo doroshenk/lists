@@ -232,6 +232,51 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     expect(actions).not.toMatch(/dynamodb:(GetItem|Query|Scan|PutItem|UpdateItem|DeleteItem)/);
   });
 
+  it('gives each item that has a photo and changes to the function that deletes photos', () => {
+    built.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+      FunctionName: { Ref: Match.stringLikeRegexp('^PhotoCleaner') },
+      FilterCriteria: {
+        Filters: [
+          {
+            Pattern: JSON.stringify({
+              dynamodb: {
+                OldImage: { fields: { M: { photo: { M: { value: { S: [{ exists: true }] } } } } } },
+              },
+            }),
+          },
+        ],
+      },
+    });
+  });
+
+  it('keeps note of photos it could not delete', () => {
+    built.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+      FunctionName: { Ref: Match.stringLikeRegexp('^PhotoCleaner') },
+      BisectBatchOnFunctionError: true,
+      MaximumRetryAttempts: 10,
+      DestinationConfig: {
+        OnFailure: {
+          Destination: { 'Fn::GetAtt': [Match.stringLikeRegexp('^PhotoCleanerFailures'), 'Arn'] },
+        },
+      },
+    });
+    built.hasResourceProperties('AWS::SQS::Queue', { MessageRetentionPeriod: 14 * 24 * 60 * 60 });
+  });
+
+  it('lets that function delete photos, and do nothing else with them', () => {
+    const actions = Object.entries(built.findResources('AWS::IAM::Policy'))
+      .filter(([id]) => id.startsWith('PhotoCleaner'))
+      .flatMap(
+        ([, policy]) =>
+          (policy as { Properties: { PolicyDocument: { Statement: Statement[] } } }).Properties
+            .PolicyDocument.Statement,
+      )
+      .filter(({ Action }) => JSON.stringify(Action).includes('s3:'));
+
+    expect(actions.map(({ Action }) => Action)).toEqual(['s3:DeleteObject']);
+    expect(JSON.stringify(actions[0]?.Resource)).toContain('/photos/*');
+  });
+
   it('tells the function which table to use', () => {
     built.hasResourceProperties('AWS::Lambda::Function', {
       Architectures: ['arm64'],
