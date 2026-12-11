@@ -51,7 +51,7 @@ const withList = (parts: Partial<List>, client: Partial<ListsClient> = {}) =>
   open({ load: () => Promise.resolve([{ ...GROCERIES, ...parts }]), ...client });
 const people = (...names: (string | null)[]): List['members'] =>
   names.map((displayName, i) => ({
-    id: `u${String(i)}`,
+    id: `u${String(i + 1)}`,
     displayName,
     role: i === 0 ? 'owner' : 'member',
     joinedAt: i,

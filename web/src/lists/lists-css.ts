@@ -179,6 +179,75 @@ export const listsCss = `
   min-height: 48px;
   padding: 0 14px;
 }
+.list-settings .members {
+  padding: 0;
+  list-style: none;
+}
+.list-settings .members li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 0 14px;
+}
+.list-settings .members li + li {
+  border-top: 1px solid var(--color-border);
+}
+.list-settings .members .avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+}
+.list-settings .members li:nth-child(2) .avatar {
+  background: var(--color-avatar-second);
+}
+.list-settings .members li:nth-child(3) .avatar {
+  background: var(--color-avatar-third);
+}
+.list-settings .members li .link-icon {
+  box-sizing: border-box;
+  border: 2px dashed var(--color-control);
+  background: none;
+  color: var(--color-text-secondary);
+}
+.list-settings .members .about {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+}
+.list-settings .members p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.list-settings .members .detail {
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-secondary);
+}
+.list-settings .members button {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  margin-right: -8px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font-size: var(--font-size-callout);
+}
+.list-settings .members button.danger {
+  color: var(--color-danger);
+}
+.list-settings .pending-failed button {
+  margin-top: 8px;
+}
+.list-settings .actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.list-settings .actions > .choice {
+  border-style: dashed;
+}
 .list-settings .actions > .danger {
   border-color: var(--color-danger);
   color: var(--color-danger);

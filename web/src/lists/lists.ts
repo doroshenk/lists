@@ -5,7 +5,11 @@ export interface Member {
   /** Null for someone who has no name yet. */
   displayName: string | null;
   role: Role;
+  /** In ms since 1970. */
+  joinedAt: number;
 }
+
+export const nameOf = ({ displayName }: Member): string => displayName ?? 'Someone new';
 
 export interface List {
   id: string;
@@ -33,6 +37,12 @@ export interface ListsClient {
   create: (list: NewList) => Promise<List>;
   rename: (listId: string, name: string) => Promise<List>;
   setIcon: (listId: string, icon: string) => Promise<List>;
+  /** For the owner only. Also revokes the invites they sent. */
+  removeMember: (listId: string, memberId: string) => Promise<void>;
+  /** For members only: the owner deletes the list or gives it away. */
+  leave: (listId: string) => Promise<void>;
+  /** For the owner only. Makes someone else on the list its owner, and the owner a member. */
+  transfer: (listId: string, memberId: string) => Promise<List>;
   /** For the owner only. Deletes everything on it, for everyone. */
   remove: (listId: string) => Promise<void>;
 }

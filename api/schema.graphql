@@ -106,6 +106,8 @@ type Member {
   "Null for someone who has no name yet."
   displayName: String
   role: Role!
+  "When they joined, in ms since 1970, by the server's clock."
+  joinedAt: Float!
 }
 
 "What to change. Whatever is left out stays as it is."

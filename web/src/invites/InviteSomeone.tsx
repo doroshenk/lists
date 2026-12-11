@@ -6,13 +6,17 @@ import { inviteLink, type InvitesClient } from './invites';
 interface InviteSomeoneProps {
   invites: InvitesClient;
   list: List;
+  /** The ids of invites revoked since the screen opened. */
+  revoked: string[];
+  onInvited: () => void;
   onGone: () => void;
 }
 
 /** A button that shares a link to a list (design/6-list-settings.png). */
-export function InviteSomeone({ invites, list, onGone }: InviteSomeoneProps) {
+export function InviteSomeone({ invites, list, revoked, onInvited, onGone }: InviteSomeoneProps) {
   // Shown when it was not shared, so that it can be copied instead.
-  const [link, setLink] = useState<string>();
+  const [unshared, setUnshared] = useState<{ id: string; url: string }>();
+  const link = unshared && !revoked.includes(unshared.id) ? unshared : undefined;
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
@@ -25,10 +29,15 @@ export function InviteSomeone({ invites, list, onGone }: InviteSomeoneProps) {
     setProblem(undefined);
     try {
       // Each person needs their own link, but one nobody has been given is as good as new.
-      const url = link !== undefined && !copied ? link : inviteLink(await invites.create(list.id));
+      let next = copied ? undefined : link;
+      if (!next) {
+        const { id, token } = await invites.create(list.id);
+        next = { id, url: inviteLink(token) };
+        onInvited();
+      }
       setCopied(false);
-      const shared = await share({ text: `Join "${list.name}" on Lists`, url });
-      setLink(shared ? undefined : url);
+      const shared = await share({ text: `Join "${list.name}" on Lists`, url: next.url });
+      setUnshared(shared ? undefined : next);
       if (shared) setSaid('Invite shared.');
     } catch (error) {
       if (codeOf(error) === 'LIST_NOT_FOUND') onGone();
@@ -80,7 +89,7 @@ export function InviteSomeone({ invites, list, onGone }: InviteSomeoneProps) {
         </svg>
         Invite someone
       </button>
-      {link !== undefined && (
+      {link && (
         <div className="link">
           <div className="field">
             <label htmlFor="invite-link">Invite link</label>
@@ -88,7 +97,7 @@ export function InviteSomeone({ invites, list, onGone }: InviteSomeoneProps) {
               id="invite-link"
               ref={linkInput}
               readOnly
-              value={link}
+              value={link.url}
               onFocus={(event) => {
                 event.target.select();
               }}
@@ -97,7 +106,7 @@ export function InviteSomeone({ invites, list, onGone }: InviteSomeoneProps) {
           <button
             type="button"
             onClick={() => {
-              void copy(link);
+              void copy(link.url);
             }}
           >
             Copy link

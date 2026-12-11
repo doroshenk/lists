@@ -12,6 +12,7 @@ export const LIST_FIELDS = `
     id
     displayName
     role
+    joinedAt
   }
 `;
 
@@ -56,6 +57,33 @@ export const amplifyLists: ListsClient = {
       { listId, icon },
     );
     return setListIcon;
+  },
+
+  async removeMember(listId, memberId) {
+    await graphql(
+      `
+        mutation RemoveMember($listId: ID!, $memberId: ID!) {
+          removeMember(listId: $listId, memberId: $memberId)
+        }
+      `,
+      { listId, memberId },
+    );
+  },
+
+  async leave(listId) {
+    await graphql('mutation LeaveList($listId: ID!) { leaveList(listId: $listId) }', { listId });
+  },
+
+  async transfer(listId, memberId) {
+    const { transferOwnership } = await graphql<{ transferOwnership: List }>(
+      `
+        mutation TransferOwnership($listId: ID!, $memberId: ID!) {
+          transferOwnership(listId: $listId, memberId: $memberId) { ${LIST_FIELDS} }
+        }
+      `,
+      { listId, memberId },
+    );
+    return transferOwnership;
   },
 
   async remove(listId) {

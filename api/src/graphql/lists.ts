@@ -26,6 +26,8 @@ export interface Member {
   id: string;
   displayName: string | null;
   role: Role;
+  /** In ms since 1970, by the server's clock. */
+  joinedAt: number;
 }
 
 export interface List {
@@ -299,6 +301,7 @@ export const membersForApp = (rows: Row[], names: Map<string, string>): Member[]
     id: memberId(row),
     displayName: names.get(memberId(row)) ?? null,
     role: roleIn(row) ?? 'member',
+    joinedAt: Number(row.joinedAt),
   }));
 
 const isMember = ({ sk }: Row): boolean => String(sk).startsWith('MEMBER#');

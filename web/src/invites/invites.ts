@@ -15,9 +15,29 @@ export interface ReceivedInvite {
   alreadyMember: boolean;
 }
 
+/** An invite nobody has answered yet. */
+export interface PendingInvite {
+  id: string;
+  /** Null for a former member. */
+  sentByName: string | null;
+  sentByMe: boolean;
+  /** In ms since 1970. */
+  expiresAt: number;
+}
+
+export interface NewInvite {
+  id: string;
+  /** Goes in the link. */
+  token: string;
+}
+
 export interface InvitesClient {
-  /** Makes an invite that works once, and gives back the token for its link. */
-  create: (listId: string) => Promise<string>;
+  /** Makes an invite that works once. */
+  create: (listId: string) => Promise<NewInvite>;
+  /** The invites to a list that nobody has answered yet, oldest first. */
+  pending: (listId: string) => Promise<PendingInvite[]>;
+  /** Stops an invite's link working. The owner can revoke any; a member only their own. */
+  revoke: (listId: string, inviteId: string) => Promise<void>;
   read: (token: string) => Promise<ReceivedInvite>;
   /** Puts the signed-in person on the list. */
   accept: (token: string) => Promise<List>;

@@ -9,7 +9,7 @@ export const COSTCO: ReceivedInvite = {
   activeCount: 12,
   members: GROCERIES.members,
   sentByName: 'John',
-  expiresAt: new Date(2026, 11, 5, 9).getTime(),
+  expiresAt: new Date(new Date().getFullYear(), 11, 5, 9).getTime(),
   alreadyMember: false,
 };
 
@@ -17,7 +17,7 @@ export const PENDING: PendingInvite = {
   id: 'invite-1',
   sentByName: 'John',
   sentByMe: true,
-  expiresAt: new Date(2026, 11, 5, 9).getTime(),
+  expiresAt: new Date(new Date().getFullYear(), 11, 5, 9).getTime(),
 };
 
 /** An invites client for tests, with parts replaced as needed. */
