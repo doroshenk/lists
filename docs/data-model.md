@@ -16,6 +16,7 @@ one group, or a run of neighbours within it, so things that are read together sh
 | List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
 | Item | `LIST#<list>` | `ITEM#<item>` | | | `created`, `fields`, `deleted`, `version` | see below |
+| Items added that people have not been told about | `LIST#<list>` | `ADDS` | | | `lastAt`, and a count for each person, `by#<user>` | after a day |
 | Invite | `INVITE#<token hash>` | `INVITE` | `LIST#<list>` | `INVITE#<token hash>` | `sentBy`, `createdAt` | 7 days |
 
 - `<phone>` is the hash of the address push notifications are sent to. Whoever signs in on a phone

@@ -5,7 +5,7 @@ interface Secret {
   write: (value: string) => Promise<void>;
 }
 
-interface Keys {
+export interface Keys {
   publicKey: string;
   privateKey: string;
 }
@@ -41,7 +41,7 @@ function newKeys(): Keys {
   return { publicKey, privateKey: Buffer.from(privateKey, 'hex').toString('base64url') };
 }
 
-function keysIn(text: string): Keys | undefined {
+export function keysIn(text: string): Keys | undefined {
   try {
     const { publicKey, privateKey } = JSON.parse(text) as Partial<Keys>;
     return publicKey && privateKey ? { publicKey, privateKey } : undefined;

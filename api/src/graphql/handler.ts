@@ -1,6 +1,10 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { S3Client } from '@aws-sdk/client-s3';
+import { SQSClient } from '@aws-sdk/client-sqs';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { noteAdd } from '../push/adds';
+import { QUIET_SECONDS, type PushMessage } from '../push/messages';
+import { makeTell } from '../push/tell';
 import { allow } from './access';
 import type { Db } from './db';
 import { UserError } from './errors';
@@ -40,6 +44,8 @@ export interface Backend {
   photos: Photos;
   /** The public key push notifications are signed with. */
   pushKey: string;
+  /** Has people sent push notifications, after a while if need be. */
+  tell: (message: PushMessage, afterSeconds?: number) => Promise<void>;
 }
 
 type Resolver = (db: Db, userId: string, args: unknown, backend: Backend) => Promise<unknown>;
@@ -73,7 +79,18 @@ const resolvers = new Map<string, Resolver>([
     (db, userId, args) => deleteList(db, userId, (args as { listId: string }).listId),
   ],
   ['Query.items', (db, userId, args) => listItems(db, userId, (args as { listId: string }).listId)],
-  ['Mutation.addItem', (db, userId, args) => addItem(db, userId, args as NewItem)],
+  [
+    'Mutation.addItem',
+    (db, userId, args, { tell }) => {
+      const item = args as NewItem;
+      return addItem(db, userId, item, () =>
+        quietly(async () => {
+          const at = await noteAdd(db, item.listId, userId);
+          await tell({ kind: 'added', listId: item.listId, at }, QUIET_SECONDS);
+        }),
+      );
+    },
+  ],
   ['Mutation.editItem', (db, userId, args) => editItem(db, userId, args as ItemEdit)],
   [
     'Mutation.deleteItem',
@@ -118,7 +135,11 @@ const resolvers = new Map<string, Resolver>([
   ['Query.invite', (db, userId, args) => readInvite(db, userId, (args as { token: string }).token)],
   [
     'Mutation.acceptInvite',
-    (db, userId, args) => acceptInvite(db, userId, (args as { token: string }).token),
+    async (db, userId, args, { tell }) => {
+      const list = await acceptInvite(db, userId, (args as { token: string }).token);
+      await quietly(() => tell({ kind: 'joined', listId: list.id, userId }));
+      return list;
+    },
   ],
   [
     'Mutation.declineInvite',
@@ -150,6 +171,15 @@ const resolvers = new Map<string, Resolver>([
   ],
 ]);
 
+/** Does something that is not worth failing a request over. */
+async function quietly(work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    console.error('Could not ask for push notifications', error);
+  }
+}
+
 /** Answers every GraphQL field. The caller is whoever Cognito says is signed in. */
 export const makeHandler =
   (db: Db, backend: Backend) =>
@@ -176,5 +206,6 @@ export const handler = makeHandler(
   {
     photos: s3Photos(new S3Client({}), process.env.PHOTO_BUCKET ?? ''),
     pushKey: process.env.PUSH_KEY ?? '',
+    tell: makeTell(new SQSClient({}), process.env.PUSH_QUEUE_URL ?? ''),
   },
 );

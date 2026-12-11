@@ -19,7 +19,7 @@ import {
   Runtime,
   StartingPosition,
 } from 'aws-cdk-lib/aws-lambda';
-import { DynamoEventSource, SqsDlq } from 'aws-cdk-lib/aws-lambda-event-sources';
+import { DynamoEventSource, SqsDlq, SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import type { IBucket } from 'aws-cdk-lib/aws-s3';
 import { Queue } from 'aws-cdk-lib/aws-sqs';
@@ -118,6 +118,39 @@ export class ApiStack extends Stack {
 
     const pushKeys = new PushKeys(this, 'PushKeys', { isProd });
 
+    // Each message is something to tell people; api/src/push/messages.ts has them.
+    const pushQueue = new Queue(this, 'PushQueue', {
+      enforceSSL: true,
+      visibilityTimeout: Duration.minutes(3),
+      deadLetterQueue: {
+        maxReceiveCount: 3,
+        queue: new Queue(this, 'PushFailures', {
+          retentionPeriod: Duration.days(14),
+          enforceSSL: true,
+        }),
+      },
+    });
+    const sender = new NodejsFunction(this, 'PushSender', {
+      entry: repoPath('api/src/push/sender-handler.ts'),
+      depsLockFilePath: repoPath('pnpm-lock.yaml'),
+      runtime: Runtime.NODEJS_22_X,
+      architecture: Architecture.ARM_64,
+      memorySize: 256,
+      timeout: Duration.seconds(30),
+      bundling: { minify: true, sourceMap: true },
+      environment: { TABLE_NAME: table.tableName, SECRET_ID: pushKeys.secret.secretArn },
+    });
+    table.grant(
+      sender,
+      'dynamodb:BatchGetItem',
+      'dynamodb:BatchWriteItem',
+      'dynamodb:DeleteItem',
+      'dynamodb:GetItem',
+      'dynamodb:Query',
+    );
+    pushKeys.secret.grantRead(sender);
+    sender.addEventSource(new SqsEventSource(pushQueue, { batchSize: 1 }));
+
     const resolver = new NodejsFunction(this, 'Resolver', {
       entry: repoPath('api/src/graphql/handler.ts'),
       depsLockFilePath: repoPath('pnpm-lock.yaml'),
@@ -131,6 +164,7 @@ export class ApiStack extends Stack {
         TABLE_NAME: table.tableName,
         PHOTO_BUCKET: photos.bucketName,
         PUSH_KEY: pushKeys.publicKey,
+        PUSH_QUEUE_URL: pushQueue.queueUrl,
       },
     });
     table.grant(
@@ -145,6 +179,7 @@ export class ApiStack extends Stack {
       'dynamodb:UpdateItem',
     );
 
+    pushQueue.grantSendMessages(resolver);
     const inBucket = Object.values(PHOTO_PREFIXES).map((name) => photos.arnForObjects(`${name}*`));
     for (const statement of [
       { actions: ['s3:PutObject', 's3:DeleteObject'], resources: inBucket },

@@ -83,14 +83,22 @@ export async function readItems(db: Db, listId: string): Promise<ItemState[]> {
     .filter(({ deleted }) => !deleted);
 }
 
-export async function addItem(db: Db, userId: string, input: NewItem): Promise<Item> {
+/** Calls `onAdded` once it is there, unless it was already. */
+export async function addItem(
+  db: Db,
+  userId: string,
+  input: NewItem,
+  onAdded: () => Promise<void> = () => Promise.resolve(),
+): Promise<Item> {
   const { listId, id } = input;
   const name = tidy(validateItemName(input.name), 'ITEM_NAME');
   const stamp = stampFor(userId, input.at);
   if (!isUuid(id)) throw new UserError('ITEM_ID_INVALID');
   await allow(db, userId, listId, { type: 'addItem' });
 
+  let isNew = false as boolean;
   const item = await changeItem(db, listId, id, (before) => {
+    isNew = !before;
     if (!before)
       return applyEdit({ id, created: stamp, deleted: false, fields: {} }, { name }, stamp);
     if (before.deleted) throw new UserError('ITEM_DELETED');
@@ -98,6 +106,7 @@ export async function addItem(db: Db, userId: string, input: NewItem): Promise<I
     if (before.created.by !== userId) throw new UserError('ITEM_ID_INVALID');
     return before;
   });
+  if (isNew) await onAdded();
   return only(await forApp(db, [item]));
 }
 
