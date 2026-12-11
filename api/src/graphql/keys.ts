@@ -25,6 +25,12 @@ export const itemKey = (listId: string, itemId: string) => ({
   sk: `ITEM#${safe(itemId)}`,
 });
 
+/** How many photos someone has uploaded in an hour, counted in hours since 1970. */
+export const uploadsKey = (userId: string, hour: number) => ({
+  pk: userPk(userId),
+  sk: `UPLOADS#${String(hour)}`,
+});
+
 /** An invite, found by the hash of the token in its link. */
 export const inviteKey = (tokenHash: string) => ({ pk: `INVITE#${safe(tokenHash)}`, sk: 'INVITE' });
 

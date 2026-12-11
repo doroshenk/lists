@@ -71,7 +71,7 @@ export function buildApp(
     env: { account, region: REGION },
   });
   auth.addStackDependency(email);
-  new PhotosStack(app, `Lists-${stage}-Photos`, {
+  const photos = new PhotosStack(app, `Lists-${stage}-Photos`, {
     stage,
     env: { account, region: REGION },
   });
@@ -79,6 +79,7 @@ export function buildApp(
     stage,
     userPool: auth.userPool,
     userPoolClient: auth.userPoolClient,
+    photos: photos.bucket,
     env: { account, region: REGION },
   });
   new MonitoringStack(app, `Lists-${stage}-Monitoring`, {
