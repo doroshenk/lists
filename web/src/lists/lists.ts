@@ -21,6 +21,8 @@ export interface List {
   /** How many items are not checked off, and how many of those are starred. */
   activeCount: number;
   starredCount: number;
+  /** Whether they have turned off notifications about new items. */
+  muted: boolean;
   members: Member[];
 }
 
@@ -37,6 +39,7 @@ export interface ListsClient {
   create: (list: NewList) => Promise<List>;
   rename: (listId: string, name: string) => Promise<List>;
   setIcon: (listId: string, icon: string) => Promise<List>;
+  setMuted: (listId: string, muted: boolean) => Promise<List>;
   /** For the owner only. Also revokes the invites they sent. */
   removeMember: (listId: string, memberId: string) => Promise<void>;
   /** For members only: the owner deletes the list or gives it away. */

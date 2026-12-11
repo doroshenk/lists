@@ -8,6 +8,7 @@ export const LIST_FIELDS = `
   role
   activeCount
   starredCount
+  muted
   members {
     id
     displayName
@@ -57,6 +58,18 @@ export const amplifyLists: ListsClient = {
       { listId, icon },
     );
     return setListIcon;
+  },
+
+  async setMuted(listId, muted) {
+    const { setListMuted } = await graphql<{ setListMuted: List }>(
+      `
+        mutation SetListMuted($listId: ID!, $muted: Boolean!) {
+          setListMuted(listId: $listId, muted: $muted) { ${LIST_FIELDS} }
+        }
+      `,
+      { listId, muted },
+    );
+    return setListMuted;
   },
 
   async removeMember(listId, memberId) {

@@ -26,7 +26,15 @@ import {
   type ItemEdit,
   type NewItem,
 } from './items';
-import { createList, deleteList, listMine, renameList, setListIcon, type NewList } from './lists';
+import {
+  createList,
+  deleteList,
+  listMine,
+  renameList,
+  setListIcon,
+  setListMuted,
+  type NewList,
+} from './lists';
 import { leaveList, removeMember, transferOwnership } from './members';
 import { s3Photos, type Photos } from './photos';
 import { getMe, updateDisplayName } from './profile';
@@ -72,6 +80,13 @@ const resolvers = new Map<string, Resolver>([
     (db, userId, args) => {
       const { listId, icon } = args as { listId: string; icon: string };
       return setListIcon(db, userId, listId, icon);
+    },
+  ],
+  [
+    'Mutation.setListMuted',
+    (db, userId, args) => {
+      const { listId, muted } = args as { listId: string; muted: boolean };
+      return setListMuted(db, userId, listId, muted);
     },
   ],
   [

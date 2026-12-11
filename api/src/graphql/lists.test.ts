@@ -2,14 +2,7 @@ import { DeleteCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeDb } from './fake-db';
 import { byUser, inviteKey, itemKey, listInvites, listKey, memberKey, profileKey } from './keys';
-import {
-  createList,
-  deleteList,
-  listMine,
-  renameList,
-  setListIcon,
-  setListMuted,
-} from './lists';
+import { createList, deleteList, listMine, renameList, setListIcon, setListMuted } from './lists';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const OTHER_ID = '00000000-0000-4000-8000-000000000002';
