@@ -5,40 +5,43 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import indexHtml from '../index.html?raw';
 import { AppRoutes } from './App';
+import { fakeAuth } from './auth/fake-client';
 
 afterEach(cleanup);
 
-const renderAt = (path: string) =>
+const renderAt = async (path: string) => {
   render(
     <MemoryRouter initialEntries={[path]}>
-      <AppRoutes />
+      <AppRoutes auth={fakeAuth({ start: () => Promise.resolve('signed-in') })} />
     </MemoryRouter>,
   );
+  await screen.findByRole('heading', { level: 1 });
+};
 
 describe('app shell', () => {
-  it('shows My Lists at the root', () => {
-    renderAt('/');
+  it('shows My Lists at the root', async () => {
+    await renderAt('/');
 
     expect(screen.getByRole('heading', { level: 1, name: 'My Lists' })).toBeInTheDocument();
   });
 
-  it('shows a way home from an unknown address', () => {
-    renderAt('/no-such-page');
+  it('shows a way home from an unknown address', async () => {
+    await renderAt('/no-such-page');
 
     expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to My Lists' })).toHaveAttribute('href', '/');
   });
 
-  it('puts the theme on the page', () => {
-    renderAt('/');
+  it('puts the theme on the page', async () => {
+    await renderAt('/');
 
     expect(document.querySelector('style[data-theme]')?.textContent).toContain(
       'prefers-color-scheme: dark',
     );
   });
 
-  it.each(['/', '/no-such-page'])('shows the logo at %s', (path) => {
-    renderAt(path);
+  it.each(['/', '/no-such-page'])('shows the logo at %s', async (path) => {
+    await renderAt(path);
 
     expect(screen.getByRole('img', { name: 'Lists' })).toHaveAttribute('src', '/logo.svg');
   });

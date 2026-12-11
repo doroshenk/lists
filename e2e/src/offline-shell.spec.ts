@@ -4,9 +4,25 @@ interface Manifest {
   icons: { src: string; sizes: string }[];
 }
 
+const signIn = (page: Page) => page.getByRole('heading', { level: 1, name: 'Lists' });
+
+/** Stands in for the settings the deploy adds, so tests do not reach AWS. */
+const stubConfig = (page: Page) =>
+  page.route('/config.json', (route) =>
+    route.fulfill({
+      json: {
+        userPoolId: 'us-east-2_example',
+        userPoolClientId: 'example',
+        authDomain: 'auth.example.com',
+      },
+    }),
+  );
+
 /** Opens the app once online and waits until its service worker has stored the shell. */
 const openOnline = async (page: Page) => {
+  await stubConfig(page);
   await page.goto('/');
+  await expect(signIn(page)).toBeVisible();
   await page.evaluate(() => navigator.serviceWorker.ready);
 };
 
@@ -22,6 +38,7 @@ const expectLogoDrawn = (page: Page) =>
 test.describe('with no signal, after one visit', () => {
   test.beforeEach(async ({ page, context }) => {
     await openOnline(page);
+    await page.unrouteAll();
     await context.setOffline(true);
     // Not stored by the service worker, so this shows the network really is off.
     await expect(page.evaluate(() => fetch('/not-stored.txt'))).rejects.toThrow('Failed to fetch');
@@ -30,19 +47,20 @@ test.describe('with no signal, after one visit', () => {
   test('the app opens', async ({ page }) => {
     await page.reload();
 
-    await expect(page.getByRole('heading', { level: 1, name: 'My Lists' })).toBeVisible();
+    await expect(signIn(page)).toBeVisible();
     await expectLogoDrawn(page);
   });
 
   test('a link into the app opens', async ({ page }) => {
-    await page.goto('/no-such-page');
+    await page.goto('/lists/abc-123');
 
-    await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+    await expect(signIn(page)).toBeVisible();
     await expectLogoDrawn(page);
   });
 });
 
 test('the manifest icons exist at the sizes it gives', async ({ page }) => {
+  await stubConfig(page);
   await page.goto('/');
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');
   const manifest = (await (await page.request.get(href ?? '')).json()) as Manifest;

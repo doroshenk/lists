@@ -20,6 +20,7 @@ const synth = (stage: 'dev' | 'prod') =>
     new WebStack(new App(), `Lists-${stage}-Web`, {
       stage,
       assetPath: fakeBuild(),
+      authRegion: 'us-east-2',
       env: { account: '111111111111', region: 'us-east-1' },
     }),
   );
@@ -202,6 +203,40 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
       SystemMetadata: { 'cache-control': 'no-cache' },
       Exclude: ['assets/*'],
       DistributionPaths: ['/*'],
+    });
+  });
+
+  it("publishes the sign-in settings, read from the auth stack's region on every deploy", () => {
+    const [reader] = Object.values(built.findResources('Custom::AWS')) as {
+      Properties: { Create: unknown; Update: unknown };
+    }[];
+    for (const call of [reader?.Properties.Create, reader?.Properties.Update]) {
+      const text = JSON.stringify(call);
+      expect(text).toContain('/lists/web-config');
+      expect(text).toContain('us-east-2');
+    }
+    expect(JSON.stringify(built.findResources('AWS::IAM::Policy'))).toContain(
+      ':ssm:us-east-2:111111111111:parameter/lists/web-config',
+    );
+    // Part of the never-cached files, so pruning those leaves it alone.
+    built.hasResourceProperties('Custom::CDKBucketDeployment', {
+      SystemMetadata: { 'cache-control': 'no-cache' },
+      SourceMarkers: [{}, Match.objectLike({})],
+      SourceObjectKeys: [Match.anyValue(), Match.anyValue()],
+    });
+  });
+
+  it('lets the app talk to Cognito, and to nothing else', () => {
+    built.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: Match.objectLike({
+        SecurityHeadersConfig: Match.objectLike({
+          ContentSecurityPolicy: Match.objectLike({
+            ContentSecurityPolicy: Match.stringLikeRegexp(
+              `connect-src 'self' https://cognito-idp\\.us-east-2\\.amazonaws\\.com https://doroshenk-lists-${stage}\\.auth\\.us-east-2\\.amazoncognito\\.com;`,
+            ),
+          }),
+        }),
+      }),
     });
   });
 
