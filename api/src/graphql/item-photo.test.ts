@@ -136,6 +136,15 @@ describe('setItemPhoto', () => {
     await expect(set(P1, NOW + 10)).rejects.toThrow('PHOTO_NOT_FOUND');
   });
 
+  it('keeps the photo that is there when it refuses one that never arrived', async () => {
+    uploaded(P1);
+    await set(P1);
+
+    await expect(set(P2, NOW + 1)).rejects.toThrow('PHOTO_NOT_FOUND');
+    expect(await photo()).toBe(P1);
+    expect(inBucket()).toEqual([kept(P1)]);
+  });
+
   it('leaves a photo that someone else put there later, and deletes this one', async () => {
     vi.setSystemTime(NOW + 10);
     uploaded(P2, 'bob');
