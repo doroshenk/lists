@@ -48,7 +48,7 @@ export interface AuthStackProps extends StackProps {
 }
 
 /**
- * Sign-in (docs/plan.md, "Accounts and sign-in"): Google, or a 6-digit code emailed through SES,
+ * Sign-in (docs/plan.md, "Accounts and sign-in"): Google, or an 8-digit code emailed through SES,
  * and no passwords. A session lasts 30 days and is renewed whenever the app refreshes it.
  */
 export class AuthStack extends Stack {
