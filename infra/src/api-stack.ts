@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Fn, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import {
   AuthorizationType,
   Definition,
@@ -7,14 +7,25 @@ import {
   IntrospectionConfig,
   UserPoolDefaultAction,
 } from 'aws-cdk-lib/aws-appsync';
-import type { IUserPool } from 'aws-cdk-lib/aws-cognito';
+import type { IUserPool, IUserPoolClient } from 'aws-cdk-lib/aws-cognito';
 import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
+import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
+import { authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
 
 const repoPath = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
+
+/**
+ * SSM parameter holding the settings the web app needs. None are secret. The web stack is in
+ * another region, so it reads them from here.
+ */
+export const WEB_CONFIG_PARAMETER = '/lists/web-settings';
+
+/** SSM parameter holding the API's host, for the web app's content security policy. */
+export const API_HOST_PARAMETER = '/lists/api-host';
 
 /** Every field api/src/graphql/handler.ts answers. */
 const FIELDS = [
@@ -25,6 +36,7 @@ const FIELDS = [
 export interface ApiStackProps extends StackProps {
   stage: Stage;
   userPool: IUserPool;
+  userPoolClient: IUserPoolClient;
 }
 
 /**
@@ -34,7 +46,7 @@ export interface ApiStackProps extends StackProps {
 export class ApiStack extends Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
-    const { stage, userPool } = props;
+    const { stage, userPool, userPoolClient } = props;
     const isProd = stage === 'prod';
 
     const table = new Table(this, 'Table', {
@@ -72,6 +84,21 @@ export class ApiStack extends Stack {
     const source = api.addLambdaDataSource('ResolverSource', resolver);
     for (const [typeName, fieldName] of FIELDS)
       source.createResolver(`${typeName}${fieldName}`, { typeName, fieldName });
+
+    new StringParameter(this, 'WebConfig', {
+      parameterName: WEB_CONFIG_PARAMETER,
+      stringValue: JSON.stringify({
+        userPoolId: userPool.userPoolId,
+        userPoolClientId: userPoolClient.userPoolClientId,
+        authDomain: authDomain(stage, this.region),
+        graphqlUrl: api.graphqlUrl,
+      }),
+    });
+
+    new StringParameter(this, 'ApiHost', {
+      parameterName: API_HOST_PARAMETER,
+      stringValue: Fn.select(2, Fn.split('/', api.graphqlUrl)),
+    });
 
     new CfnOutput(this, 'GraphqlUrl', { value: api.graphqlUrl });
   }

@@ -25,6 +25,32 @@ const synth = (stage: 'dev' | 'prod') =>
     }),
   );
 
+type Joined = string | { 'Fn::Join': [string, unknown[]] };
+
+/** The content security policy, with VALUE for each part only known when it is deployed. */
+const contentSecurityPolicy = (built: Template): string => {
+  const [policy] = Object.values(built.findResources('AWS::CloudFront::ResponseHeadersPolicy')) as {
+    Properties: {
+      ResponseHeadersPolicyConfig: {
+        SecurityHeadersConfig: { ContentSecurityPolicy: { ContentSecurityPolicy: Joined } };
+      };
+    };
+  }[];
+  const csp =
+    policy?.Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy
+      .ContentSecurityPolicy ?? '';
+  if (typeof csp === 'string') return csp;
+  return csp['Fn::Join'][1].map((part) => (typeof part === 'string' ? part : 'VALUE')).join('');
+};
+
+/** The custom resource that reads an SSM parameter. */
+const readerOf = (built: Template, parameter: string) =>
+  (
+    Object.values(built.findResources('Custom::AWS')) as {
+      Properties: { Create: unknown; Update: unknown };
+    }[]
+  ).find(({ Properties }) => JSON.stringify(Properties.Create).includes(parameter))?.Properties;
+
 interface Statement {
   Effect: string;
   Principal?: unknown;
@@ -161,28 +187,16 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
           ContentTypeOptions: Match.objectLike({ Override: true }),
           FrameOptions: Match.objectLike({ FrameOption: 'DENY' }),
           ReferrerPolicy: Match.objectLike({ ReferrerPolicy: 'strict-origin-when-cross-origin' }),
-          ContentSecurityPolicy: Match.objectLike({
-            ContentSecurityPolicy: Match.stringLikeRegexp("script-src 'self';"),
-          }),
+          ContentSecurityPolicy: Match.objectLike({ Override: true }),
         }),
       }),
     });
   });
 
   it('loads no scripts from anywhere but the site itself', () => {
-    const policy = Object.values(
-      built.findResources('AWS::CloudFront::ResponseHeadersPolicy'),
-    )[0] as {
-      Properties: {
-        ResponseHeadersPolicyConfig: {
-          SecurityHeadersConfig: { ContentSecurityPolicy: { ContentSecurityPolicy: string } };
-        };
-      };
-    };
-    const csp =
-      policy.Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy
-        .ContentSecurityPolicy;
+    const csp = contentSecurityPolicy(built);
 
+    expect(csp).toContain("script-src 'self';");
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");
@@ -206,18 +220,19 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
     });
   });
 
-  it("publishes the sign-in settings, read from the auth stack's region on every deploy", () => {
-    const [reader] = Object.values(built.findResources('Custom::AWS')) as {
-      Properties: { Create: unknown; Update: unknown };
-    }[];
-    for (const call of [reader?.Properties.Create, reader?.Properties.Update]) {
-      const text = JSON.stringify(call);
-      expect(text).toContain('/lists/web-config');
-      expect(text).toContain('us-east-2');
-    }
-    expect(JSON.stringify(built.findResources('AWS::IAM::Policy'))).toContain(
-      ':ssm:us-east-2:111111111111:parameter/lists/web-config',
-    );
+  it.each(['/lists/web-settings', '/lists/api-host'])(
+    "reads %s from the API's region on every deploy",
+    (parameter) => {
+      const reader = readerOf(built, parameter);
+      for (const call of [reader?.Create, reader?.Update])
+        expect(JSON.stringify(call)).toContain('us-east-2');
+      expect(JSON.stringify(built.findResources('AWS::IAM::Policy'))).toContain(
+        `:ssm:us-east-2:111111111111:parameter${parameter}`,
+      );
+    },
+  );
+
+  it('publishes the sign-in settings', () => {
     // Part of the never-cached files, so pruning those leaves it alone.
     built.hasResourceProperties('Custom::CDKBucketDeployment', {
       SystemMetadata: { 'cache-control': 'no-cache' },
@@ -228,10 +243,7 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
 
   it('reads the sign-in settings again on every deploy', () => {
     const readerId = () => {
-      const [reader] = Object.values(synth(stage).findResources('Custom::AWS')) as {
-        Properties: { Update: unknown };
-      }[];
-      return JSON.stringify(reader?.Properties.Update);
+      return JSON.stringify(readerOf(synth(stage), '/lists/web-settings')?.Update);
     };
     vi.spyOn(Date, 'now').mockReturnValue(1);
     const first = readerId();
@@ -242,18 +254,10 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
     expect(second).not.toBe(first);
   }, 60_000);
 
-  it('lets the app talk to Cognito, and to nothing else', () => {
-    built.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
-      ResponseHeadersPolicyConfig: Match.objectLike({
-        SecurityHeadersConfig: Match.objectLike({
-          ContentSecurityPolicy: Match.objectLike({
-            ContentSecurityPolicy: Match.stringLikeRegexp(
-              `connect-src 'self' https://cognito-idp\\.us-east-2\\.amazonaws\\.com https://doroshenk-lists-${stage}\\.auth\\.us-east-2\\.amazoncognito\\.com;`,
-            ),
-          }),
-        }),
-      }),
-    });
+  it('lets the app talk to Cognito and the API, and to nothing else', () => {
+    expect(contentSecurityPolicy(built)).toContain(
+      `connect-src 'self' https://cognito-idp.us-east-2.amazonaws.com https://doroshenk-lists-${stage}.auth.us-east-2.amazoncognito.com https://VALUE;`,
+    );
   });
 
   it('reports the CloudFront hostname, for the DNS record that points at it', () => {

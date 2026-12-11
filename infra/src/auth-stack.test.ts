@@ -1,13 +1,7 @@
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { beforeAll, describe, expect, it } from 'vitest';
-import {
-  AUTH_DOMAIN_PREFIXES,
-  AuthStack,
-  GOOGLE_OAUTH_SECRET,
-  WEB_CONFIG_PARAMETER,
-  authDomain,
-} from './auth-stack';
+import { AUTH_DOMAIN_PREFIXES, AuthStack, GOOGLE_OAUTH_SECRET } from './auth-stack';
 
 const synth = (stage: 'dev' | 'prod') =>
   Template.fromStack(
@@ -43,25 +37,6 @@ describe.each(['dev', 'prod'] as const)('AuthStack (%s)', (stage) => {
       AutoVerifiedAttributes: ['email'],
       Policies: Match.objectLike({
         SignInPolicy: { AllowedFirstAuthFactors: Match.arrayWith(['EMAIL_OTP']) },
-      }),
-    });
-  });
-
-  it('writes down the settings the web app needs, for the web stack to publish', () => {
-    built.hasResourceProperties('AWS::SSM::Parameter', {
-      Name: WEB_CONFIG_PARAMETER,
-      Type: 'String',
-      Value: Match.objectLike({
-        'Fn::Join': [
-          '',
-          [
-            '{"userPoolId":"',
-            { Ref: Match.stringLikeRegexp('^Users') },
-            '","userPoolClientId":"',
-            { Ref: Match.stringLikeRegexp('^UsersWeb') },
-            `","authDomain":"${authDomain(stage, 'us-east-2')}"}`,
-          ],
-        ],
       }),
     });
   });

@@ -26,7 +26,8 @@ import {
 } from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 import { join } from 'node:path';
-import { WEB_CONFIG_PARAMETER, authDomain } from './auth-stack';
+import { API_HOST_PARAMETER, WEB_CONFIG_PARAMETER } from './api-stack';
+import { authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
 
 export const WEB_DOMAINS: Record<Stage, string> = {
@@ -35,14 +36,14 @@ export const WEB_DOMAINS: Record<Stage, string> = {
 };
 
 // Only the app's own files may run. Inline styles are allowed because the theme is a <style>
-// element React renders. Later tickets add the API host to connect-src.
-const contentSecurityPolicy = (signInHosts: string[]) =>
+// element React renders.
+const contentSecurityPolicy = (hosts: string[]) =>
   [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
-    `connect-src 'self' ${signInHosts.join(' ')}`,
+    `connect-src 'self' ${hosts.join(' ')}`,
     "manifest-src 'self'",
     "worker-src 'self'",
     "object-src 'none'",
@@ -67,7 +68,7 @@ export interface WebStackProps extends StackProps {
   stage: Stage;
   /** The built web app, `web/dist`. */
   assetPath: string;
-  /** Where this stage's auth stack is; it must be deployed first. */
+  /** Where this stage's auth and API stacks are; they must be deployed first. */
   authRegion: string;
 }
 
@@ -97,6 +98,29 @@ export class WebStack extends Stack {
       validation: CertificateValidation.fromDns(),
     });
 
+    // Which Cognito pool to sign in to and where the API is, from their region. These are not known
+    // until deploy time, so the id changes on purpose to make every deploy read them again and
+    // pick up a replaced pool. As a result cdk diff always shows these resources changing.
+    const readParameter = (id: string, name: string): string => {
+      const call = {
+        service: 'SSM',
+        action: 'getParameter',
+        parameters: { Name: name },
+        region: props.authRegion,
+        physicalResourceId: PhysicalResourceId.of(Date.now().toString()),
+      };
+      return new AwsCustomResource(this, id, {
+        onCreate: call,
+        onUpdate: call,
+        policy: AwsCustomResourcePolicy.fromSdkCalls({
+          resources: [`arn:aws:ssm:${props.authRegion}:${this.account}:parameter${name}`],
+        }),
+        installLatestAwsSdk: false,
+      }).getResponseField('Parameter.Value');
+    };
+    const config = readParameter('ReadWebConfig', WEB_CONFIG_PARAMETER);
+    const apiHost = readParameter('ReadApiHost', API_HOST_PARAMETER);
+
     const headers = new ResponseHeadersPolicy(this, 'SecurityHeaders', {
       securityHeadersBehavior: {
         strictTransportSecurity: {
@@ -114,6 +138,7 @@ export class WebStack extends Stack {
           contentSecurityPolicy: contentSecurityPolicy([
             `https://cognito-idp.${props.authRegion}.amazonaws.com`,
             `https://${authDomain(props.stage, props.authRegion)}`,
+            `https://${apiHost}`,
           ]),
           override: true,
         },
@@ -145,27 +170,6 @@ export class WebStack extends Stack {
       priceClass: PriceClass.PRICE_CLASS_100,
     });
 
-    // Which Cognito pool to sign in to, from the auth stack's region. They are not known
-    // until deploy time, so the id changes on purpose to make every deploy read them again and
-    // pick up a replaced pool. As a result cdk diff always shows this resource changing.
-    const readConfig = {
-      service: 'SSM',
-      action: 'getParameter',
-      parameters: { Name: WEB_CONFIG_PARAMETER },
-      region: props.authRegion,
-      physicalResourceId: PhysicalResourceId.of(Date.now().toString()),
-    };
-    const config = new AwsCustomResource(this, 'ReadWebConfig', {
-      onCreate: readConfig,
-      onUpdate: readConfig,
-      policy: AwsCustomResourcePolicy.fromSdkCalls({
-        resources: [
-          `arn:aws:ssm:${props.authRegion}:${this.account}:parameter${WEB_CONFIG_PARAMETER}`,
-        ],
-      }),
-      installLatestAwsSdk: false,
-    });
-
     // Vite puts its build files in assets/ with their content in their names, so they can be
     // cached for good. Old ones are kept, so a page still open on the last build can load them.
     const hashed = new BucketDeployment(this, 'HashedFiles', {
@@ -184,7 +188,7 @@ export class WebStack extends Stack {
     const named = new BucketDeployment(this, 'NamedFiles', {
       sources: [
         Source.asset(props.assetPath, { exclude: ['assets'] }),
-        Source.data('config.json', config.getResponseField('Parameter.Value')),
+        Source.data('config.json', config),
       ],
       destinationBucket: bucket,
       exclude: ['assets/*'],

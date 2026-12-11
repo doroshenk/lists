@@ -1,8 +1,9 @@
-/** Which Cognito pool to sign in to. Each deploy writes it to /config.json (infra's WebStack). */
+/** Which Cognito pool to sign in to, and where the API is. Each deploy writes it to /config.json (infra's WebStack). */
 export interface AuthConfig {
   userPoolId: string;
   userPoolClientId: string;
   authDomain: string;
+  graphqlUrl: string;
 }
 
 const STORAGE_KEY = 'lists-config';
@@ -16,31 +17,37 @@ export async function loadConfig(
 ): Promise<AuthConfig> {
   const fresh = fetchConfig(fetcher);
   const saved = readSaved();
-  if (!saved) return fresh;
-  fresh.catch(() => undefined);
-  return saved;
+  if (isComplete(saved)) {
+    fresh.catch(() => undefined);
+    return saved;
+  }
+  // An older version of the app saved fewer settings. They still open it when there is no signal.
+  return isUsable(saved) ? fresh.catch(() => ({ graphqlUrl: '', ...saved })) : fresh;
 }
 
 async function fetchConfig(fetcher: (url: string) => Promise<Response>): Promise<AuthConfig> {
   const response = await fetcher('/config.json');
   const config: unknown = response.ok ? await response.json() : undefined;
-  if (!isConfig(config)) throw new Error('Could not read config.json');
+  if (!isComplete(config)) throw new Error('Could not read config.json');
   localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
   return config;
 }
 
-function readSaved(): AuthConfig | undefined {
+function readSaved(): unknown {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-    return isConfig(saved) ? saved : undefined;
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as unknown;
   } catch {
     return undefined;
   }
 }
 
-const isConfig = (value: unknown): value is AuthConfig =>
+const hasText = (value: unknown, keys: string[]): boolean =>
   typeof value === 'object' &&
   value !== null &&
-  ['userPoolId', 'userPoolClientId', 'authDomain'].every(
-    (key) => typeof (value as Record<string, unknown>)[key] === 'string',
-  );
+  keys.every((key) => typeof (value as Record<string, unknown>)[key] === 'string');
+
+const isUsable = (value: unknown): value is Omit<AuthConfig, 'graphqlUrl'> =>
+  hasText(value, ['userPoolId', 'userPoolClientId', 'authDomain']);
+
+const isComplete = (value: unknown): value is AuthConfig =>
+  isUsable(value) && hasText(value, ['graphqlUrl']);

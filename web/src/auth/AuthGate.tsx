@@ -1,17 +1,26 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AuthClient, StartResult } from './client';
 import { SignInScreen } from './SignInScreen';
-import { signInCss } from './sign-in-css';
+import { entryCss } from '../entry-css';
+
+interface AuthGateProps {
+  auth: AuthClient;
+  /** Called when the app opens and nobody is signed in. */
+  onSignedOut: () => void;
+  children: ReactNode;
+}
 
 /** Shows the app to someone signed in, and the sign-in screen to everyone else. */
-export function AuthGate({ auth, children }: { auth: AuthClient; children: ReactNode }) {
+export function AuthGate({ auth, onSignedOut, children }: AuthGateProps) {
   const [state, setState] = useState<StartResult | 'starting' | 'failed'>('starting');
 
   useEffect(() => {
     if (state !== 'starting') return;
     let gone = false;
     const show = (next: StartResult | 'failed') => {
-      if (!gone) setState(next);
+      if (gone) return;
+      if (next === 'signed-out' || next === 'google-failed') onSignedOut();
+      setState(next);
     };
     auth.start().then(show, () => {
       show('failed');
@@ -19,7 +28,7 @@ export function AuthGate({ auth, children }: { auth: AuthClient; children: React
     return () => {
       gone = true;
     };
-  }, [auth, state]);
+  }, [auth, onSignedOut, state]);
 
   switch (state) {
     case 'signed-in':
@@ -29,8 +38,8 @@ export function AuthGate({ auth, children }: { auth: AuthClient; children: React
       return null;
     case 'failed':
       return (
-        <div className="sign-in">
-          <style>{signInCss}</style>
+        <div className="entry">
+          <style>{entryCss}</style>
           <main>
             <p role="alert" className="problem">
               Lists could not start. Check your connection.

@@ -6,6 +6,7 @@ const config = {
   userPoolId: 'us-east-2_example',
   userPoolClientId: 'client',
   authDomain: 'auth.example.com',
+  graphqlUrl: 'https://api.example.com/graphql',
 };
 
 const answering = (body: unknown, init?: ResponseInit) =>
@@ -50,6 +51,18 @@ describe('loadConfig', () => {
   ])('refuses %s, and does not save it', async (_, fetcher) => {
     await expect(loadConfig(fetcher)).rejects.toThrow('config.json');
     await expect(loadConfig(offline())).rejects.toThrow('Failed to fetch');
+  });
+
+  it('gets by with a copy an older version saved, with no signal', async () => {
+    const older = {
+      userPoolId: config.userPoolId,
+      userPoolClientId: config.userPoolClientId,
+      authDomain: config.authDomain,
+    };
+    localStorage.setItem('lists-config', JSON.stringify(older));
+
+    expect(await loadConfig(offline())).toEqual({ ...older, graphqlUrl: '' });
+    expect(await loadConfig(answering(config))).toEqual(config);
   });
 
   it('ignores a damaged saved copy', async () => {
