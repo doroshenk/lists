@@ -3,6 +3,7 @@ import { useProfile } from '../first-run/profile-context';
 import type { ItemsClient } from '../items/items';
 import type { ListsClient } from '../lists/lists';
 import { eraseMarked } from '../store/erase';
+import { keepStorage } from '../store/keep-storage';
 import { openStore } from '../store/store';
 import { keptLists } from './kept-lists';
 import { createSync } from './sync';
@@ -30,6 +31,7 @@ export function SyncGate({ lists, items, children }: SyncGateProps) {
     document.addEventListener('visibilitychange', onVisible);
     // There may be changes from the last time the app was open.
     sync.wake();
+    void keepStorage();
     setOpen({ store, sync, lists: keptLists({ store, sync, lists }) });
     return () => {
       window.removeEventListener('online', sync.wake);

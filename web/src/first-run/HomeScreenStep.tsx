@@ -66,14 +66,21 @@ const GUIDES: Record<PhoneType, Guide> = {
 };
 
 /** How to put the app on the home screen. Encouraged, never required. */
-export function HomeScreenStep({ onDone }: { onDone: () => void }) {
+export function HomeScreenStep({
+  stepLabel,
+  onDone,
+}: {
+  /** Such as "Step 2 of 2". */
+  stepLabel?: string;
+  onDone: () => void;
+}) {
   const [phone, setPhone] = useState(() => phoneType());
 
   return (
     <div className="entry">
       <style>{entryCss}</style>
       <main className="step">
-        <p className="step-label">Step 2 of 2</p>
+        {stepLabel && <p className="step-label">{stepLabel}</p>}
         <h1>Add Lists to your Home Screen</h1>
         <p className="intro">
           This turns on notifications and keeps your lists on your phone when you have no signal.

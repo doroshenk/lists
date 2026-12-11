@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useProfile, type ProfileInApp } from '../first-run/profile-context';
+import { InstallBanner } from '../install/InstallBanner';
 import { arrange } from '../items/arrange';
 import type { LiveClient } from '../live/live';
 import type { OpenList } from '../store/store';
@@ -75,6 +76,7 @@ export function MyListsScreen({ live }: MyListsScreenProps) {
           </svg>
         </Link>
       </PageHeader>
+      <InstallBanner />
       {failed && (
         <div className="message">
           <p role="alert">Your lists could not be loaded. Check your connection.</p>

@@ -4,6 +4,10 @@ export type PhoneType = 'iphone' | 'android';
 export const phoneType = (userAgent = navigator.userAgent): PhoneType =>
   /android/i.test(userAgent) ? 'android' : 'iphone';
 
+/** Whether this is a phone, rather than a computer. */
+export const isPhone = (userAgent = navigator.userAgent): boolean =>
+  /iphone|ipad|android/i.test(userAgent);
+
 /** Whether the app was opened from a home screen rather than in a browser tab. */
 export const isInstalled = (): boolean =>
   matchMedia('(display-mode: standalone)').matches ||
