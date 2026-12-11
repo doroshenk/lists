@@ -24,9 +24,16 @@ const open = (parts: Partial<InvitesClient> = {}) => {
   const user = userEvent.setup();
   const invites = fakeInvites(parts);
   const onGone = vi.fn();
-  render(<InviteSomeone invites={invites} list={GROCERIES} onGone={onGone} />);
+  const onInvited = vi.fn();
+  const withRevoked = (revoked: string[]) => (
+    <InviteSomeone {...{ invites, onGone, onInvited, revoked }} list={GROCERIES} />
+  );
+  const { rerender } = render(withRevoked([]));
+  const revoke = (id: string) => {
+    rerender(withRevoked([id]));
+  };
   const press = (name: string) => user.click(screen.getByRole('button', { name }));
-  return { ...invites, onGone, invite: () => press('Invite someone'), press };
+  return { ...invites, revoke, onGone, onInvited, invite: () => press('Invite someone'), press };
 };
 const link = () => screen.queryByLabelText('Invite link');
 const fails = (code: string) => () => Promise.reject(new ApiProblem(code));
@@ -86,6 +93,26 @@ describe('inviting someone', () => {
 
     expect(create).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('Link copied.')).toBeNull();
+  });
+
+  it('says when there is a new invite', async () => {
+    const { invite, onInvited } = open();
+    await invite();
+
+    expect(onInvited).toHaveBeenCalledOnce();
+  });
+
+  it('forgets the link if it is revoked', async () => {
+    set('share', undefined);
+    const { create, invite, revoke } = open();
+    await invite();
+    revoke('another-invite');
+    expect(link()).toBeInTheDocument();
+    revoke('invite-2');
+    expect(link()).toBeNull();
+    await invite();
+
+    expect(create).toHaveBeenCalledTimes(2);
   });
 
   it('selects the link when it cannot copy it', async () => {

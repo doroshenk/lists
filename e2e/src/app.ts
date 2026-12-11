@@ -134,7 +134,7 @@ interface PretendList {
   role: 'owner' | 'member';
   activeCount: number;
   starredCount: number;
-  members: { id: string; displayName: string | null; role: 'owner' | 'member' }[];
+  members: { id: string; displayName: string | null; role: 'owner' | 'member'; joinedAt: number }[];
 }
 
 interface PretendField {
@@ -171,7 +171,7 @@ type PretendApi = Record<string, (variables: Variables) => unknown>;
 /** The API, for someone with one list. */
 function pretendApi(displayName: string | null): PretendApi {
   const profile = { id: USER, displayName };
-  const me = () => ({ ...profile, role: 'owner' as const });
+  const me = () => ({ ...profile, role: 'owner' as const, joinedAt: Date.UTC(2030, 0, 1) });
   const lists: PretendList[] = [
     {
       id: '11111111-1111-4111-8111-111111111111',
@@ -182,11 +182,21 @@ function pretendApi(displayName: string | null): PretendApi {
       starredCount: 2,
       members: [
         me(),
-        { id: 'user-2', displayName: 'Sam Jones', role: 'member' },
-        { id: 'user-3', displayName: 'Mo', role: 'member' },
+        { id: 'user-2', displayName: 'Sam Jones', role: 'member', joinedAt: Date.UTC(2030, 10, 2) },
+        { id: 'user-3', displayName: 'Mo', role: 'member', joinedAt: Date.UTC(2030, 10, 3) },
       ],
     },
   ];
+
+  const pending: { id: string; sentByName: string | null; sentByMe: boolean; expiresAt: number }[] =
+    [
+      {
+        id: 'invite-1',
+        sentByName: 'Sam Jones',
+        sentByMe: false,
+        expiresAt: COSTCO_INVITE.expiresAt,
+      },
+    ];
 
   const findList = ({ listId }: Variables): PretendList => {
     const list = lists.find(({ id }) => id === listId);
@@ -262,7 +272,40 @@ function pretendApi(displayName: string | null): PretendApi {
       lists.splice(lists.indexOf(findList(variables)), 1);
       return variables.listId;
     },
-    createInvite: () => ({ token: 'a-token' }),
+    invites: () => pending,
+    createInvite: () => {
+      const id = `invite-${String(pending.length + 1)}`;
+      pending.push({
+        id,
+        sentByName: displayName,
+        sentByMe: true,
+        expiresAt: COSTCO_INVITE.expiresAt,
+      });
+      return { token: 'a-token', invite: { id } };
+    },
+    revokeInvite: (variables) => {
+      pending.splice(
+        pending.findIndex(({ id }) => id === variables.inviteId),
+        1,
+      );
+      return variables.inviteId;
+    },
+    removeMember: (variables) => {
+      const list = findList(variables);
+      list.members = list.members.filter(({ id }) => id !== variables.memberId);
+      return variables.memberId;
+    },
+    leaveList: (variables) => {
+      lists.splice(lists.indexOf(findList(variables)), 1);
+      return variables.listId;
+    },
+    transferOwnership: (variables) => {
+      const list = findList(variables);
+      list.role = 'member';
+      for (const member of list.members)
+        member.role = member.id === variables.memberId ? 'owner' : 'member';
+      return list;
+    },
     invite: () => ({
       ...COSTCO_INVITE,
       members: [{ ...me(), id: 'user-2', displayName: 'Sam Jones' }],

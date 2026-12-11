@@ -242,9 +242,9 @@ describe('readInvite', () => {
       icon: '🛒',
       activeCount: 0,
       members: [
-        { id: 'ann', displayName: 'Ann', role: 'owner' },
-        { id: 'bob', displayName: 'Bob', role: 'member' },
-        { id: 'cat', displayName: 'Cat', role: 'member' },
+        { id: 'ann', displayName: 'Ann', role: 'owner', joinedAt: NOW },
+        { id: 'bob', displayName: 'Bob', role: 'member', joinedAt: 5 },
+        { id: 'cat', displayName: 'Cat', role: 'member', joinedAt: 5 },
       ],
       sentByName: 'Bob',
       expiresAt: NOW + 7 * DAY,

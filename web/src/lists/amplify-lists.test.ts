@@ -44,6 +44,33 @@ describe('amplifyLists', () => {
     });
   });
 
+  it('removes someone', async () => {
+    graphql.mockResolvedValue({ removeMember: 'u2' });
+    await amplifyLists.removeMember('l1', 'u2');
+
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('removeMember('), {
+      listId: 'l1',
+      memberId: 'u2',
+    });
+  });
+
+  it('leaves a list', async () => {
+    graphql.mockResolvedValue({ leaveList: 'l1' });
+    await amplifyLists.leave('l1');
+
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('leaveList('), { listId: 'l1' });
+  });
+
+  it('gives a list away', async () => {
+    graphql.mockResolvedValue({ transferOwnership: GROCERIES });
+
+    expect(await amplifyLists.transfer('l1', 'u2')).toEqual(GROCERIES);
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('transferOwnership('), {
+      listId: 'l1',
+      memberId: 'u2',
+    });
+  });
+
   it('deletes a list', async () => {
     graphql.mockResolvedValue({ deleteList: 'l1' });
     await amplifyLists.remove('l1');

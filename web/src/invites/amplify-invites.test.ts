@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GROCERIES } from '../lists/fake-lists';
 import { amplifyInvites } from './amplify-invites';
-import { COSTCO } from './fake-invites';
+import { COSTCO, PENDING } from './fake-invites';
 
 const graphql = vi.hoisted(() => vi.fn());
 vi.mock('../api/graphql', () => ({ graphql }));
@@ -12,11 +12,28 @@ beforeEach(() => {
 
 describe('amplifyInvites', () => {
   it('makes an invite', async () => {
-    graphql.mockResolvedValue({ createInvite: { token: 't' } });
+    graphql.mockResolvedValue({ createInvite: { token: 't', invite: { id: 'i' } } });
 
-    expect(await amplifyInvites.create('l1')).toBe('t');
+    expect(await amplifyInvites.create('l1')).toEqual({ id: 'i', token: 't' });
     expect(graphql).toHaveBeenCalledWith(expect.stringContaining('createInvite('), {
       listId: 'l1',
+    });
+  });
+
+  it('finds the invites nobody has answered', async () => {
+    graphql.mockResolvedValue({ invites: [PENDING] });
+
+    expect(await amplifyInvites.pending('l1')).toEqual([PENDING]);
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('invites('), { listId: 'l1' });
+  });
+
+  it('revokes an invite', async () => {
+    graphql.mockResolvedValue({ revokeInvite: 'i' });
+    await amplifyInvites.revoke('l1', 'i');
+
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('revokeInvite('), {
+      listId: 'l1',
+      inviteId: 'i',
     });
   });
 

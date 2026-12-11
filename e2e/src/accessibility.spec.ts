@@ -53,6 +53,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('radio', { name: 'Box' })).toBeVisible();
       await expectAccessible(page);
 
+      await page.getByRole('button', { name: 'Transfer ownership' }).click();
+      await expect(page.getByText('Pending invite link')).toBeVisible();
+      await expectAccessible(page);
+
       await page.getByRole('button', { name: 'Delete list' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await expectAccessible(page);
