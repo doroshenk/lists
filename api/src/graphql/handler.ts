@@ -2,6 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { Db } from './db';
 import { UserError } from './errors';
+import { createList, deleteList, listMine, renameList, setListIcon, type NewList } from './lists';
 import { getMe, updateDisplayName } from './profile';
 
 /** The parts of an AppSync request the resolvers use. */
@@ -20,6 +21,26 @@ const resolvers = new Map<string, Resolver>([
     'Mutation.updateDisplayName',
     (db, userId, args) =>
       updateDisplayName(db, userId, (args as { displayName: string }).displayName),
+  ],
+  ['Query.lists', (db, userId) => listMine(db, userId)],
+  ['Mutation.createList', (db, userId, args) => createList(db, userId, args as NewList)],
+  [
+    'Mutation.renameList',
+    (db, userId, args) => {
+      const { listId, name } = args as { listId: string; name: string };
+      return renameList(db, userId, listId, name);
+    },
+  ],
+  [
+    'Mutation.setListIcon',
+    (db, userId, args) => {
+      const { listId, icon } = args as { listId: string; icon: string };
+      return setListIcon(db, userId, listId, icon);
+    },
+  ],
+  [
+    'Mutation.deleteList',
+    (db, userId, args) => deleteList(db, userId, (args as { listId: string }).listId),
   ],
 ]);
 

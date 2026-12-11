@@ -13,13 +13,13 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Profile | `USER#<user>` | `PROFILE` | | | `displayName`, `listCount` | |
 | Phone for push | `USER#<user>` | `PUSH#<phone>` | | | push subscription | |
 | Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
-| List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `memberCount`, `activeCount`, `starredCount` | |
+| List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
 | Item | `LIST#<list>` | `ITEM#<item>` | | | `created`, `fields`, `deleted`, `checkedBy` | see below |
 | Invite | `INVITE#<token hash>` | `INVITE` | `LIST#<list>` | `INVITE#<token hash>` | `sentBy`, `createdAt` | 7 days |
 
 - `<user>` is the person's Cognito id (`sub`). `<list>` and `<item>` are random ids. The app makes
-  item ids itself, so it can add items with no signal.
+  them itself, so it can add things with no signal, and send them again if no answer came.
 - An item's `created` and `fields` are `ItemState` from `shared/src/merge.ts`: each field keeps
   when it was last changed and by whom.
 - Nobody's email is in the table.
@@ -66,7 +66,7 @@ item that has gone.
 | Show a list's pending invites | Query `gsi1` for `LIST#<list>`, `sk` beginning `INVITE#` |
 | Find someone's invites, when deleting their account | As above, for each list they are on, keeping the ones they sent |
 | Name who added an item | Get their profile. If there is none, they are a "Former member" |
-| Delete a list | Delete its `META` row first, which stops new items, members and invites; then query and delete everything in `LIST#<list>`, and its invites |
+| Delete a list | Delete its `META` row first, which stops new items, members and invites; then query and delete everything in `LIST#<list>`, and its invites. The owner's member row goes last, so that they can try again if it stops half way |
 
 ## Limits
 

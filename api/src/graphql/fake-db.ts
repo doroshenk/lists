@@ -9,9 +9,7 @@ import {
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
-import type { Db } from './db';
-
-export type Row = Record<string, unknown>;
+import type { Db, Row } from './db';
 
 interface Expressions {
   ConditionExpression?: string | undefined;
@@ -248,7 +246,9 @@ class Reader {
         return known && (left as string) >= right;
       case 'BETWEEN': {
         this.skip('AND');
-        return known && (left as string) >= right && (left as string) <= (this.value() as string);
+        // Read even when the first half is false, so that nothing is left over.
+        const last = this.value() as string;
+        return known && (left as string) >= right && (left as string) <= last;
       }
       default:
         throw new Error(`FakeDb has no ${operator}`);
