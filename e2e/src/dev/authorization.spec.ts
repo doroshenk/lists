@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { subscribe } from './live';
 import { joinTestList, TEST_LIST_ID, userId } from './test-member';
 import { ask, getTestUser, type TestUser } from './test-user';
 
@@ -34,6 +35,10 @@ const operations = {
     `mutation { transferOwnership(${list}, memberId: "${userId(owner)}") { id } }`,
   deleteList: () => `mutation { deleteList(${list}) }`,
 };
+
+/** These have tests of their own. */
+const LIVE = ['listChanged', 'publishListChange', 'publishRemoval'];
+const listChanged = `subscription { listChanged(${list}) { listId } }`;
 
 /** Every operation on an invite. Whoever has its link may use it, so these go by the token alone. */
 const inviteOperations = {
@@ -103,7 +108,7 @@ test('every operation on a list is tested here', () => {
   const schema = readFileSync(new URL('../../../api/schema.graphql', import.meta.url), 'utf8');
   const names = [...schema.matchAll(/^ {2}(\w+)\([^)]*\blistId:/gm)].map(([, name]) => name);
 
-  expect(names.sort()).toEqual(Object.keys(operations).sort());
+  expect(names.sort()).toEqual([...Object.keys(operations), ...LIVE].sort());
 });
 
 test('someone who is not on a list is denied everything, and told nothing', async () => {
@@ -125,6 +130,31 @@ test('someone who is not signed in is denied everything', async () => {
     expect((await post(owner.graphqlUrl, query())).status, name).toBe(401);
 
   expect(await testList()).toEqual(before);
+});
+
+test('only someone on a list hears when it changes, and only that it did', async () => {
+  await expect(subscribe(stranger, listChanged)).rejects.toThrow('LIST_NOT_FOUND');
+  await expect(subscribe({ ...stranger, accessToken: 'nobody' }, listChanged)).rejects.toThrow(
+    'Unauthorized',
+  );
+
+  const { heard, close } = await subscribe(member, listChanged);
+  await ask(owner, `mutation { renameList(${list}, name: "Test") { id } }`);
+  await expect
+    .poll(() => heard, { timeout: 10_000 })
+    .toContainEqual({
+      listChanged: { listId: TEST_LIST_ID },
+    });
+  close();
+});
+
+test('nobody can say that a list changed but the API itself', async () => {
+  for (const user of [owner, member, stranger])
+    for (const mutation of [
+      `publishListChange(${list}) { listId }`,
+      `publishRemoval(${list}, userId: "${userId(owner)}") { listId }`,
+    ])
+      expect(await problemWith(user, `mutation { ${mutation} }`)).toContain('Not Authorized');
 });
 
 test('every operation on an invite is tested here', () => {
@@ -192,6 +222,7 @@ test('an invite lets one person in, once', async () => {
 });
 
 test('someone removed from a list is denied everything, and cannot let themselves back in', async () => {
+  const { heard, close } = await subscribe(stranger, listChanged);
   const { createInvite } = await ask(stranger, operations.createInvite());
   const { token } = createInvite as { token: string };
   await ask(owner, `mutation { removeMember(${list}, memberId: "${userId(stranger)}") }`);
@@ -201,6 +232,17 @@ test('someone removed from a list is denied everything, and cannot let themselve
   expect(await problemWith(stranger, inviteOperations.acceptInvite(token))).toBe(
     'INVITE_NOT_FOUND',
   );
+
+  // Even a subscription they already had open ends.
+  const toMember = await subscribe(member, listChanged);
+  await expect(async () => {
+    const before = { stranger: heard.length, member: toMember.heard.length };
+    await ask(owner, `mutation { renameList(${list}, name: "Test") { id } }`);
+    await expect.poll(() => toMember.heard.length).toBeGreaterThan(before.member);
+    expect(heard.length).toBe(before.stranger);
+  }).toPass({ timeout: 20_000 });
+  toMember.close();
+  close();
 });
 
 test('a member can do everything but delete the list, remove people or give it away', async () => {

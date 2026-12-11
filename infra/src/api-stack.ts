@@ -2,7 +2,9 @@ import { fileURLToPath } from 'node:url';
 import { CfnOutput, Duration, Fn, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import {
   AuthorizationType,
+  Code,
   Definition,
+  FunctionRuntime,
   GraphqlApi,
   IntrospectionConfig,
   UserPoolDefaultAction,
@@ -10,7 +12,8 @@ import {
 import type { IUserPool, IUserPoolClient } from 'aws-cdk-lib/aws-cognito';
 import { AttributeType, BillingMode, StreamViewType, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
-import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
+import { Architecture, Runtime, StartingPosition } from 'aws-cdk-lib/aws-lambda';
+import { DynamoEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
@@ -126,6 +129,8 @@ export class ApiStack extends Stack {
           authorizationType: AuthorizationType.USER_POOL,
           userPoolConfig: { userPool, defaultAction: UserPoolDefaultAction.ALLOW },
         },
+        // Only for what the schema marks @aws_iam.
+        additionalAuthorizationModes: [{ authorizationType: AuthorizationType.IAM }],
       },
       introspectionConfig: IntrospectionConfig.DISABLED,
       queryDepthLimit: 5,
@@ -133,6 +138,82 @@ export class ApiStack extends Stack {
     const source = api.addLambdaDataSource('ResolverSource', resolver);
     for (const [typeName, fieldName] of FIELDS)
       source.createResolver(`${typeName}${fieldName}`, { typeName, fieldName });
+
+    // The function checks that they are on the list. If they are taken off it later, the second
+    // resolver below ends the subscription.
+    source.createResolver('SubscriptionlistChanged', {
+      typeName: 'Subscription',
+      fieldName: 'listChanged',
+      runtime: FunctionRuntime.JS_1_0_0,
+      code: Code.fromInline(`
+        import { extensions, util } from '@aws-appsync/utils';
+        export function request(ctx) {
+          const { info, args, identity } = ctx;
+          return {
+            operation: 'Invoke',
+            payload: {
+              info: { parentTypeName: info.parentTypeName, fieldName: info.fieldName },
+              arguments: args,
+              identity,
+            },
+          };
+        }
+        export function response(ctx) {
+          if (ctx.error) util.error(ctx.error.message, ctx.error.type);
+          const who = { listId: { eq: ctx.args.listId }, userId: { eq: ctx.identity.sub } };
+          extensions.setSubscriptionInvalidationFilter(util.transform.toSubscriptionFilter(who));
+          return ctx.result;
+        }
+      `),
+    });
+
+    // Passing something on to subscribers needs nothing but the thing itself.
+    const publishing = api.addNoneDataSource('PublishSource');
+    publishing.createResolver('MutationpublishListChange', {
+      typeName: 'Mutation',
+      fieldName: 'publishListChange',
+      runtime: FunctionRuntime.JS_1_0_0,
+      code: Code.fromInline(`
+        export function request(ctx) { return { payload: ctx.args }; }
+        export function response(ctx) { return ctx.result; }
+      `),
+    });
+    publishing.createResolver('MutationpublishRemoval', {
+      typeName: 'Mutation',
+      fieldName: 'publishRemoval',
+      runtime: FunctionRuntime.JS_1_0_0,
+      code: Code.fromInline(`
+        import { extensions } from '@aws-appsync/utils';
+        export function request(ctx) { return { payload: ctx.args }; }
+        export function response(ctx) {
+          const { listId, userId } = ctx.args;
+          extensions.invalidateSubscriptions({
+            subscriptionField: 'listChanged',
+            payload: { listId, userId },
+          });
+          return ctx.result;
+        }
+      `),
+    });
+    const publisher = new NodejsFunction(this, 'Publisher', {
+      entry: repoPath('api/src/live/handler.ts'),
+      depsLockFilePath: repoPath('pnpm-lock.yaml'),
+      runtime: Runtime.NODEJS_22_X,
+      architecture: Architecture.ARM_64,
+      memorySize: 256,
+      timeout: Duration.seconds(10),
+      bundling: { minify: true, sourceMap: true },
+      environment: { GRAPHQL_URL: api.graphqlUrl },
+    });
+    publisher.addEventSource(
+      new DynamoEventSource(table, {
+        startingPosition: StartingPosition.LATEST,
+        // The app catches up whenever it loads a list, so old news is not worth telling.
+        maxRecordAge: Duration.minutes(1),
+        retryAttempts: 3,
+      }),
+    );
+    api.grantMutation(publisher, 'publishListChange', 'publishRemoval');
 
     new StringParameter(this, 'WebConfig', {
       parameterName: WEB_CONFIG_PARAMETER,

@@ -1,5 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { allow } from './access';
 import type { Db } from './db';
 import { UserError } from './errors';
 import {
@@ -100,6 +101,13 @@ const resolvers = new Map<string, Resolver>([
     'Mutation.transferOwnership',
     (db, userId, args) =>
       transferOwnership(db, userId, args as { listId: string; memberId: string }),
+  ],
+  [
+    'Subscription.listChanged',
+    async (db, userId, args) => {
+      await allow(db, userId, (args as { listId: string }).listId);
+      return null;
+    },
   ],
   [
     'Mutation.revokeInvite',

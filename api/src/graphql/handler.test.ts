@@ -109,6 +109,17 @@ describe('GraphQL handler', () => {
     expect(await send('leaveList', { listId }, 'u1')).toBe(listId);
   });
 
+  it('lets only people on a list hear about changes to it', async () => {
+    const handler = makeHandler(new FakeDb());
+    const listId = '00000000-0000-4000-8000-000000000001';
+    await handler(request('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' }));
+
+    expect(await handler(request('Subscription', 'listChanged', { listId }))).toBeNull();
+    await expect(handler(request('Subscription', 'listChanged', { listId }, 'u2'))).rejects.toThrow(
+      'LIST_NOT_FOUND',
+    );
+  });
+
   it.each([
     ['nobody', null],
     ['an empty id', { sub: '' }],

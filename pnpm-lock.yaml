@@ -44,6 +44,9 @@ importers:
 
   api:
     dependencies:
+      '@aws-crypto/sha256-js':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@aws-sdk/client-cognito-identity-provider':
         specifier: ^3.1189.0
         version: 3.1189.0
@@ -56,6 +59,9 @@ importers:
       '@lists/shared':
         specifier: workspace:*
         version: link:../shared
+      '@smithy/signature-v4':
+        specifier: ^5.7.6
+        version: 5.7.6
     devDependencies:
       '@types/aws-lambda':
         specifier: ^8.10.165
@@ -237,8 +243,15 @@ packages:
     resolution: {integrity: sha512-FFQQyu7edu4ufvIZ+OadFpHHOt+eSTBaYaki44c+akjg7qZg9oOQeLlk77F6tSYqjDAFClrHJk9tMf0HdVyOvA==}
     engines: {node: '>=16.0.0'}
 
+  '@aws-crypto/sha256-js@6.0.0':
+    resolution: {integrity: sha512-OkMz31HGwi8mWOLZ7NAS0ehQuzzLRKqa+FXtabXDX1Z/0M8mtGV+ifwGwO2JVDSjHig6HXYHhS4wdSVrvhgrdg==}
+    engines: {node: '>=18.0.0'}
+
   '@aws-crypto/util@5.2.0':
     resolution: {integrity: sha512-4RkU9EsI6ZpBve5fseQlGNUWKMa1RLPQ1dnjnQoe07ldfIzcsGb5hC5W0Dm7u423KWzawlrpbjXBrXCEv9zazQ==}
+
+  '@aws-crypto/util@6.0.0':
+    resolution: {integrity: sha512-Ijz9wtCekV9jPJSbo89qQBmXWKO8ZqnV85R60ODaov1mNEnZFUwA24Ew7ZpA0jgdQTQ9jOnJJrVkNkc2EOJRHA==}
 
   '@aws-sdk/client-cognito-identity-provider@3.1189.0':
     resolution: {integrity: sha512-6rHhADWMgtQvN2SAp7WabtivVx0ptBuzdP7W9VQNBT7qy5MN6A+S12BVJJtifQAk0uYSEYnSQYcPDAjbGMp/Tw==}
@@ -333,6 +346,10 @@ packages:
   '@aws-sdk/token-providers@3.1188.0':
     resolution: {integrity: sha512-7E9voWpeCvUhMQpXWaaiLcBBosZQ70RTfktefD0gWE1RvP7qtAMTz7oN23BMI73T7uy8n7CI61X97PNgGdlRtQ==}
     engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/types@3.413.0':
+    resolution: {integrity: sha512-j1xib0f/TazIFc5ySIKOlT1ujntRbaoG4LJFeEezz4ji03/wSJMI8Vi4KjzpBp8J1tTu0oRDnsxRIGixsUBeYQ==}
+    engines: {node: '>=14.0.0'}
 
   '@aws-sdk/types@3.975.2':
     resolution: {integrity: sha512-i5x3rnVFwM3ILVRDwCYDEFME/ij1peaqXyS0QiQprTMlUSkjIDp/YQ54KvUkKSjowovJstHVkqafog25RzfTTg==}
@@ -1508,6 +1525,10 @@ packages:
   '@smithy/util-utf8@3.0.0':
     resolution: {integrity: sha512-rUeT12bxFnplYDe815GXbq/oixEGHfRFFtcTF3YdDi/JaENIM6aSYYLJydG83UNzLXeRI5K8abYd/8Sp/QM0kA==}
     engines: {node: '>=16.0.0'}
+
+  '@smithy/util-utf8@4.5.2':
+    resolution: {integrity: sha512-7wNWV7SugHpcMA7uzEawJNpE0GrasXM7a9E+1+Wm6NxVuDClESac/AKt+G7jMZNUz5vBLWqKlqVV7Sv7AtUr6Q==}
+    engines: {node: '>=18.0.0'}
 
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
@@ -3138,6 +3159,9 @@ packages:
     peerDependencies:
       typescript: '>=4.8.4'
 
+  tslib@2.6.3:
+    resolution: {integrity: sha512-xNvxJEOUiWPGhUuUdQgAJPKOOJfGnIyKySOc09XkKsgdUV/3E2zvwZYdejjmRgPCgcym1juLH3226yA7sEFJKQ==}
+
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
@@ -3571,11 +3595,23 @@ snapshots:
       '@aws-sdk/types': 3.975.2
       tslib: 2.9.1
 
+  '@aws-crypto/sha256-js@6.0.0':
+    dependencies:
+      '@aws-crypto/util': 6.0.0
+      '@aws-sdk/types': 3.413.0
+      tslib: 2.6.3
+
   '@aws-crypto/util@5.2.0':
     dependencies:
       '@aws-sdk/types': 3.975.2
       '@smithy/util-utf8': 2.3.0
       tslib: 2.9.1
+
+  '@aws-crypto/util@6.0.0':
+    dependencies:
+      '@aws-sdk/types': 3.413.0
+      '@smithy/util-utf8': 4.5.2
+      tslib: 2.6.3
 
   '@aws-sdk/client-cognito-identity-provider@3.1189.0':
     dependencies:
@@ -3805,6 +3841,11 @@ snapshots:
       '@aws-sdk/types': 3.975.2
       '@smithy/core': 3.42.0
       '@smithy/types': 4.21.0
+      tslib: 2.9.1
+
+  '@aws-sdk/types@3.413.0':
+    dependencies:
+      '@smithy/types': 2.12.0
       tslib: 2.9.1
 
   '@aws-sdk/types@3.975.2':
@@ -4947,6 +4988,11 @@ snapshots:
   '@smithy/util-utf8@3.0.0':
     dependencies:
       '@smithy/util-buffer-from': 3.0.0
+      tslib: 2.9.1
+
+  '@smithy/util-utf8@4.5.2':
+    dependencies:
+      '@smithy/core': 3.42.0
       tslib: 2.9.1
 
   '@testing-library/dom@10.4.2':
@@ -6658,6 +6704,8 @@ snapshots:
   ts-api-utils@2.5.0(@typescript/typescript6@6.0.2):
     dependencies:
       typescript: '@typescript/typescript6@6.0.2'
+
+  tslib@2.6.3: {}
 
   tslib@2.9.1: {}
 

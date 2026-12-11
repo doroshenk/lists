@@ -1,0 +1,45 @@
+import type { DynamoDBRecord, DynamoDBStreamEvent } from 'aws-lambda';
+
+const LIST_CHANGED =
+  'mutation Publish($listId: ID!) { publishListChange(listId: $listId) { listId } }';
+const REMOVED =
+  'mutation Publish($listId: ID!, $userId: ID!) { publishRemoval(listId: $listId, userId: $userId) { listId userId } }';
+
+/**
+ * Tells whoever has a list open that it has changed, whatever changed it. It says only that: the
+ * app then asks for the list, which checks that the person is still on it. Then it stops telling
+ * anyone who has been taken off the list.
+ */
+export const makePublisher =
+  (post: (body: string) => Promise<Response>) =>
+  async ({ Records }: DynamoDBStreamEvent): Promise<void> => {
+    const publish = async (query: string, variables: Record<string, string>) => {
+      const response = await post(JSON.stringify({ query, variables }));
+      if (!response.ok) throw new Error(`AppSync answered ${String(response.status)}`);
+      const { errors } = (await response.json()) as { errors?: unknown[] };
+      if (errors) throw new Error(`AppSync refused: ${JSON.stringify(errors)}`);
+    };
+    const lists = new Set(Records.flatMap((record) => listOf(record) ?? []));
+    await Promise.all([...lists].map((listId) => publish(LIST_CHANGED, { listId })));
+
+    const removals = Records.filter(({ eventName }) => eventName === 'REMOVE').flatMap((record) => {
+      const [listId, userId] = [listOf(record), memberOf(record)];
+      return listId !== undefined && userId !== undefined ? [{ listId, userId }] : [];
+    });
+    await Promise.all(removals.map((removal) => publish(REMOVED, removal)));
+  };
+
+// docs/data-model.md has the keys.
+
+/** The list a row belongs to, if it does. */
+function listOf({ dynamodb }: DynamoDBRecord): string | undefined {
+  const row = dynamodb?.NewImage ?? dynamodb?.OldImage;
+  return after('LIST#', dynamodb?.Keys?.pk?.S) ?? after('LIST#', row?.gsi1pk?.S);
+}
+
+/** Whose place on a list a row is, if it is one. */
+const memberOf = ({ dynamodb }: DynamoDBRecord): string | undefined =>
+  after('MEMBER#', dynamodb?.Keys?.sk?.S);
+
+const after = (prefix: string, key: string | undefined): string | undefined =>
+  key?.startsWith(prefix) ? key.slice(prefix.length) : undefined;
