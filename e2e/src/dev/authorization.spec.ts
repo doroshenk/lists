@@ -20,6 +20,7 @@ const operations = {
   items: () => `{ items(${list}) { id } }`,
   renameList: () => `mutation { renameList(${list}, name: "Renamed") { id } }`,
   setListIcon: () => `mutation { setListIcon(${list}, icon: "🥕") { id } }`,
+  setListMuted: () => `mutation { setListMuted(${list}, muted: true) { id } }`,
   addItem: () =>
     `mutation { addItem(${list}, id: "${randomUUID()}", name: "Eggs", at: ${now()}) { id } }`,
   editItem: () =>

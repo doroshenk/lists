@@ -147,6 +147,12 @@ describe('about this account and phone', () => {
     expect(screen.queryByText(/Signed in with/)).toBeNull();
   });
 
+  it('says where to mute a list', () => {
+    open();
+
+    expect(screen.getByText('Mute a single list from its List settings.')).toBeInTheDocument();
+  });
+
   it('says whether the phone gets push notifications', async () => {
     open({}, fakePush('on'));
 

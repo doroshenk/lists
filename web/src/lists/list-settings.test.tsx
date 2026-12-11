@@ -477,3 +477,42 @@ describe('giving the list away', () => {
     expect(screen.queryByRole('button', { name: 'Transfer ownership' })).toBeNull();
   });
 });
+
+describe('notifications', () => {
+  const toggle = () => screen.getByRole('switch', { name: 'Notify me when items are added' });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])('are on unless the list is muted (%s)', async (muted, on) => {
+    await withList({ muted });
+
+    expect((toggle() as HTMLInputElement).checked).toBe(on);
+  });
+
+  it('can be turned off and on', async () => {
+    const { setMuted } = await open();
+    await userEvent.click(toggle());
+    expect(toggle()).not.toBeChecked();
+    expect(setMuted).toHaveBeenLastCalledWith(GROCERIES.id, true);
+    await userEvent.click(toggle());
+
+    expect(toggle()).toBeChecked();
+    expect(setMuted).toHaveBeenLastCalledWith(GROCERIES.id, false);
+  });
+
+  it('go back to how they were if that fails', async () => {
+    await open({ setMuted: fails('OFFLINE') });
+    await userEvent.click(toggle());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+    expect(toggle()).toBeChecked();
+  });
+
+  it('show that the list has gone', async () => {
+    await open({ setMuted: fails('LIST_NOT_FOUND') });
+    await userEvent.click(toggle());
+
+    expect(await screen.findByText(/not on this list any more/)).toBeInTheDocument();
+  });
+});

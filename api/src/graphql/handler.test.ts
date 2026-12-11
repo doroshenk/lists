@@ -49,7 +49,10 @@ describe('GraphQL handler', () => {
     await send('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' });
     await send('Mutation', 'renameList', { listId, name: 'Groceries' });
     await send('Mutation', 'setListIcon', { listId, icon: '🔨' });
-    expect(await send('Query', 'lists')).toMatchObject([{ name: 'Groceries', icon: '🔨' }]);
+    await send('Mutation', 'setListMuted', { listId, muted: true });
+    expect(await send('Query', 'lists')).toMatchObject([
+      { name: 'Groceries', icon: '🔨', muted: true },
+    ]);
     expect(await send('Mutation', 'deleteList', { listId })).toBe(listId);
     expect(await send('Query', 'lists')).toEqual([]);
   });
