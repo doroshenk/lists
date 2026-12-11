@@ -271,7 +271,7 @@ describe('signOut', () => {
     amplify.confirmSignIn.mockResolvedValue(done);
     const auth = create();
     await auth.confirmCode({ email: 'alex@example.com', confirms: 'sign-in' }, '123456');
-    await auth.signOut(vi.fn());
+    await auth.signOut(() => vi.fn());
 
     expect(amplify.signOut).toHaveBeenCalledExactlyOnceWith();
     expect(auth.signedInWith()).toBeUndefined();
@@ -279,17 +279,28 @@ describe('signOut', () => {
 
   it('forgets them before leaving, as the page may not be there afterwards', async () => {
     localStorage.setItem('lists-signed-in-with', 'google');
-    const onLeaving = vi.fn();
+    const order: string[] = [];
     amplify.signOut.mockImplementation(() => {
-      expect(onLeaving).toHaveBeenCalledOnce();
-      expect(localStorage.getItem('lists-signed-in-with')).toBeNull();
-      return new Promise(() => undefined);
+      order.push(`left, remembering ${localStorage.getItem('lists-signed-in-with') ?? 'nothing'}`);
+      return Promise.resolve();
     });
-    void create().signOut(onLeaving);
+    await create().signOut(() => {
+      order.push('told');
+      return vi.fn();
+    });
 
-    await vi.waitFor(() => {
-      expect(amplify.signOut).toHaveBeenCalledOnce();
-    });
+    expect(order).toEqual(['told', 'left, remembering nothing']);
+  });
+
+  it('puts everything back if signing out fails', async () => {
+    localStorage.setItem('lists-signed-in-with', 'google');
+    amplify.signOut.mockRejectedValue(named('OAuthSignOutException'));
+    const putBack = vi.fn();
+    const auth = create();
+
+    await expect(auth.signOut(() => putBack)).rejects.toMatchObject({ kind: 'unknown' });
+    expect(putBack).toHaveBeenCalledOnce();
+    expect(auth.signedInWith()).toBe('google');
   });
 
   it('needs a signal, as signing out of Google is done on its own page', async () => {
@@ -300,12 +311,6 @@ describe('signOut', () => {
     expect(onLeaving).not.toHaveBeenCalled();
     expect(amplify.signOut).not.toHaveBeenCalled();
     vi.restoreAllMocks();
-  });
-
-  it('reports a failure', async () => {
-    amplify.signOut.mockRejectedValue(named('OAuthSignOutException'));
-
-    await expect(create().signOut(vi.fn())).rejects.toMatchObject({ kind: 'unknown' });
   });
 });
 

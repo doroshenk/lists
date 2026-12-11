@@ -8,7 +8,7 @@ export const fakeAuth = (parts: Partial<AuthClient> = {}): AuthClient => ({
   sendCode: vi.fn((email: string) => Promise.resolve({ email, confirms: 'sign-in' as const })),
   confirmCode: vi.fn(() => Promise.resolve('signed-in' as const)),
   signedInWith: vi.fn(() => 'code' as const),
-  signOut: vi.fn((onLeaving: () => void) => {
+  signOut: vi.fn((onLeaving: () => () => void) => {
     onLeaving();
     return Promise.resolve();
   }),
