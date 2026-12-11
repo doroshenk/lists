@@ -5,6 +5,7 @@ import { parse } from 'yaml';
 interface Step {
   uses?: string;
   run?: string;
+  'working-directory'?: string;
   with?: Record<string, unknown>;
 }
 
@@ -61,6 +62,24 @@ describe('deploy workflow', () => {
       `pnpm exec cdk deploy --all -c stage=${stage} --require-approval never`,
     );
   });
+
+  it.each(['dev', 'prod'])(
+    'builds the web app for %s before it has AWS credentials, then deploys it',
+    (stage) => {
+      const steps = job(stage).steps;
+      const build = steps.findIndex(
+        (s) => s.run === 'pnpm exec vite build' && s['working-directory'] === 'web',
+      );
+      const credentials = steps.findIndex((s) =>
+        s.uses?.startsWith('aws-actions/configure-aws-credentials@'),
+      );
+      const deploy = steps.findIndex((s) => s.run?.startsWith('pnpm exec cdk deploy'));
+
+      expect(build).toBeGreaterThan(-1);
+      expect(build).toBeLessThan(credentials);
+      expect(credentials).toBeLessThan(deploy);
+    },
+  );
 
   it('pins every action to a commit', () => {
     for (const each of Object.values(workflow.jobs))
