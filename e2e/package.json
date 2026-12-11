@@ -6,7 +6,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1189.0",
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "^1.66.0"
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.4"
   }
 }

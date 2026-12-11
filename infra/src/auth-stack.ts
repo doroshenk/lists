@@ -19,12 +19,12 @@ import {
   UserPoolEmail,
   UserPoolIdentityProviderGoogle,
 } from 'aws-cdk-lib/aws-cognito';
-import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import type { Construct } from 'constructs';
 import { EMAIL_DOMAINS, senderAddress } from './email-stack';
-import type { Stage } from './github-deploy-stack';
+import { gitHubProviderArn, gitHubWorkflow, type Stage } from './github-deploy-stack';
 import { APP_DOMAINS } from './domains';
 
 /** Google's redirect URIs name these domains, so they must not change. */
@@ -164,6 +164,17 @@ export class AuthStack extends Stack {
     client.node.addDependency(google);
 
     this.userPoolClient = client;
+
+    // The nightly tests sign in to dev as users of their own. Cognito cannot limit this to those
+    // users, so it can reach any dev account; there is no such role in prod.
+    if (!isProd) {
+      const role = new Role(this, 'E2eRole', {
+        roleName: 'lists-e2e',
+        maxSessionDuration: Duration.hours(1),
+        assumedBy: gitHubWorkflow(gitHubProviderArn(this.account), stage, 'nightly.yml'),
+      });
+      pool.grant(role, 'cognito-idp:AdminCreateUser', 'cognito-idp:AdminSetUserPassword');
+    }
 
     new CfnOutput(this, 'UserPoolId', { value: pool.userPoolId });
     new CfnOutput(this, 'UserPoolClientId', { value: client.userPoolClientId });

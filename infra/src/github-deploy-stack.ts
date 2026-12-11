@@ -13,7 +13,19 @@ const GITHUB_ISSUER = 'token.actions.githubusercontent.com';
 // GitHub's immutable subject names the owner and repo by ID as well as by name, so a renamed or
 // recreated repo cannot match. The repo's OIDC settings add job_workflow_ref to the subject.
 const REPO_SUBJECT = 'repo:doroshenk@26264461/lists@1489068432';
-const DEPLOY_WORKFLOW = 'doroshenk/lists/.github/workflows/deploy.yml@refs/heads/main';
+
+/** One workflow file on main, running in this repo's GitHub environment for the stage. */
+export const gitHubWorkflow = (providerArn: string, stage: Stage, file: string) =>
+  new WebIdentityPrincipal(providerArn, {
+    StringEquals: {
+      [`${GITHUB_ISSUER}:aud`]: 'sts.amazonaws.com',
+      [`${GITHUB_ISSUER}:sub`]: `${REPO_SUBJECT}:environment:${stage}:job_workflow_ref:doroshenk/lists/.github/workflows/${file}@refs/heads/main`,
+    },
+  });
+
+/** The GitHub identity provider this stack adds to the account. */
+export const gitHubProviderArn = (account: string): string =>
+  `arn:aws:iam::${account}:oidc-provider/${GITHUB_ISSUER}`;
 
 export interface GitHubDeployStackProps extends StackProps {
   stage: Stage;
@@ -37,12 +49,7 @@ export class GitHubDeployStack extends Stack {
     const role = new Role(this, 'DeployRole', {
       roleName: 'lists-github-deploy',
       maxSessionDuration: Duration.hours(1),
-      assumedBy: new WebIdentityPrincipal(provider.openIdConnectProviderArn, {
-        StringEquals: {
-          [`${GITHUB_ISSUER}:aud`]: 'sts.amazonaws.com',
-          [`${GITHUB_ISSUER}:sub`]: `${REPO_SUBJECT}:environment:${props.stage}:job_workflow_ref:${DEPLOY_WORKFLOW}`,
-        },
-      }),
+      assumedBy: gitHubWorkflow(provider.openIdConnectProviderArn, props.stage, 'deploy.yml'),
     });
 
     role.addToPolicy(

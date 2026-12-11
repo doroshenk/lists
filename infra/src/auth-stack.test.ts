@@ -23,6 +23,50 @@ describe('auth names', () => {
   });
 });
 
+const E2E_ROLE = { RoleName: 'lists-e2e' };
+
+describe('the role for the nightly tests', () => {
+  it('is for nightly.yml on main, in the dev environment, and nothing else', () => {
+    synth('dev').hasResourceProperties('AWS::IAM::Role', {
+      ...E2E_ROLE,
+      MaxSessionDuration: 3600,
+      AssumeRolePolicyDocument: {
+        Statement: [
+          Match.objectLike({
+            Action: 'sts:AssumeRoleWithWebIdentity',
+            Condition: {
+              StringEquals: {
+                'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+                'token.actions.githubusercontent.com:sub':
+                  'repo:doroshenk@26264461/lists@1489068432:environment:dev:job_workflow_ref:doroshenk/lists/.github/workflows/nightly.yml@refs/heads/main',
+              },
+            },
+          }),
+        ],
+      },
+    });
+  }, 120_000);
+
+  it('can only set up test users, in this pool', () => {
+    synth('dev').hasResourceProperties('AWS::IAM::Policy', {
+      PolicyName: Match.stringLikeRegexp('^E2eRole'),
+      PolicyDocument: {
+        Statement: [
+          {
+            Effect: 'Allow',
+            Action: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminSetUserPassword'],
+            Resource: { 'Fn::GetAtt': [Match.stringLikeRegexp('^Users'), 'Arn'] },
+          },
+        ],
+      },
+    });
+  }, 120_000);
+
+  it('does not exist in prod', () => {
+    expect(synth('prod').findResources('AWS::IAM::Role', { Properties: E2E_ROLE })).toEqual({});
+  }, 120_000);
+});
+
 describe.each(['dev', 'prod'] as const)('AuthStack (%s)', (stage) => {
   let built: Template;
   beforeAll(() => {
