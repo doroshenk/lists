@@ -66,6 +66,9 @@ export function ListSettingsScreen({ lists }: { lists: ListsClient }) {
             <NameAndIcon
               lists={lists}
               list={loaded.list}
+              onRenamed={(list) => {
+                setLoaded({ is: 'ready', list });
+              }}
               onGone={() => {
                 setLoaded({ is: 'gone' });
               }}
@@ -85,25 +88,28 @@ interface PartProps {
   list: List;
 }
 
-function NameAndIcon({ lists, list, onGone }: PartProps & { onGone: () => void }) {
-  const [savedName, setSavedName] = useState(list.name);
+interface NameAndIconProps extends PartProps {
+  onRenamed: (list: List) => void;
+  onGone: () => void;
+}
+
+function NameAndIcon({ lists, list, onRenamed, onGone }: NameAndIconProps) {
   const [icon, setIcon] = useState(list.icon);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [iconProblem, setIconProblem] = useState<string>();
 
   const name = useSavedField({
-    value: savedName,
+    value: list.name,
     validate: validateListName,
     maxLength: LIST_NAME_MAX_LENGTH,
     save: async (next) => {
       try {
-        await lists.rename(list.id, next);
+        onRenamed(await lists.rename(list.id, next));
       } catch (error) {
         if (isGone(error)) onGone();
         throw error;
       }
-      setSavedName(next);
     },
   });
 
