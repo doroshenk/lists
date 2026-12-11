@@ -37,7 +37,7 @@ export async function whatPublisherSaid(): Promise<string> {
 /** What may be printed: wording that is the same whoever and whatever it is about. */
 const KNOWN = [
   /errorType[\\":]+[A-Za-z]{1,40}/g,
-  /AppSync (answered \d{3}|refused)/g,
+  /AppSync (answered \d{3}|refused|published nothing)/g,
   /Not Authorized to access (publishListChange|publishRemoval|listId|userId) on type \w+/g,
   /Validation error of type \w+/g,
   /Cannot return null for non-nullable type/g,
