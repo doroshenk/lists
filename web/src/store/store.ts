@@ -191,6 +191,14 @@ export function openStore(userId: string): Store {
         const { listId } = change;
         await db.outbox.delete(seq);
         await db.items.bulkDelete(gone.map((id): [string, string] => [listId, id]));
+        await db.photos.bulkDelete(gone);
+        await db.outbox
+          .where({ listId })
+          .filter((row) => {
+            const other = row as QueuedChange;
+            return other.kind !== 'clear' && gone.includes(other.itemId);
+          })
+          .delete();
         if (saved) await db.items.put({ ...saved, listId });
       }),
 

@@ -169,6 +169,21 @@ describe('changes waiting to be sent', () => {
     expect(await queued()).toEqual([]);
   });
 
+  it('take what else was waiting to be sent about items that are gone', async () => {
+    await store.saveLists([GROCERIES]);
+    for (const itemId of [EGGS.id, MILK.id]) {
+      await add(L1, itemId);
+      await store.savePhoto(photo(L1, itemId));
+    }
+    await store.queue({ kind: 'remove', listId: L1, itemId: 'id-Bread' });
+    await store.queue({ kind: 'clear', listId: L1, itemIds: [EGGS.id, MILK.id] });
+    const remove = (await store.changes()).find(({ kind }) => kind === 'remove');
+    await store.sent(remove?.seq ?? 0, { gone: [MILK.id] });
+
+    expect((await store.photos()).map(({ itemId }) => itemId)).toEqual([EGGS.id]);
+    expect(await queued()).toEqual([EGGS.id, '']);
+  });
+
   it('leave nothing on a list that has gone meanwhile', async () => {
     await store.saveLists([GROCERIES]);
     await add(L1, EGGS.id);
