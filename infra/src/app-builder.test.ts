@@ -22,7 +22,7 @@ describe('buildApp', () => {
     const stacks = app.node.children.map((c) => c.node.id);
     const assembly = app.synth();
 
-    const ohio = ['GitHubDeploy', 'Email', 'Auth', 'Api', 'Monitoring'].map(
+    const ohio = ['GitHubDeploy', 'Email', 'Auth', 'Photos', 'Api', 'Monitoring'].map(
       (s) => `Lists-dev-${s}`,
     );
     expect(stacks).toEqual([...ohio, 'Lists-dev-Web']);
