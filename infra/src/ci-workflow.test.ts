@@ -40,10 +40,17 @@ describe('CI workflow', () => {
     'pnpm lint',
     'pnpm typecheck',
     'pnpm coverage',
-    'pnpm exec playwright install --with-deps chromium webkit',
     'pnpm exec playwright test',
   ])('runs %s', (command) => {
     expect(steps().map((step) => step.run)).toContain(command);
+  });
+
+  it('downloads the browsers, trying three times, and fails if none works', () => {
+    const { run } = steps().find((step) => step.run?.includes('playwright install')) ?? {};
+
+    expect(run).toContain('for try in 1 2 3; do');
+    expect(run).toContain('pnpm exec playwright install --with-deps chromium webkit && exit');
+    expect(run?.trim()).toMatch(/exit 1$/);
   });
 
   it('can only read the repository', () => {
