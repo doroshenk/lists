@@ -106,6 +106,20 @@ describe('items', () => {
 
     expect(await store.items(L1)).toEqual([{ ...EGGS, addedByName: 'Mo' }]);
   });
+
+  it('take what was waiting to be sent about them when they go', async () => {
+    const photo = new Blob(['milk']);
+    for (const itemId of [EGGS.id, MILK.id]) {
+      await add(L1, itemId);
+      await store.savePhoto({ itemId, listId: L1, photo });
+    }
+    await store.queue({ kind: 'clear', listId: L1, itemIds: [EGGS.id, MILK.id] });
+    await store.forgetItems(L1, [MILK.id]);
+
+    expect((await store.photos()).map(({ itemId }) => itemId)).toEqual([EGGS.id]);
+    expect((await store.changes()).map((change) => change.kind)).toEqual(['add', 'clear']);
+    expect(await queued()).toContain(EGGS.id);
+  });
 });
 
 describe('changes waiting to be sent', () => {
