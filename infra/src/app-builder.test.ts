@@ -5,14 +5,14 @@ import { buildApp, createIamClient, expectedAlias, fetchAccountAliases } from '.
 const dev = { stage: 'dev', account: '111111111111', accountAliases: ['doroshenk-lists-dev'] };
 
 describe('buildApp', () => {
-  it('creates the deploy-role stack for the stage, in Ohio', () => {
+  it('creates the deploy-role and monitoring stacks for the stage, in Ohio', () => {
     const app = buildApp(new App(), dev);
     const stacks = app.node.children.map((c) => c.node.id);
 
-    expect(stacks).toEqual(['Lists-dev-GitHubDeploy']);
-    expect(app.synth().getStackByName('Lists-dev-GitHubDeploy').environment.region).toBe(
-      'us-east-2',
-    );
+    expect(stacks).toEqual(['Lists-dev-GitHubDeploy', 'Lists-dev-Monitoring']);
+    const assembly = app.synth();
+    expect(assembly.getStackByName('Lists-dev-GitHubDeploy').environment.region).toBe('us-east-2');
+    expect(assembly.getStackByName('Lists-dev-Monitoring').environment.region).toBe('us-east-2');
   }, 60_000);
 
   it.each([undefined, 'staging'])('refuses an unknown stage (%s)', (stage) => {
