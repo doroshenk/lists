@@ -50,6 +50,25 @@ describe.each(['dev', 'prod'] as const)('MonitoringStack (%s)', (stage) => {
     });
   });
 
+  it("lets this account's CloudWatch alarms publish alerts, and nothing else", () => {
+    // The HTTPS-only policy replaces SNS's default one, which was what let alarms publish.
+    built.hasResourceProperties('AWS::SNS::TopicPolicy', {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Effect: 'Allow',
+            Principal: { Service: 'cloudwatch.amazonaws.com' },
+            Action: 'sns:Publish',
+            Condition: {
+              StringEquals: { 'aws:SourceAccount': '111111111111' },
+              ArnLike: { 'aws:SourceArn': 'arn:aws:cloudwatch:us-east-2:111111111111:alarm:*' },
+            },
+          }),
+        ]),
+      },
+    });
+  });
+
   it('has a test alarm that only fires when set by hand', () => {
     built.hasResourceProperties('AWS::CloudWatch::Alarm', {
       AlarmName: `lists-${stage}-alert-test`,
