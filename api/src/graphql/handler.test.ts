@@ -1,0 +1,70 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { makeHandler } from './handler';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const answering = (answer: object) => ({
+  tableName: 'table',
+  client: { send: vi.fn(() => Promise.resolve(answer)) },
+});
+const request = (parentTypeName: string, fieldName: string, args: object = {}, sub = 'u1') => ({
+  info: { parentTypeName, fieldName },
+  arguments: args,
+  identity: { sub },
+});
+
+describe('GraphQL handler', () => {
+  it('answers me for the signed-in person', async () => {
+    const handler = makeHandler(answering({ Item: { displayName: 'Alex' } }));
+
+    expect(await handler(request('Query', 'me'))).toEqual({ id: 'u1', displayName: 'Alex' });
+  });
+
+  it('saves a display name', async () => {
+    const handler = makeHandler(answering({}));
+
+    expect(
+      await handler(request('Mutation', 'updateDisplayName', { displayName: 'Alex' })),
+    ).toEqual({ id: 'u1', displayName: 'Alex' });
+  });
+
+  it.each([
+    ['nobody', null],
+    ['an empty id', { sub: '' }],
+  ])('refuses a request from %s', async (_, identity) => {
+    const db = answering({});
+
+    await expect(makeHandler(db)({ ...request('Query', 'me'), identity })).rejects.toThrow(
+      'NOT_SIGNED_IN',
+    );
+    expect(db.client.send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Query', 'updateDisplayName'],
+    ['Query', 'toString'],
+  ])('refuses a field it does not know (%s.%s)', async (type, field) => {
+    vi.spyOn(console, 'error').mockReturnValue();
+
+    await expect(makeHandler(answering({}))(request(type, field))).rejects.toThrow(
+      'SOMETHING_WENT_WRONG',
+    );
+  });
+
+  it('says what is wrong with what someone typed', async () => {
+    await expect(
+      makeHandler(answering({}))(request('Mutation', 'updateDisplayName', { displayName: ' ' })),
+    ).rejects.toThrow('DISPLAY_NAME_REQUIRED');
+  });
+
+  it('logs unexpected errors, and tells the app nothing about them', async () => {
+    const log = vi.spyOn(console, 'error').mockReturnValue();
+    const failure = new Error('table arn:aws:secret is missing');
+    const db = { tableName: 'table', client: { send: () => Promise.reject(failure) } };
+
+    await expect(makeHandler(db)(request('Query', 'me'))).rejects.toThrow(/^SOMETHING_WENT_WRONG$/);
+    expect(log).toHaveBeenCalledWith('Query.me failed', failure);
+  });
+});
