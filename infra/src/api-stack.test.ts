@@ -1,7 +1,13 @@
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { API_HOST_PARAMETER, ApiStack, WEB_CONFIG_PARAMETER } from './api-stack';
+import {
+  API_HOST_PARAMETER,
+  ApiStack,
+  E2E_LIST_ID,
+  TABLE_NAME_PARAMETER,
+  WEB_CONFIG_PARAMETER,
+} from './api-stack';
 import { AuthStack, authDomain } from './auth-stack';
 
 const synth = (stage: 'dev' | 'prod') => {
@@ -99,7 +105,9 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
   });
 
   it('lets the function do only what it needs, on that table', () => {
-    const statements = Object.values(built.findResources('AWS::IAM::Policy'))
+    const statements = Object.entries(built.findResources('AWS::IAM::Policy'))
+      .filter(([id]) => id.startsWith('Resolver'))
+      .map(([, policy]) => policy as unknown)
       .flatMap(
         (p) =>
           (p as { Properties: { PolicyDocument: { Statement: Statement[] } } }).Properties
@@ -165,6 +173,56 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
   it('reports the API address', () => {
     built.hasOutput('GraphqlUrl', { Value: Match.anyValue() });
   });
+});
+
+describe('what the nightly tests may do with the table', () => {
+  const policiesOf = (stage: 'dev' | 'prod') =>
+    synth(stage).findResources('AWS::IAM::Policy', { Properties: { Roles: ['lists-e2e'] } });
+
+  it('is to find it, and to put someone on their own list', () => {
+    const policies = Object.values(policiesOf('dev')) as {
+      Properties: { PolicyDocument: { Statement: unknown } };
+    }[];
+
+    expect(policies).toHaveLength(1);
+    expect(policies[0]?.Properties.PolicyDocument.Statement).toEqual([
+      {
+        Effect: 'Allow',
+        Action: 'ssm:GetParameter',
+        Resource: {
+          'Fn::Join': [
+            '',
+            [
+              'arn:',
+              { Ref: 'AWS::Partition' },
+              ':ssm:us-east-2:111111111111:parameter/',
+              { Ref: expect.stringMatching(/^TableName/) as unknown },
+            ],
+          ],
+        },
+      },
+      {
+        Effect: 'Allow',
+        Action: 'dynamodb:PutItem',
+        Resource: { 'Fn::GetAtt': [expect.stringMatching(/^Table/) as unknown, 'Arn'] },
+        Condition: {
+          'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': [`LIST#${E2E_LIST_ID}`] },
+          Null: { 'dynamodb:LeadingKeys': 'false' },
+        },
+      },
+    ]);
+  }, 120_000);
+
+  it('tells them its name', () => {
+    synth('dev').hasResourceProperties('AWS::SSM::Parameter', {
+      Name: TABLE_NAME_PARAMETER,
+      Value: { Ref: Match.stringLikeRegexp('^Table') },
+    });
+  }, 120_000);
+
+  it('is nothing in prod', () => {
+    expect(policiesOf('prod')).toEqual({});
+  }, 120_000);
 });
 
 describe('ApiStack table lifetime', () => {
