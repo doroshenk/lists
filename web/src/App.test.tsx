@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import indexHtml from '../index.html?raw';
 import { AppRoutes } from './App';
 import { fakeAuth } from './auth/fake-client';
 import { fakeProfile } from './first-run/fake-profile';
 
+vi.stubGlobal('matchMedia', () => ({ matches: false }));
 afterEach(cleanup);
 
 const renderAt = async (path: string) => {
@@ -44,10 +46,32 @@ describe('app shell', () => {
     );
   });
 
-  it.each(['/', '/no-such-page'])('shows the logo at %s', async (path) => {
+  it.each(['/', '/settings', '/no-such-page'])('shows the logo at %s', async (path) => {
     await renderAt(path);
 
     expect(screen.getByRole('img', { name: 'Lists' })).toHaveAttribute('src', '/logo.svg');
+  });
+
+  it('goes to Settings and back', async () => {
+    await renderAt('/');
+    await userEvent.click(screen.getByRole('link', { name: 'Settings' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Back to My Lists' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'My Lists' })).toBeInTheDocument();
+  });
+
+  it('signs out, and starts at My Lists the next time', async () => {
+    await renderAt('/settings');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    const email = await screen.findByLabelText('Email');
+    expect(localStorage.getItem('lists-profile')).toBeNull();
+    await userEvent.type(email, 'alex@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+    await userEvent.type(await screen.findByLabelText('Code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('heading', { name: 'My Lists' })).toBeInTheDocument();
   });
 
   it('uses the logo as the browser tab icon', () => {

@@ -7,5 +7,7 @@ export const fakeAuth = (parts: Partial<AuthClient> = {}): AuthClient => ({
   signInWithGoogle: vi.fn(() => Promise.resolve()),
   sendCode: vi.fn((email: string) => Promise.resolve({ email, confirms: 'sign-in' as const })),
   confirmCode: vi.fn(() => Promise.resolve('signed-in' as const)),
+  signedInWith: vi.fn(() => 'code' as const),
+  signOut: vi.fn(() => Promise.resolve()),
   ...parts,
 });

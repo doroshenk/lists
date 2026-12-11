@@ -8,6 +8,7 @@ import { fakeProfile } from './fake-profile';
 import { FirstRunGate } from './FirstRunGate';
 import { isInstalled, phoneType } from './phone';
 import { forgetProfile, type ProfileClient } from './profile';
+import { useProfile } from './profile-context';
 
 vi.mock('./phone', () => ({ isInstalled: vi.fn(), phoneType: vi.fn() }));
 
@@ -102,6 +103,52 @@ describe('someone with a name', () => {
     forgetProfile();
     open({ load: () => new Promise(() => undefined) });
     expect(screen.queryByText('the app')).toBeNull();
+  });
+});
+
+describe('the profile inside the app', () => {
+  function Name() {
+    const { displayName, save } = useProfile();
+    return (
+      <button type="button" onClick={() => void save('Sam')}>
+        {displayName}
+      </button>
+    );
+  }
+  const openName = (parts: Partial<ProfileClient> = {}) => {
+    render(
+      <FirstRunGate profile={fakeProfile(parts)}>
+        <Name />
+      </FirstRunGate>,
+    );
+  };
+
+  it('has the name, and changes it', async () => {
+    openName();
+    await click('Alex');
+
+    expect(await screen.findByRole('button', { name: 'Sam' })).toBeInTheDocument();
+    cleanup();
+
+    openName({ load: offline });
+    expect(await screen.findByRole('button', { name: 'Sam' })).toBeInTheDocument();
+  });
+
+  it('has the name someone new just gave', async () => {
+    vi.mocked(isInstalled).mockReturnValue(true);
+    openName(newcomer);
+    await enterName('Kim');
+
+    expect(await screen.findByRole('button', { name: 'Kim' })).toBeInTheDocument();
+  });
+
+  it('picks up a name changed on another phone', async () => {
+    openName();
+    await screen.findByRole('button', { name: 'Alex' });
+    cleanup();
+
+    openName({ load: () => Promise.resolve({ id: 'u1', displayName: 'Alexandra' }) });
+    expect(await screen.findByRole('button', { name: 'Alexandra' })).toBeInTheDocument();
   });
 });
 

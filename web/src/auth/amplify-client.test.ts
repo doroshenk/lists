@@ -13,6 +13,7 @@ const amplify = vi.hoisted(() => ({
   signIn: vi.fn(),
   confirmSignIn: vi.fn(),
   signInWithRedirect: vi.fn(),
+  signOut: vi.fn(),
   listen: vi.fn(),
 }));
 vi.mock('aws-amplify', () => ({ Amplify: { configure: amplify.configure } }));
@@ -48,6 +49,7 @@ const googleFails = (message: string) => {
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
+  localStorage.clear();
   amplify.getCurrentUser.mockRejectedValue(named('UserUnAuthenticatedException'));
   amplify.signUp.mockResolvedValue({ nextStep: { signUpStep: 'CONFIRM_SIGN_UP' } });
   amplify.signIn.mockResolvedValue(codeSent);
@@ -227,6 +229,66 @@ describe('confirmCode', () => {
     amplify.autoSignIn.mockRejectedValue(named('AutoSignInException'));
 
     expect(await create().confirmCode(signUp, '123456')).toEqual(signIn);
+  });
+});
+
+describe('signedInWith', () => {
+  const sent = { email: 'alex@example.com', confirms: 'sign-in' } as const;
+
+  it('does not know at first', () => {
+    expect(create().signedInWith()).toBeUndefined();
+  });
+
+  it('remembers a code', async () => {
+    amplify.confirmSignIn.mockResolvedValue(done);
+    await create().confirmCode(sent, '123456');
+
+    expect(create().signedInWith()).toBe('code');
+  });
+
+  it('does not count a code that was not accepted', async () => {
+    amplify.confirmSignIn.mockRejectedValue(named('CodeMismatchException'));
+    await create()
+      .confirmCode(sent, '1')
+      .catch(() => undefined);
+
+    expect(create().signedInWith()).toBeUndefined();
+  });
+
+  it('remembers Google', async () => {
+    amplify.configure.mockImplementation(() => {
+      const listener = amplify.listen.mock.calls[0]?.[1] as (event: unknown) => void;
+      listener({ payload: { event: 'signInWithRedirect' } });
+    });
+    await create().start();
+
+    expect(create().signedInWith()).toBe('google');
+  });
+});
+
+describe('signOut', () => {
+  it('signs out of this phone only', async () => {
+    amplify.confirmSignIn.mockResolvedValue(done);
+    const auth = create();
+    await auth.confirmCode({ email: 'alex@example.com', confirms: 'sign-in' }, '123456');
+    await auth.signOut();
+
+    expect(amplify.signOut).toHaveBeenCalledExactlyOnceWith();
+    expect(auth.signedInWith()).toBeUndefined();
+  });
+
+  it('needs a signal, as signing out of Google is done on its own page', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+    await expect(create().signOut()).rejects.toMatchObject({ kind: 'offline' });
+    expect(amplify.signOut).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it('reports a failure', async () => {
+    amplify.signOut.mockRejectedValue(named('OAuthSignOutException'));
+
+    await expect(create().signOut()).rejects.toMatchObject({ kind: 'unknown' });
   });
 });
 
