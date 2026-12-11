@@ -1,64 +1,57 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { useProfile } from '../first-run/profile-context';
-import { coalesced } from '../live/coalesced';
+import { useProfile, type ProfileInApp } from '../first-run/profile-context';
+import { arrange } from '../items/arrange';
 import type { LiveClient } from '../live/live';
+import type { OpenList } from '../store/store';
+import { withPending } from '../sync/pending';
+import { useSync } from '../sync/sync-context';
 import { PageHeader } from '../ui/PageHeader';
 import { Avatars } from './Avatars';
-import type { List, ListsClient } from './lists';
 import { listsCss } from './lists-css';
 
 interface MyListsScreenProps {
-  lists: ListsClient;
   live: LiveClient;
 }
 
 /** Home: every list the person is on (design/3-my-lists.png). */
-export function MyListsScreen({ lists: client, live }: MyListsScreenProps) {
-  const { id: userId } = useProfile();
-  const [lists, setLists] = useState<List[]>();
-  const [failed, setFailed] = useState(false);
+export function MyListsScreen({ live }: MyListsScreenProps) {
+  const me = useProfile();
+  const { store, sync } = useSync();
+  const [kept, setKept] = useState<OpenList[]>();
+  const [refreshed, setRefreshed] = useState<'not yet' | 'yes' | 'failed'>('not yet');
   const [attempt, setAttempt] = useState(1);
 
   useEffect(() => {
-    let gone = false;
-    const load = async () => {
-      try {
-        const loaded = await client.load();
-        if (!gone) setLists(loaded);
-      } catch {
-        if (!gone) setFailed(true);
-      }
+    let left = false;
+    const refresh = async (listId?: string) => {
+      const worked = await sync.refresh(listId);
+      const all = await store.all().catch(() => undefined);
+      if (left || !all) return;
+      setKept(all);
+      // Once they have loaded, what is shown will do until they can be loaded again.
+      setRefreshed((before) => (worked ? 'yes' : before === 'yes' ? 'yes' : 'failed'));
     };
-    void load();
+    const stops = [store.watch(store.all, setKept), live.watchMyLists(me.id, () => void refresh())];
+    void refresh();
     return () => {
-      gone = true;
+      left = true;
+      for (const stop of stops) stop();
     };
-  }, [client, attempt]);
-
-  const refresh = useMemo(
-    () =>
-      coalesced(async () => {
-        try {
-          setLists(await client.load());
-          setFailed(false);
-        } catch {
-          // What is shown will do until the next change, or until there is a signal.
-        }
-      }),
-    [client],
-  );
-  useEffect(() => live.watchMyLists(userId, refresh), [live, userId, refresh]);
+  }, [store, sync, live, me.id, attempt]);
 
   // Each list, for how many items are on it.
-  const listIds = (lists ?? []).map(({ id }) => id).join(' ');
+  const listIds = (kept ?? []).map(({ list }) => list.id).join(' ');
   useEffect(() => {
     const ids = listIds.split(' ').filter(Boolean);
-    const stops = ids.map((id) => live.watchList(id, refresh));
+    const stops = ids.map((id) => live.watchList(id, () => void sync.refresh(id)));
     return () => {
       for (const stop of stops) stop();
     };
-  }, [live, listIds, refresh]);
+  }, [live, listIds, sync]);
+
+  const lists = kept && (kept.length > 0 || refreshed === 'yes') ? kept : undefined;
+  const failed = !lists && refreshed === 'failed';
 
   return (
     <main className="my-lists" aria-busy={!lists && !failed}>
@@ -86,7 +79,7 @@ export function MyListsScreen({ lists: client, live }: MyListsScreenProps) {
           <button
             type="button"
             onClick={() => {
-              setFailed(false);
+              setRefreshed('not yet');
               setAttempt(attempt + 1);
             }}
           >
@@ -97,7 +90,7 @@ export function MyListsScreen({ lists: client, live }: MyListsScreenProps) {
       {lists?.length === 0 && <p className="message">No lists yet. Make one to get started.</p>}
       {lists && lists.length > 0 && (
         <ul>
-          {lists.map((list) => (
+          {lists.map(({ list, ...on }) => (
             <li key={list.id}>
               <Link to={`/lists/${list.id}`}>
                 <span className="icon" aria-hidden="true">
@@ -105,7 +98,7 @@ export function MyListsScreen({ lists: client, live }: MyListsScreenProps) {
                 </span>
                 <div className="about">
                   <h2>{list.name}</h2>
-                  <p>{countText(list)}</p>
+                  <p>{countText(countsOf({ list, ...on }, me))}</p>
                 </div>
                 <Avatars members={list.members} />
               </Link>
@@ -134,7 +127,19 @@ export function MyListsScreen({ lists: client, live }: MyListsScreenProps) {
   );
 }
 
-function countText({ activeCount, starredCount }: List): string {
+interface Counts {
+  activeCount: number;
+  starredCount: number;
+}
+
+/** Counted from what is on it, if the phone has that, so changes made here count too. */
+function countsOf({ list, items, changes }: OpenList, me: ProfileInApp): Counts {
+  if (!items) return list;
+  const { starred, others } = arrange(withPending(items, changes, me));
+  return { activeCount: starred.length + others.length, starredCount: starred.length };
+}
+
+function countText({ activeCount, starredCount }: Counts): string {
   if (activeCount === 0) return 'No items';
   const items = `${String(activeCount)} ${activeCount === 1 ? 'item' : 'items'}`;
   return starredCount > 0 ? `${items} · ${String(starredCount)} starred` : items;

@@ -4,6 +4,7 @@ import type { ItemsClient } from '../items/items';
 import type { ListsClient } from '../lists/lists';
 import { eraseMarked } from '../store/erase';
 import { openStore } from '../store/store';
+import { keptLists } from './kept-lists';
 import { createSync } from './sync';
 import { SyncContext, type SyncInApp } from './sync-context';
 
@@ -28,7 +29,7 @@ export function SyncGate({ lists, items, children }: SyncGateProps) {
     document.addEventListener('visibilitychange', onVisible);
     // There may be changes from the last time the app was open.
     sync.wake();
-    setOpen({ store, sync });
+    setOpen({ store, sync, lists: keptLists({ store, sync, lists }) });
     return () => {
       window.removeEventListener('online', sync.wake);
       document.removeEventListener('visibilitychange', onVisible);

@@ -14,11 +14,14 @@ export interface Sync {
   /** Queues something done on this phone, to be sent as soon as there is a signal. */
   change: (change: Change) => Promise<void>;
   /**
-   * Brings the person's lists, and what is on this one, up to date. Gives back whether that
-   * worked. If not, it will be tried again.
+   * Brings the person's lists, and what is on this one if any, up to date. Gives back whether
+   * that worked. If not, it will be tried again.
    */
-  refresh: (listId: string) => Promise<boolean>;
-  /** Call when there may be a signal again. */
+  refresh: (listId?: string) => Promise<boolean>;
+  /**
+   * Call when the app opens, or there may be a signal again. Sends what is waiting and brings
+   * everything up to date.
+   */
   wake: () => void;
   /** Gives back a way to stop listening. */
   onRefused: (listener: (refused: Refused) => void) => () => void;
@@ -42,8 +45,14 @@ const PATIENCE = 30_000;
  */
 export function createSync({ store, lists, items }: SyncOptions): Sync {
   const listeners = new Set<(refused: Refused) => void>();
-  /** The lists to load, and who is waiting to hear how it went. */
+  /** Whether to load which lists there are. */
+  let listsWanted = false;
+  /** Whether to load what is on all of them, once it is known which they are. */
+  let allWanted = false;
+  /** The lists to load what is on, and those to do when there is nothing else to. */
   let wanted = new Set<string>();
+  const backlog = new Set<string>();
+  /** Who is waiting to hear how it went. */
   let waiters: ((worked: boolean) => void)[] = [];
   let running = false;
   let askedAgain = false;
@@ -57,7 +66,7 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
     running = true;
     clearTimeout(retry);
     let worked = true;
-    while (askedAgain && worked) {
+    while ((askedAgain || backlog.size > 0) && worked) {
       askedAgain = false;
       const [loading, telling] = [wanted, waiters];
       [wanted, waiters] = [new Set(), []];
@@ -84,7 +93,19 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
 
   const once = async (listIds: Set<string>) => {
     await sendAll();
-    if (listIds.size > 0) await load(listIds);
+    if (listsWanted) await loadLists();
+    const here = new Set((await store.lists()).map(({ id }) => id));
+    const [next] = listIds.size > 0 || askedAgain ? [] : backlog;
+    for (const id of next === undefined ? listIds : [next]) {
+      try {
+        if (here.has(id)) await loadItems(id);
+      } catch (error) {
+        // To the back of the backlog, so that one list failing cannot hold up the others.
+        if (backlog.delete(id)) backlog.add(id);
+        throw error;
+      }
+      backlog.delete(id);
+    }
   };
 
   const sendAll = async () => {
@@ -133,17 +154,22 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
     for (const listener of listeners) listener({ change, code });
   };
 
-  const load = async (listIds: Set<string>) => {
+  const loadLists = async () => {
     const before = (await store.lists()).map(({ id }) => id);
     const mine = await answerTo(lists.load());
     await store.saveLists(mine, before);
-    for (const { id } of mine.filter(({ id }) => listIds.has(id)))
-      try {
-        await store.saveItems(id, await answerTo(items.load(id)));
-      } catch (error) {
-        if (codeOf(error) !== 'LIST_NOT_FOUND') throw error;
-        await store.forgetList(id);
-      }
+    listsWanted = false;
+    if (allWanted) for (const { id } of mine) backlog.add(id);
+    allWanted = false;
+  };
+
+  const loadItems = async (listId: string) => {
+    try {
+      await store.saveItems(listId, await answerTo(items.load(listId)));
+    } catch (error) {
+      if (codeOf(error) !== 'LIST_NOT_FOUND') throw error;
+      await store.forgetList(listId);
+    }
   };
 
   return {
@@ -155,7 +181,8 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
     refresh(listId) {
       if (stopped) return Promise.resolve(false);
       return new Promise((resolve) => {
-        wanted.add(listId);
+        listsWanted = true;
+        if (listId !== undefined) wanted.add(listId);
         waiters.push(resolve);
         void run();
       });
@@ -163,6 +190,8 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
 
     wake() {
       failures = 0;
+      listsWanted = true;
+      allWanted = true;
       void run();
     },
 

@@ -374,3 +374,109 @@ describe('refreshing a list', () => {
     expect(await sync.refresh(L1)).toBe(false);
   });
 });
+
+describe('refreshing the lists alone', () => {
+  it('leaves what is on them', async () => {
+    const { client } = await start({}, { load: () => Promise.resolve([COSTCO]) });
+
+    expect(await sync.refresh()).toBe(true);
+    expect((await store.lists()).map(({ name }) => name)).toEqual(['Costco']);
+    expect(client.load).not.toHaveBeenCalled();
+  });
+});
+
+describe('being back after a while', () => {
+  const HAM = fakeItem('Ham');
+
+  it('brings every list up to date', async () => {
+    const load = vi.fn<ItemsClient['load']>((id) => Promise.resolve(id === L1 ? [HAM] : [EGGS]));
+    const { lists } = await start(
+      { load },
+      { load: vi.fn(() => Promise.resolve([GROCERIES, COSTCO])) },
+    );
+    sync.wake();
+    await settle();
+
+    expect(await names()).toEqual(['Ham']);
+    expect(await names('costco')).toEqual(['Eggs']);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(lists.load).toHaveBeenCalledOnce();
+  });
+
+  it('brings the others up to date even if one keeps failing', async () => {
+    const load = vi.fn<ItemsClient['load']>((id) =>
+      id === L1 ? fails('SOMETHING_WENT_WRONG')() : Promise.resolve([EGGS]),
+    );
+    await start({ load }, { load: vi.fn(() => Promise.resolve([GROCERIES, COSTCO])) });
+    sync.wake();
+    for (let i = 0; i < 5; i += 1) await later(60_000);
+
+    expect(await names('costco')).toEqual(['Eggs']);
+  });
+
+  it('takes away lists and items that have gone, and changes to them', async () => {
+    await start(
+      { load: () => Promise.resolve([]), edit: fails('ITEM_DELETED') },
+      { load: () => Promise.resolve([GROCERIES]) },
+    );
+    await store.saveList(COSTCO);
+    await store.saveItems('costco', [HAM]);
+    await store.queue(edit);
+    sync.wake();
+    await settle();
+
+    expect((await store.lists()).map(({ name }) => name)).toEqual(['Groceries']);
+    expect(await names()).toEqual([]);
+    expect(await names('costco')).toEqual([]);
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('loads first the list that is open', async () => {
+    const answers: (() => void)[] = [];
+    const load = vi.fn<ItemsClient['load']>(
+      () =>
+        new Promise((resolve) => {
+          answers.push(() => {
+            resolve([]);
+          });
+        }),
+    );
+    const three = [GROCERIES, COSTCO, { ...COSTCO, id: 'party' }];
+    await start({ load }, { load: () => Promise.resolve(three) });
+    sync.wake();
+    await settle();
+    void sync.refresh('party');
+    for (let i = 0; i < 3; i += 1) {
+      answers[i]?.();
+      await settle();
+    }
+
+    expect(load.mock.calls.map(([id]) => id)).toEqual([L1, 'party', 'costco']);
+  });
+
+  it('goes on from where it failed', async () => {
+    const load = vi.fn<ItemsClient['load']>(() => Promise.resolve([]));
+    load
+      .mockImplementationOnce(() => Promise.resolve([HAM]))
+      .mockRejectedValueOnce(new ApiProblem('OFFLINE'));
+    await start({ load }, { load: () => Promise.resolve([GROCERIES, COSTCO]) });
+    sync.wake();
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+    await later(5_000);
+
+    expect(load.mock.calls.map(([id]) => id)).toEqual([L1, 'costco', 'costco']);
+  });
+
+  it('is not held up by a list they were taken off meanwhile', async () => {
+    const load = vi.fn<ItemsClient['load']>((id) =>
+      id === L1 ? Promise.reject(new ApiProblem('LIST_NOT_FOUND')) : Promise.resolve([EGGS]),
+    );
+    await start({ load }, { load: () => Promise.resolve([GROCERIES, COSTCO]) });
+    sync.wake();
+    await settle();
+
+    expect((await store.lists()).map(({ name }) => name)).toEqual(['Costco']);
+    expect(await names('costco')).toEqual(['Eggs']);
+  });
+});

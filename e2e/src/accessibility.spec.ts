@@ -43,7 +43,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       test(heading, async ({ page }) => {
         await page.goto(path);
         await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-        if (path === '/') await expect(page.getByText('6 items · 2 starred')).toBeVisible();
+        if (path === '/') await expect(page.getByText('1 item')).toBeVisible();
         await expectAccessible(page);
       });
 

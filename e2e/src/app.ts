@@ -186,8 +186,8 @@ function pretendApi(displayName: string | null): PretendApi {
       name: 'Groceries',
       icon: '🛒',
       role: 'owner',
-      activeCount: 6,
-      starredCount: 2,
+      activeCount: 1,
+      starredCount: 0,
       members: [
         me(),
         { id: 'user-2', displayName: 'Sam Jones', role: 'member', joinedAt: Date.UTC(2030, 10, 2) },
