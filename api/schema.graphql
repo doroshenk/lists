@@ -67,6 +67,18 @@ type Mutation {
   acceptInvite(token: String!): List!
   "Closes the invite, so its link stops working. Fails with ALREADY_MEMBER."
   declineInvite(token: String!): Boolean!
+  """
+  For the owner only. Takes someone else off the list, and revokes the invites they sent. Gives
+  back their id, even if they had already gone. Fails with NOT_ALLOWED or LIST_NOT_FOUND.
+  """
+  removeMember(listId: ID!, memberId: ID!): ID!
+  "For members only: the owner gets NOT_ALLOWED. Gives back the list's id."
+  leaveList(listId: ID!): ID!
+  """
+  For the owner only. Makes someone else on the list its owner, and the owner a member. Fails with
+  MEMBER_NOT_FOUND, NOT_ALLOWED or LIST_NOT_FOUND.
+  """
+  transferOwnership(listId: ID!, memberId: ID!): List!
 }
 
 type Me {

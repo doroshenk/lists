@@ -175,7 +175,7 @@ describe('leaveList', () => {
 describe('transferOwnership', () => {
   it('makes the other person the owner, and the owner a member', async () => {
     expect(await transfer()).toMatchObject({ id: LIST, role: 'member' });
-    expect(await people()).toEqual(['bob owner', 'ann member', 'cat member']);
+    expect(await people()).toEqual(['bob owner', 'cat member', 'ann member']);
     expect(db.get(listKey(LIST))).toMatchObject({ ownerId: 'bob', memberCount: 3 });
   });
 

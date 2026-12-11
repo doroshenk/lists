@@ -20,6 +20,7 @@ import {
   type NewItem,
 } from './items';
 import { createList, deleteList, listMine, renameList, setListIcon, type NewList } from './lists';
+import { leaveList, removeMember, transferOwnership } from './members';
 import { getMe, updateDisplayName } from './profile';
 
 /** The parts of an AppSync request the resolvers use. */
@@ -86,6 +87,19 @@ const resolvers = new Map<string, Resolver>([
   [
     'Mutation.declineInvite',
     (db, userId, args) => declineInvite(db, userId, (args as { token: string }).token),
+  ],
+  [
+    'Mutation.removeMember',
+    (db, userId, args) => removeMember(db, userId, args as { listId: string; memberId: string }),
+  ],
+  [
+    'Mutation.leaveList',
+    (db, userId, args) => leaveList(db, userId, (args as { listId: string }).listId),
+  ],
+  [
+    'Mutation.transferOwnership',
+    (db, userId, args) =>
+      transferOwnership(db, userId, args as { listId: string; memberId: string }),
   ],
   [
     'Mutation.revokeInvite',
