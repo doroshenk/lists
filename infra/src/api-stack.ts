@@ -160,9 +160,11 @@ export class ApiStack extends Stack {
         }
         export function response(ctx) {
           if (ctx.error) util.error(ctx.error.message, ctx.error.type);
+          const list = { listId: { eq: ctx.args.listId } };
+          extensions.setSubscriptionFilter(util.transform.toSubscriptionFilter(list));
           const who = { listId: { eq: ctx.args.listId }, userId: { eq: ctx.identity.sub } };
           extensions.setSubscriptionInvalidationFilter(util.transform.toSubscriptionFilter(who));
-          return ctx.result;
+          return null;
         }
       `),
     });
