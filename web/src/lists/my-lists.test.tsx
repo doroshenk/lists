@@ -196,7 +196,9 @@ describe('live updates', () => {
 
   it('stops when the screen is closed', async () => {
     await openLive();
-    expect(live.count()).toBe(2);
+    await waitFor(() => {
+      expect(live.count()).toBe(2);
+    });
     cleanup();
 
     expect(live.count()).toBe(0);
