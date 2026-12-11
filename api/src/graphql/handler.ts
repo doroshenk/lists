@@ -12,7 +12,7 @@ import {
   readInvite,
   revokeInvite,
 } from './invites';
-import { setItemPhoto, startPhotoUpload, type PhotoEdit } from './item-photo';
+import { photoUrls, setItemPhoto, startPhotoUpload, type PhotoEdit } from './item-photo';
 import {
   addItem,
   clearChecked,
@@ -79,6 +79,11 @@ const resolvers = new Map<string, Resolver>([
     'Mutation.startPhotoUpload',
     (db, userId, args, photos) =>
       startPhotoUpload(db, photos, userId, (args as { listId: string }).listId),
+  ],
+  [
+    'Query.photoUrls',
+    (db, userId, args, photos) =>
+      photoUrls(db, photos, userId, (args as { listId: string }).listId),
   ],
   [
     'Mutation.setItemPhoto',

@@ -64,6 +64,7 @@ const FIELDS = [
   ['Mutation', 'transferOwnership'],
   ['Mutation', 'startPhotoUpload'],
   ['Mutation', 'setItemPhoto'],
+  ['Query', 'photoUrls'],
 ] as const;
 
 export interface ApiStackProps extends StackProps {
@@ -127,13 +128,10 @@ export class ApiStack extends Stack {
       'dynamodb:UpdateItem',
     );
 
-    const { uploads, photos: kept } = PHOTO_PREFIXES;
+    const inBucket = Object.values(PHOTO_PREFIXES).map((name) => photos.arnForObjects(`${name}*`));
     for (const statement of [
-      {
-        actions: ['s3:PutObject', 's3:DeleteObject'],
-        resources: [photos.arnForObjects(`${uploads}*`), photos.arnForObjects(`${kept}*`)],
-      },
-      { actions: ['s3:GetObject'], resources: [photos.arnForObjects(`${uploads}*`)] },
+      { actions: ['s3:PutObject', 's3:DeleteObject'], resources: inBucket },
+      { actions: ['s3:GetObject'], resources: inBucket },
       // Without this, S3 says "denied" when a photo is not there.
       { actions: ['s3:ListBucket'], resources: [photos.bucketArn] },
     ])
