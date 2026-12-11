@@ -62,6 +62,18 @@ export async function expectAccessible(page: Page): Promise<void> {
   expect(found).toEqual([]);
 }
 
+/** Takes the page's signal away, as going into a tunnel would. Gives back a way to find it again. */
+export async function loseSignal(page: Page): Promise<() => Promise<void>> {
+  // Playwright still answers the requests it pretends to when it is offline, so refuse those too.
+  const refuse = (route: Route) => route.abort('internetdisconnected');
+  await page.route(CONFIG.graphqlUrl, refuse);
+  await page.context().setOffline(true);
+  return async () => {
+    await page.unroute(CONFIG.graphqlUrl, refuse);
+    await page.context().setOffline(false);
+  };
+}
+
 const USER = 'user-1';
 const CONFIG = {
   userPoolId: 'us-east-2_example',
