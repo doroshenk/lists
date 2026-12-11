@@ -94,15 +94,15 @@ function SignOut() {
   const leave = async () => {
     setBusy(true);
     setProblem(undefined);
-    const hadPush = push.status === 'on';
-    // Whoever signs in here next should not get this person's.
-    await push.turnOff().catch(() => undefined);
     try {
       await signOut();
+      // Whoever signs in here next should not get this person's. Only now, as
+      // a failed sign-out leaves the same person here, and turning them back on
+      // would need a connection. Unsubscribing needs none.
+      await push.turnOff().catch(() => undefined);
       // Whoever signs in next starts at their lists.
       await navigate('/', { replace: true });
     } catch (error) {
-      if (hadPush) push.turnOn().catch(() => undefined);
       const offline = error instanceof AuthProblem && error.kind === 'offline';
       setProblem(
         offline
