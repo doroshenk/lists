@@ -440,7 +440,7 @@ describe('live updates', () => {
   const openLive = async (items: Item[], parts: Partial<ItemsClient> = {}) => {
     const there = { items };
     const load = vi.fn(() => Promise.resolve(there.items));
-    const client = await open([], { load, ...parts });
+    const client = await open(items, { load, ...parts });
     return { there, load, client };
   };
 
