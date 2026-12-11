@@ -47,7 +47,10 @@ export interface Store {
   forgetList: (listId: string) => Promise<void>;
 
   items: (listId: string) => Promise<Item[]>;
-  /** Replaces everything on a list, if the list is here. */
+  /**
+   * Replaces everything on a list with what the API has, if the list is here. Changes made on the
+   * phone are not item rows: they wait in the outbox, which is sent before items are loaded again.
+   */
   saveItems: (listId: string, items: Item[]) => Promise<void>;
 
   /** A list and everything to do with it, all read at one moment. */
