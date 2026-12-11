@@ -1,6 +1,7 @@
 import { Duration, Stack, type StackProps } from 'aws-cdk-lib';
 import { Alarm, ComparisonOperator, Metric, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import { SnsAction } from 'aws-cdk-lib/aws-cloudwatch-actions';
+import { PolicyStatement, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { Topic } from 'aws-cdk-lib/aws-sns';
 import { EmailSubscription } from 'aws-cdk-lib/aws-sns-subscriptions';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
@@ -29,6 +30,19 @@ export class MonitoringStack extends Stack {
       displayName: `Lists ${props.stage} alerts`,
       enforceSSL: true,
     });
+    // A topic policy of its own (the HTTPS-only rule) replaces SNS's default one, which is what let
+    // alarms publish, so this account's alarms are allowed in again.
+    this.alerts.addToResourcePolicy(
+      new PolicyStatement({
+        principals: [new ServicePrincipal('cloudwatch.amazonaws.com')],
+        actions: ['sns:Publish'],
+        resources: [this.alerts.topicArn],
+        conditions: {
+          StringEquals: { 'aws:SourceAccount': this.account },
+          ArnLike: { 'aws:SourceArn': `arn:aws:cloudwatch:${this.region}:${this.account}:alarm:*` },
+        },
+      }),
+    );
     this.alerts.addSubscription(
       new EmailSubscription(StringParameter.valueForStringParameter(this, ALERT_EMAIL_PARAMETER)),
     );
