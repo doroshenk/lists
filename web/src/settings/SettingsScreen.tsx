@@ -96,7 +96,7 @@ function SignOut() {
     setProblem(undefined);
     const hadPush = push.status === 'on';
     // Whoever signs in here next should not get this person's.
-    if (hadPush) await push.turnOff().catch(() => undefined);
+    await push.turnOff().catch(() => undefined);
     try {
       await signOut();
       // Whoever signs in next starts at their lists.
