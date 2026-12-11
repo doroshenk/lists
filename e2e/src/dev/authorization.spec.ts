@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { joinTestList, TEST_LIST_ID } from './test-member';
+import { joinTestList, TEST_LIST_ID, userId } from './test-member';
 import { getTestUser, type TestUser } from './test-user';
 
 // Dev's API, asked directly, so nothing the app hides is taken on trust.
@@ -11,7 +11,10 @@ const list = `listId: "${TEST_LIST_ID}"`;
 const item = `${list}, itemId: "${itemId}"`;
 const now = () => String(Date.now());
 
-/** Every operation on a list. deleteItem goes after the others, as they need the item. */
+/**
+ * Every operation on a list. deleteItem goes after the others, as they need the item, and
+ * leaveList after that.
+ */
 const operations = {
   items: () => `{ items(${list}) { id } }`,
   renameList: () => `mutation { renameList(${list}, name: "Renamed") { id } }`,
@@ -25,6 +28,10 @@ const operations = {
   createInvite: () => `mutation { createInvite(${list}) { token } }`,
   revokeInvite: () => `mutation { revokeInvite(${list}, inviteId: "${'0'.repeat(64)}") }`,
   deleteItem: () => `mutation { deleteItem(${item}) }`,
+  leaveList: () => `mutation { leaveList(${list}) }`,
+  removeMember: () => `mutation { removeMember(${list}, memberId: "${userId(owner)}") }`,
+  transferOwnership: () =>
+    `mutation { transferOwnership(${list}, memberId: "${userId(owner)}") { id } }`,
   deleteList: () => `mutation { deleteList(${list}) }`,
 };
 
@@ -63,7 +70,7 @@ async function ask(user: TestUser, query: string): Promise<Record<string, unknow
 async function testList() {
   const data = await ask(
     owner,
-    `{ lists { id name icon } items(${list}) { id name { value } checked { value } } }`,
+    `{ lists { id name icon members { id role } } items(${list}) { id name { value } checked { value } } }`,
   );
   return {
     list: (data.lists as { id: string }[]).find(({ id }) => id === TEST_LIST_ID),
@@ -190,14 +197,31 @@ test('an invite lets one person in, once', async () => {
     expect(await problemWith(stranger, query(token))).toBe('INVITE_NOT_FOUND');
 });
 
-test('a member can do everything but delete the list', async () => {
-  const { deleteList, ...allowed } = operations;
+test('someone removed from a list is denied everything, and cannot let themselves back in', async () => {
+  const { createInvite } = await ask(stranger, operations.createInvite());
+  const { token } = createInvite as { token: string };
+  await ask(owner, `mutation { removeMember(${list}, memberId: "${userId(stranger)}") }`);
 
-  expect(await problemWith(member, deleteList())).toBe('NOT_ALLOWED');
+  for (const [name, query] of Object.entries(operations))
+    expect(await problemWith(stranger, query()), name).toBe('LIST_NOT_FOUND');
+  expect(await problemWith(stranger, inviteOperations.acceptInvite(token))).toBe(
+    'INVITE_NOT_FOUND',
+  );
+});
+
+test('a member can do everything but delete the list, remove people or give it away', async () => {
+  const { deleteList, removeMember, transferOwnership, ...allowed } = operations;
+
+  for (const query of [deleteList, removeMember, transferOwnership])
+    expect(await problemWith(member, query()), query()).toBe('NOT_ALLOWED');
   const { list: kept, items } = await testList();
   expect(kept).toMatchObject({ name: 'Test' });
   expect(items).toContainEqual(expect.objectContaining({ id: itemId }));
 
   for (const [name, query] of Object.entries(allowed))
     expect(await problemWith(member, query()), name).toBeNull();
+
+  // They have left, so now they are denied everything too.
+  for (const [name, query] of Object.entries(operations))
+    expect(await problemWith(member, query()), name).toBe('LIST_NOT_FOUND');
 });

@@ -54,6 +54,9 @@ const FIELDS = [
   ['Query', 'invite'],
   ['Mutation', 'acceptInvite'],
   ['Mutation', 'declineInvite'],
+  ['Mutation', 'removeMember'],
+  ['Mutation', 'leaveList'],
+  ['Mutation', 'transferOwnership'],
 ] as const;
 
 export interface ApiStackProps extends StackProps {
