@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { joinTestList, TEST_LIST_ID, userId } from './test-member';
-import { getTestUser, type TestUser } from './test-user';
+import { ask, getTestUser, type TestUser } from './test-user';
 
 // Dev's API, asked directly, so nothing the app hides is taken on trust.
 
@@ -58,12 +58,6 @@ const post = (url: string, query: string, token?: string) =>
 async function problemWith(user: TestUser, query: string): Promise<string | null> {
   const answer = (await (await post(user.graphqlUrl, query, user.accessToken)).json()) as Answer;
   return answer.errors?.[0]?.message ?? null;
-}
-
-async function ask(user: TestUser, query: string): Promise<Record<string, unknown>> {
-  const answer = (await (await post(user.graphqlUrl, query, user.accessToken)).json()) as Answer;
-  if (answer.errors || !answer.data) throw new Error(JSON.stringify(answer.errors));
-  return answer.data;
 }
 
 /** The test list and what is on it, as its owner sees it. */
