@@ -89,6 +89,7 @@ class Tables extends Dexie {
       members: '[listId+id], listId',
       items: '[listId+id], listId',
       outbox: '++seq, listId',
+      // Item ids are UUIDs made with the item, so one never names items on two lists.
       photos: 'itemId, listId',
     });
   }
