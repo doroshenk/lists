@@ -38,6 +38,7 @@ describe('table keys', () => {
       () => inviteKey(id),
       () => byUser(id, 'l1'),
       () => listInvites(id, 'h1'),
+      () => uploadsKey(id, 1),
     ])
       expect(make).toThrow('id');
   });

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from './db';
 import { FakeDb } from './fake-db';
-import { makeHandler } from './handler';
+import { FakePhotos } from './fake-photos';
+import { makeHandler as makeRealHandler } from './handler';
+import type { PhotoUpload } from './item-photo';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -15,6 +18,8 @@ const request = (parentTypeName: string, fieldName: string, args: object = {}, s
   arguments: args,
   identity: { sub },
 });
+
+const makeHandler = (db: Db, photos = new FakePhotos()) => makeRealHandler(db, photos);
 
 describe('GraphQL handler', () => {
   it('answers me for the signed-in person', async () => {
@@ -107,6 +112,27 @@ describe('GraphQL handler', () => {
     });
     expect(await send('removeMember', { listId, memberId: 'u3' }, 'u2')).toBe('u3');
     expect(await send('leaveList', { listId }, 'u1')).toBe(listId);
+  });
+
+  it('puts photos on items', async () => {
+    const photos = new FakePhotos();
+    const handler = makeHandler(new FakeDb(), photos);
+    const listId = '00000000-0000-4000-8000-000000000001';
+    const itemId = '00000000-0000-4000-8000-000000000002';
+    const at = 1;
+    await handler(request('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' }));
+    await handler(request('Mutation', 'addItem', { listId, id: itemId, name: 'Milk', at }));
+
+    const { id, fields } = (await handler(
+      request('Mutation', 'startPhotoUpload', { listId }),
+    )) as PhotoUpload;
+    photos.names.add(fields[0]?.value ?? '');
+    expect(
+      await handler(request('Mutation', 'setItemPhoto', { listId, itemId, photoId: id, at })),
+    ).toMatchObject({ photo: { value: id } });
+    expect(
+      await handler(request('Mutation', 'setItemPhoto', { listId, itemId, at: 2 })),
+    ).toMatchObject({ photo: { value: null } });
   });
 
   it('lets only people on a list hear about changes to it', async () => {

@@ -57,6 +57,7 @@ describe('addItem', () => {
       note: null,
       starred: null,
       checked: null,
+      photo: null,
       addedByName: 'Ann',
       checkedByName: null,
     });
