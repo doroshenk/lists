@@ -37,8 +37,18 @@ within two days. Until it does, reads must treat an expired invite as gone; a ch
 stay visible (docs/plan.md accepts this).
 
 - **Checked items:** 48 hours after being checked off. Unchecking removes `expiresAt`.
-- **Deleted items:** the row stays for 30 days, holding only its id, `created` and `deleted`, so
+- **Deleted items**, including ones cleared with "Clear checked items": the row stays for 30 days, holding only its id, `created` and `deleted`, so
   that a phone that was offline cannot bring the item back.
+
+An expired item leaves nothing behind, so the server tells adding and changing apart:
+
+- **Changing** an item (editing, checking, starring, deleting) never creates a row. If there is no
+  row, or only a deleted item's marker, the change is refused as deleted, and the phone drops the
+  item. This is what stops a phone that was offline bringing back an expired item.
+- **Adding** an item creates its row only if there is none, not even a marker. A phone sends an
+  add again only if it never heard that the first one arrived. So an item can come back only if
+  that answer was lost and, before the phone was next online, someone else checked it off and it
+  expired. That is rare enough to accept; checking it off again clears it.
 
 ## Stream
 
