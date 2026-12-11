@@ -19,8 +19,13 @@ export const makePublisher =
     const publish = async (query: string, variables: Record<string, string>) => {
       const response = await post(JSON.stringify({ query, variables }));
       if (!response.ok) throw new Error(`AppSync answered ${String(response.status)}`);
-      const { errors } = (await response.json()) as { errors?: unknown[] };
+      const { data, errors } = (await response.json()) as {
+        data?: Record<string, unknown> | null;
+        errors?: unknown[];
+      };
       if (errors) throw new Error(`AppSync refused: ${JSON.stringify(errors)}`);
+      // Subscribers are told only about a mutation that gives something back.
+      if (!data || Object.values(data).includes(null)) throw new Error('AppSync published nothing');
     };
     const lists = new Set(Records.flatMap((record) => listOf(record) ?? []));
     const people = new Set(Records.flatMap((record) => memberOf(record) ?? []));
