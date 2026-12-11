@@ -2,13 +2,12 @@ import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { validateDisplayName } from '@lists/shared';
 import type { Db } from './db';
 import { UserError } from './errors';
+import { profileKey } from './keys';
 
 export interface Me {
   id: string;
   displayName: string | null;
 }
-
-const profileKey = (userId: string) => ({ pk: `USER#${userId}`, sk: 'PROFILE' });
 
 export async function getMe(db: Db, userId: string): Promise<Me> {
   const { Item } = await db.client.send(
