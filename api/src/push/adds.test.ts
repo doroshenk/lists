@@ -62,6 +62,19 @@ describe('items added to a list', () => {
     expect([...db.rows.values()][0]?.expiresAt).toBe(NOW / 1000 + 24 * 60 * 60);
   });
 
+  it('wait for the last of them, even if they are noted out of order', async () => {
+    const last = await addAt(2, 'ann');
+    const first = await addAt(1, 'bob');
+
+    expect(await readAdds(db, LIST, first)).toBeUndefined();
+    expect(await readAdds(db, LIST, last)).toEqual(
+      new Map([
+        ['ann', 1],
+        ['bob', 1],
+      ]),
+    );
+  });
+
   it('fail if the table does', async () => {
     const at = await addAt(0, 'ann');
     db.fail = (command) => command.constructor.name === 'DeleteCommand';
