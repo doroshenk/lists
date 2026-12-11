@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { APP_ROUTE_FUNCTION, WEB_DOMAINS, WebStack } from './web-stack';
 
 const fakeBuild = () => {
@@ -225,6 +225,22 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
       SourceObjectKeys: [Match.anyValue(), Match.anyValue()],
     });
   });
+
+  it('reads the sign-in settings again on every deploy', () => {
+    const readerId = () => {
+      const [reader] = Object.values(synth(stage).findResources('Custom::AWS')) as {
+        Properties: { Update: unknown };
+      }[];
+      return JSON.stringify(reader?.Properties.Update);
+    };
+    vi.spyOn(Date, 'now').mockReturnValue(1);
+    const first = readerId();
+    vi.spyOn(Date, 'now').mockReturnValue(2);
+    const second = readerId();
+    vi.restoreAllMocks();
+
+    expect(second).not.toBe(first);
+  }, 60_000);
 
   it('lets the app talk to Cognito, and to nothing else', () => {
     built.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {

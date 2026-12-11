@@ -226,7 +226,7 @@ describe('problems', () => {
   it.each([
     ['CodeMismatchException', 'wrong-code'],
     ['ExpiredCodeException', 'expired'],
-    ['NotAuthorizedException', 'expired'],
+    ['NotAuthorizedException', 'unknown'],
     ['SignInException', 'expired'],
     ['LimitExceededException', 'too-many'],
     ['TooManyRequestsException', 'too-many'],
@@ -241,6 +241,16 @@ describe('problems', () => {
       .catch((e: unknown) => e);
     expect(problem).toBeInstanceOf(AuthProblem);
     expect(problem).toMatchObject({ kind });
+  });
+
+  it('tells an expired session from other refusals with the same name', async () => {
+    amplify.confirmSignIn.mockRejectedValue(
+      named('NotAuthorizedException', 'Invalid session for the user, session is expired.'),
+    );
+
+    await expect(
+      create().confirmCode({ email: 'a@example.com', confirms: 'sign-in' }, '1'),
+    ).rejects.toMatchObject({ kind: 'expired' });
   });
 
   it('reports a failed start of Google sign-in', async () => {
