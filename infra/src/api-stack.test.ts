@@ -259,7 +259,7 @@ describe('what the nightly tests may do with the table', () => {
   const policiesOf = (stage: 'dev' | 'prod') =>
     synth(stage).findResources('AWS::IAM::Policy', { Properties: { Roles: ['lists-e2e'] } });
 
-  it('is to find it, and to put someone on their own list', () => {
+  it('is to find it, to put someone on their own list, and to ask why nobody was told', () => {
     const policies = Object.values(policiesOf('dev')) as {
       Properties: { PolicyDocument: { Statement: unknown } };
     }[];
@@ -269,17 +269,17 @@ describe('what the nightly tests may do with the table', () => {
       {
         Effect: 'Allow',
         Action: 'ssm:GetParameter',
-        Resource: {
+        Resource: ['TableName', 'PublisherLogsName'].map((name) => ({
           'Fn::Join': [
             '',
             [
               'arn:',
               { Ref: 'AWS::Partition' },
               ':ssm:us-east-2:111111111111:parameter',
-              { Ref: expect.stringMatching(/^TableName/) as unknown },
+              { Ref: expect.stringMatching(new RegExp(`^${name}`)) as unknown },
             ],
           ],
-        },
+        })),
       },
       {
         Effect: 'Allow',
@@ -289,6 +289,11 @@ describe('what the nightly tests may do with the table', () => {
           'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': [`LIST#${E2E_LIST_ID}`] },
           Null: { 'dynamodb:LeadingKeys': 'false' },
         },
+      },
+      {
+        Effect: 'Allow',
+        Action: 'logs:FilterLogEvents',
+        Resource: { 'Fn::GetAtt': [expect.stringMatching(/^PublisherLogs/) as unknown, 'Arn'] },
       },
     ]);
   }, 120_000);

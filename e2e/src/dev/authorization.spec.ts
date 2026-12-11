@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { subscribe } from './live';
+import { whatPublisherSaid } from './publisher-logs';
 import { joinTestList, TEST_LIST_ID, userId } from './test-member';
 import { ask, getTestUser, type TestUser } from './test-user';
 
@@ -102,6 +103,12 @@ test.beforeAll(async ({ request }) => {
     `mutation { addItem(${list}, id: "${itemId}", name: "Milk", at: ${now()}) { id } }`,
   );
   await joinTestList(member);
+});
+
+// Playwright needs the braces to see that the first argument is not used.
+// eslint-disable-next-line no-empty-pattern
+test.afterEach(async ({}, { status, expectedStatus }) => {
+  if (status !== expectedStatus) console.log(await whatPublisherSaid());
 });
 
 test('every operation on a list is tested here', () => {
