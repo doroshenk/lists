@@ -1,12 +1,21 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { entryCss } from '../entry-css';
 import { HomeScreenStep } from './HomeScreenStep';
 import { NameStep } from './NameStep';
 import { isInstalled } from './phone';
-import { forgetProfile, rememberProfile, remembers, type ProfileClient } from './profile';
+import {
+  forgetProfile,
+  rememberProfile,
+  recallProfile,
+  type NamedProfile,
+  type ProfileClient,
+} from './profile';
+import { ProfileContext } from './profile-context';
 
 type State =
-  { step: 'loading' | 'failed' | 'home-screen' | 'ready' } | { step: 'name'; suggestion: string };
+  | { step: 'loading' | 'failed' }
+  | { step: 'name'; suggestion: string }
+  | { step: 'home-screen' | 'ready'; displayName: string };
 
 /** Asks someone new for their name and shows how to install the app, then opens it. */
 export function FirstRunGate({
@@ -19,6 +28,14 @@ export function FirstRunGate({
   const [state, setState] = useState<State>({ step: 'loading' });
   const [attempt, setAttempt] = useState(1);
   const installed = isInstalled();
+  const changed = useRef(false);
+
+  const save = async (displayName: string): Promise<NamedProfile> => {
+    const saved = await profile.save(displayName);
+    changed.current = true;
+    rememberProfile(saved);
+    return saved;
+  };
 
   useEffect(() => {
     let gone = false;
@@ -26,15 +43,17 @@ export function FirstRunGate({
       if (!gone) setState(next);
     };
     const check = async () => {
-      const remembered = remembers(await profile.userId());
-      if (remembered) show({ step: 'ready' });
-      // Check even so, in case the name has gone.
+      const remembered = recallProfile(await profile.userId());
+      if (remembered) show({ step: 'ready', displayName: remembered.displayName });
+      // Check even so: the name may have been changed on another phone.
       try {
         const loaded = await profile.load();
-        if (gone) return;
-        if (loaded.displayName !== null) {
-          rememberProfile(loaded);
-          show({ step: 'ready' });
+        // A name saved while this was on its way is newer.
+        if (gone || changed.current) return;
+        const { id, displayName } = loaded;
+        if (displayName !== null) {
+          rememberProfile({ id, displayName });
+          show({ step: 'ready', displayName });
           return;
         }
         forgetProfile();
@@ -51,7 +70,19 @@ export function FirstRunGate({
 
   switch (state.step) {
     case 'ready':
-      return children;
+      return (
+        <ProfileContext
+          value={{
+            displayName: state.displayName,
+            save: async (name) => {
+              const { displayName } = await save(name);
+              setState({ step: 'ready', displayName });
+            },
+          }}
+        >
+          {children}
+        </ProfileContext>
+      );
     case 'loading':
       return null;
     case 'failed':
@@ -81,8 +112,8 @@ export function FirstRunGate({
           suggestion={state.suggestion}
           stepLabel={installed ? undefined : 'Step 1 of 2'}
           onSave={async (name) => {
-            rememberProfile(await profile.save(name));
-            setState({ step: installed ? 'ready' : 'home-screen' });
+            const { displayName } = await save(name);
+            setState({ step: installed ? 'ready' : 'home-screen', displayName });
           }}
         />
       );
@@ -90,7 +121,7 @@ export function FirstRunGate({
       return (
         <HomeScreenStep
           onDone={() => {
-            setState({ step: 'ready' });
+            setState({ step: 'ready', displayName: state.displayName });
           }}
         />
       );

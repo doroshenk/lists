@@ -1,7 +1,7 @@
 import { DISPLAY_NAME_MAX_LENGTH, initials, validateDisplayName } from '@lists/shared';
 import { useState } from 'react';
-import { ApiProblem } from '../api/graphql';
 import { entryCss } from '../entry-css';
+import { invalidNameText, saveFailedText } from './name-problems';
 
 interface NameStepProps {
   suggestion: string;
@@ -17,11 +17,7 @@ export function NameStep({ suggestion, stepLabel, onSave }: NameStepProps) {
   const save = async () => {
     const result = validateDisplayName(name);
     if (!result.ok) {
-      const text =
-        result.error === 'required'
-          ? 'Enter a name.'
-          : `Use ${String(DISPLAY_NAME_MAX_LENGTH)} characters or fewer.`;
-      setProblem({ text, badName: true });
+      setProblem({ text: invalidNameText(result.error), badName: true });
       return;
     }
     setProblem(undefined);
@@ -29,11 +25,7 @@ export function NameStep({ suggestion, stepLabel, onSave }: NameStepProps) {
     try {
       await onSave(result.name);
     } catch (error) {
-      const offline = error instanceof ApiProblem && error.code === 'OFFLINE';
-      const text = offline
-        ? 'No connection. Try again when you have a signal.'
-        : 'Something went wrong. Try again.';
-      setProblem({ text, badName: false });
+      setProblem({ text: saveFailedText(error), badName: false });
       setBusy(false);
     }
   };
