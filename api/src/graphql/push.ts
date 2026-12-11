@@ -68,7 +68,9 @@ export async function savePushSubscription(
   // This phone stays, even if others were saved at the same moment.
   const rest = phones.filter(({ sk }) => sk !== mine.sk);
   rest.sort((a, b) => Number(b.savedAt) - Number(a.savedAt));
-  await deleteAll(db, rest.slice(MAX_PHONES - 1).map(keyOf));
+  const dropped = rest.slice(MAX_PHONES - 1).map(keyOf);
+  await deleteAll(db, dropped);
+  for (const { sk } of dropped) await forgetOwner(db, userId, sk.slice('PUSH#'.length));
   return true;
 }
 
@@ -79,6 +81,12 @@ export async function removePushSubscription(
 ): Promise<boolean> {
   const phone = idOf(endpoint);
   await db.client.send(new DeleteCommand({ TableName: db.tableName, Key: pushKey(userId, phone) }));
+  await forgetOwner(db, userId, phone);
+  return true;
+}
+
+/** Forgets that this person is signed in on a phone, unless someone else is now. */
+async function forgetOwner(db: Db, userId: string, phone: string): Promise<void> {
   try {
     await db.client.send(
       new DeleteCommand({
@@ -92,7 +100,6 @@ export async function removePushSubscription(
     // Someone else is signed in on it now, or nobody is.
     if (!conditionFailed(error)) throw error;
   }
-  return true;
 }
 
 const idOf = (endpoint: string): string => createHash('sha256').update(endpoint).digest('hex');
