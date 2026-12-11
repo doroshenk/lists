@@ -36,6 +36,8 @@ export interface Item {
   note: Field<string> | null;
   starred: Field<boolean> | null;
   checked: Field<boolean> | null;
+  /** The photo's id. A photo that was taken off leaves a field with no value. */
+  photo: Field<string | null> | null;
   addedByName: string | null;
   checkedByName: string | null;
 }
@@ -65,29 +67,38 @@ export interface ItemEdit {
 
 export async function listItems(db: Db, userId: string, listId: string): Promise<Item[]> {
   await allow(db, userId, listId);
+  return forApp(db, await readItems(db, listId));
+}
+
+/** What is on a list, whoever is asking: check first that they may. */
+export async function readItems(db: Db, listId: string): Promise<ItemState[]> {
   const rows = await queryAll(db, {
     KeyConditionExpression: 'pk = :list AND begins_with(sk, :item)',
     ExpressionAttributeValues: { ':list': listKey(listId).pk, ':item': 'ITEM#' },
     ConsistentRead: true,
   });
-  const items = rows
+  return rows
     .filter((row) => !hasExpired(row))
-    .map((row) => stateOf(row, String(row.sk).slice('ITEM#'.length)))
-    .filter((item) => item !== null);
-  return forApp(
-    db,
-    items.filter(({ deleted }) => !deleted),
-  );
+    .flatMap((row) => stateOf(row, String(row.sk).slice('ITEM#'.length)) ?? [])
+    .filter(({ deleted }) => !deleted);
 }
 
-export async function addItem(db: Db, userId: string, input: NewItem): Promise<Item> {
+/** Calls `onAdded` once it is there, unless it was already. */
+export async function addItem(
+  db: Db,
+  userId: string,
+  input: NewItem,
+  onAdded: () => Promise<void> = () => Promise.resolve(),
+): Promise<Item> {
   const { listId, id } = input;
   const name = tidy(validateItemName(input.name), 'ITEM_NAME');
   const stamp = stampFor(userId, input.at);
   if (!isUuid(id)) throw new UserError('ITEM_ID_INVALID');
   await allow(db, userId, listId, { type: 'addItem' });
 
+  let isNew = false as boolean;
   const item = await changeItem(db, listId, id, (before) => {
+    isNew = !before;
     if (!before)
       return applyEdit({ id, created: stamp, deleted: false, fields: {} }, { name }, stamp);
     if (before.deleted) throw new UserError('ITEM_DELETED');
@@ -95,6 +106,7 @@ export async function addItem(db: Db, userId: string, input: NewItem): Promise<I
     if (before.created.by !== userId) throw new UserError('ITEM_ID_INVALID');
     return before;
   });
+  if (isNew) await onAdded();
   return only(await forApp(db, [item]));
 }
 
@@ -160,7 +172,7 @@ export async function clearChecked(
  * Reads an item, changes it and saves it, along with the list's counts. If someone else changed
  * it in between, starts again. A `change` that gives back the same item saves nothing.
  */
-async function changeItem<T extends ItemState | null>(
+export async function changeItem<T extends ItemState | null>(
   db: Db,
   listId: string,
   itemId: string,
@@ -292,7 +304,7 @@ function expiryOf(after: ItemState, before: ItemState | null, row: Row | undefin
 const stateOf = (row: Row, id: string): ItemState | null => sanitizeItem({ ...row, id });
 
 /** Adds people's names to items, for the app. */
-async function forApp(db: Db, items: ItemState[]): Promise<Item[]> {
+export async function forApp(db: Db, items: ItemState[]): Promise<Item[]> {
   const checkedBy = (item: ItemState) =>
     isChecked(item) ? item.fields.checked?.stamp.by : undefined;
   const names = await displayNames(
@@ -309,6 +321,7 @@ async function forApp(db: Db, items: ItemState[]): Promise<Item[]> {
       note: fields.note ?? null,
       starred: fields.starred ?? null,
       checked: fields.checked ?? null,
+      photo: fields.photo ?? null,
       addedByName: names.get(created.by) ?? null,
       checkedByName: names.get(checkedBy(item) ?? '') ?? null,
     };
@@ -316,7 +329,7 @@ async function forApp(db: Db, items: ItemState[]): Promise<Item[]> {
 }
 
 /** A phone's clock may be wrong. One that is ahead would otherwise win every conflict. */
-function stampFor(userId: string, at: number): Stamp {
+export function stampFor(userId: string, at: number): Stamp {
   if (!Number.isFinite(at)) throw new UserError('TIME_INVALID');
   return { at: Math.min(at, Date.now()), by: userId };
 }
@@ -350,7 +363,7 @@ function tidy(result: NameResult, what: string): string {
   return result.name;
 }
 
-function only<T>(values: T[]): T {
+export function only<T>(values: T[]): T {
   const [value] = values;
   if (value === undefined) throw new Error('Expected one value');
   return value;

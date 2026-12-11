@@ -43,8 +43,12 @@ export const makePublisher =
 
 // docs/data-model.md has the keys.
 
-/** The list a row belongs to, if it does. */
+/** Rows kept under a list that nobody looking at it would see change. */
+const UNSEEN = new Set(['ADDS']);
+
+/** The list a row belongs to, if it does and someone could see it change. */
 function listOf({ dynamodb }: DynamoDBRecord): string | undefined {
+  if (UNSEEN.has(dynamodb?.Keys?.sk?.S ?? '')) return undefined;
   const row = dynamodb?.NewImage ?? dynamodb?.OldImage;
   return after('LIST#', dynamodb?.Keys?.pk?.S) ?? after('LIST#', row?.gsi1pk?.S);
 }

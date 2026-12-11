@@ -25,6 +25,9 @@ const operations = {
     `mutation { addItem(${list}, id: "${randomUUID()}", name: "Eggs", at: ${now()}) { id } }`,
   editItem: () =>
     `mutation { editItem(${item}, changes: { name: "Oat milk", checked: true, starred: true }, at: ${now()}) { id } }`,
+  photoUrls: () => `{ photoUrls(${list}) { itemId } }`,
+  startPhotoUpload: () => `mutation { startPhotoUpload(${list}) { id } }`,
+  setItemPhoto: () => `mutation { setItemPhoto(${item}, at: ${now()}) { id } }`,
   clearChecked: () => `mutation { clearChecked(${list}, itemIds: ["${itemId}"]) }`,
   invites: () => `{ invites(${list}) { id } }`,
   createInvite: () => `mutation { createInvite(${list}) { token } }`,
@@ -288,7 +291,8 @@ test('a member can do everything but delete the list, remove people or give it a
   for (const query of [deleteList, removeMember, transferOwnership])
     expect(await problemWith(member, query()), query()).toBe('NOT_ALLOWED');
   const { list: kept, items } = await testList();
-  expect(kept).toMatchObject({ name: 'Test' });
+  // Still there, by any of the names other tests give it.
+  expect(kept).toMatchObject({ name: expect.stringMatching(/^Test/) });
   expect(items).toContainEqual(expect.objectContaining({ id: itemId }));
 
   for (const [name, query] of Object.entries(allowed))

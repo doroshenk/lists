@@ -39,9 +39,13 @@ export interface Store {
   /** In the order they were saved. */
   lists: () => Promise<List[]>;
   /**
-   * Replaces these lists, by default all of them. Everything to do with one that is gone goes too.
+   * Keeps the lists the API has, in its order, and drops the rest with everything to do with them:
+   * changes to a list the person is no longer on would only be refused. Lists are made through the
+   * API, never on the phone, so none is waiting to reach it. Only the lists in `before`, by default
+   * all of them, can be dropped, so one saved while the API was being asked stays.
    */
   saveLists: (lists: List[], before?: string[]) => Promise<void>;
+  /** Keeps a list the API has just answered with. */
   saveList: (list: List) => Promise<void>;
   /** Drops a list, and everything to do with it. */
   forgetList: (listId: string) => Promise<void>;

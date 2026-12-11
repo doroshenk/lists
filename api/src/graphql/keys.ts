@@ -25,6 +25,30 @@ export const itemKey = (listId: string, itemId: string) => ({
   sk: `ITEM#${safe(itemId)}`,
 });
 
+/** How many photos someone has uploaded in an hour, counted in hours since 1970. */
+export const uploadsKey = (userId: string, hour: number) => ({
+  pk: userPk(userId),
+  sk: `UPLOADS#${String(hour)}`,
+});
+
+/** A phone someone gets push notifications on, by the hash of where they are sent. */
+export const pushKey = (userId: string, phone: string) => ({
+  pk: userPk(userId),
+  sk: pushPk(phone),
+});
+export const pushPk = (phone: string) => `PUSH#${safe(phone)}`;
+/** Who is signed in on a phone now, read consistently, unlike the index. */
+export const phoneOwnerKey = (phone: string) => ({ pk: `PHONE#${safe(phone)}`, sk: 'OWNER' });
+
+/** Goes on that row, so the index finds whoever else is signed in on the phone. */
+export const byPhone = (userId: string, phone: string) => ({
+  gsi1pk: pushPk(phone),
+  gsi1sk: userPk(userId),
+});
+
+/** The items added to a list that people have not heard about yet. */
+export const addsKey = (listId: string) => ({ pk: listPk(listId), sk: 'ADDS' });
+
 /** An invite, found by the hash of the token in its link. */
 export const inviteKey = (tokenHash: string) => ({ pk: `INVITE#${safe(tokenHash)}`, sk: 'INVITE' });
 
