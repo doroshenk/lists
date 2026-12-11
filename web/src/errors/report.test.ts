@@ -76,11 +76,14 @@ describe('reporting errors', () => {
   });
 
   it('sends the same one once, and a few at most', () => {
-    const same = new Error('a');
-    same.stack = 'f@/assets/a.js:1:1';
-    fail(same);
-    fail(same);
-    for (let i = 0; i < 10; i += 1) fail(new Error(String(i)));
+    const at = (name: string) => {
+      const error = new Error('a');
+      error.stack = `${name}@${location.origin}/assets/a.js:1:1`;
+      return error;
+    };
+    fail(at('f'));
+    fail(at('f'));
+    for (let i = 0; i < 10; i += 1) fail(at(`g${i}`));
 
     expect(send).toHaveBeenCalledTimes(5);
   });
