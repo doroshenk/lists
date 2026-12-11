@@ -22,7 +22,7 @@ export const makePublisher =
       };
       if (errors) throw new Error(`AppSync refused: ${JSON.stringify(errors)}`);
       // Subscribers are told only about a mutation that gives something back.
-      if (Object.values(data ?? {}).includes(null)) throw new Error('AppSync published nothing');
+      if (!data || Object.values(data).includes(null)) throw new Error('AppSync published nothing');
     };
     const lists = new Set(Records.flatMap((record) => listOf(record) ?? []));
     await Promise.all([...lists].map((listId) => publish(LIST_CHANGED, { listId })));

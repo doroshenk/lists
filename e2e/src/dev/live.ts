@@ -1,3 +1,4 @@
+import { kindOf } from './publisher-logs';
 import type { TestUser } from './test-user';
 
 interface Message {
@@ -49,9 +50,10 @@ export function subscribe(user: TestUser, query: string): Promise<Subscription> 
     });
     socket.addEventListener('message', ({ data }) => {
       const { type, payload } = JSON.parse(data as string) as Message;
+      // Anyone can read what the nightly run prints, so nothing the API says is repeated as it is.
       if (!['connection_ack', 'start_ack', 'ka', 'data'].includes(type))
         otherwise.push(
-          [type, ...(payload?.errors ?? []).map(({ errorType }) => errorType)].join(' '),
+          `${type === 'complete' || type === 'error' ? type : 'another message'} (${kindOf(data as string)})`,
         );
       if (type === 'data' && !payload?.data) otherwise.push('data with nothing in it');
       switch (type) {
