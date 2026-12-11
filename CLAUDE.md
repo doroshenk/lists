@@ -22,7 +22,7 @@ Run from the repo root (Node 22.12+ or 24, pnpm 10).
 
 Set by hand in each account before its first deploy (never in the repo): the SSM parameter `/lists/alert-email` (`aws ssm put-parameter --name /lists/alert-email --type String --value ADDRESS`), which the alert topic emails; then confirm the subscription email AWS sends. The Cognito pool also needs the SES domain verified (its stack outputs the DKIM records for Network Solutions) and the Google client in the Secrets Manager secret `lists/google-oauth`, as JSON with `clientId` and `clientSecret`.
 
-CI (`.github/workflows/ci.yml`, job `checks`) runs format, lint, type checks, coverage and the Playwright tests on every PR. `nightly.yml` runs `e2e/src/dev` against the dev site every night, as test users it signs in through the `lists-e2e` role (dev only).
+CI (`.github/workflows/ci.yml`, job `checks`) runs format, lint, type checks, coverage and the Playwright tests on every PR. `nightly.yml` runs `e2e/src/dev` against the dev site every night, as test users it signs in through the `lists-e2e` role (dev only). `authorization.spec.ts` there asks the API directly: add every new operation on a list to it.
 
 Dependabot opens weekly update PRs; patch and minor npm ones merge themselves once `checks` passes (`dependabot-auto-merge.yml`), majors and GitHub Actions updates wait for John. They are not reviewed by Claude. CodeQL (default setup) and secret scanning with push protection are on in the repo settings.
 

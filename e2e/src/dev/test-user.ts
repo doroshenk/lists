@@ -5,17 +5,28 @@ import {
   CognitoIdentityProviderClient,
   InitiateAuthCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+
+export interface TestUser {
+  email: string;
+  /** The app's Cognito client. */
+  clientId: string;
+  graphqlUrl: string;
+  accessToken: string;
+  idToken: string;
+  refreshToken: string;
+}
 
 /**
- * Signs a test user in to dev, making the user if there is none. People never have passwords, but
- * a test cannot read an emailed code, so each run gives its user a new random one.
+ * Gets a session on dev for a test user, making the user if there is none. People never have
+ * passwords, but a test cannot read an emailed code, so each run gives its user a new random one.
  */
-export async function signInTestUser(page: Page, name: string): Promise<void> {
-  const response = await page.request.get('/config.json');
-  const { userPoolId, userPoolClientId } = (await response.json()) as {
+export async function getTestUser(request: APIRequestContext, name: string): Promise<TestUser> {
+  const response = await request.get('/config.json');
+  const { userPoolId, userPoolClientId, graphqlUrl } = (await response.json()) as {
     userPoolId: string;
     userPoolClientId: string;
+    graphqlUrl: string;
   };
   const cognito = new CognitoIdentityProviderClient({ region: 'us-east-2' });
   const email = `e2e-${name}@example.com`;
@@ -49,19 +60,33 @@ export async function signInTestUser(page: Page, name: string): Promise<void> {
   const { AccessToken, IdToken, RefreshToken } = tokens ?? {};
   if (!AccessToken || !IdToken || !RefreshToken) throw new Error('Cognito gave no session');
 
+  return {
+    email,
+    clientId: userPoolClientId,
+    graphqlUrl,
+    accessToken: AccessToken,
+    idToken: IdToken,
+    refreshToken: RefreshToken,
+  };
+}
+
+/** Signs a test user in to the app on dev. */
+export async function signInTestUser(page: Page, name: string): Promise<void> {
+  const user = await getTestUser(page.request, name);
+
   // Where Amplify looks for a session. Only the first page gets it, so signing out lasts.
-  const prefix = `CognitoIdentityServiceProvider.${userPoolClientId}`;
+  const prefix = `CognitoIdentityServiceProvider.${user.clientId}`;
   await page.goto('/');
   await page.evaluate(
     (entries) => {
       for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
     },
     {
-      [`${prefix}.LastAuthUser`]: email,
-      [`${prefix}.${email}.accessToken`]: AccessToken,
-      [`${prefix}.${email}.idToken`]: IdToken,
-      [`${prefix}.${email}.refreshToken`]: RefreshToken,
-      [`${prefix}.${email}.clockDrift`]: '0',
+      [`${prefix}.LastAuthUser`]: user.email,
+      [`${prefix}.${user.email}.accessToken`]: user.accessToken,
+      [`${prefix}.${user.email}.idToken`]: user.idToken,
+      [`${prefix}.${user.email}.refreshToken`]: user.refreshToken,
+      [`${prefix}.${user.email}.clockDrift`]: '0',
     },
   );
   await page.reload();
