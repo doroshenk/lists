@@ -249,7 +249,22 @@ describe('a change the API refuses', () => {
     expect(await waiting()).toEqual(['edit']);
   });
 
-  it.each(['UNKNOWN', 'Execution timed out.'])(
+  it.each([
+    'NOT_ALLOWED',
+    'ITEM_ID_INVALID',
+    'TIME_INVALID',
+    'ITEM_NAME_TOO_LONG',
+    'NOTE_REQUIRED',
+  ])('is dropped when the API refuses it for good (%s)', async (code) => {
+    await start({ edit: fails(code) });
+    await sync.change(edit);
+    await later(60_000);
+
+    expect(refused.map((refusal) => refusal.code)).toEqual([code]);
+    expect(await waiting()).toEqual([]);
+  });
+
+  it.each(['UNKNOWN', 'Execution timed out.', 'NOT_SIGNED_IN', 'A_CODE_FROM_A_NEWER_API'])(
     'is kept when that says nothing about the change (%s)',
     async (code) => {
       await start({ edit: fails(code) });
