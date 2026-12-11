@@ -48,6 +48,10 @@ export function fakeItems(items: Item[] = [], parts: Partial<ItemsClient> = {}):
       const before = byId.get(id);
       if (!before) return Promise.reject(new Error(`No item ${id}`));
       const after: Item = { ...before };
+      for (const name of ['name', 'quantity', 'note'] as const) {
+        const value = changes[name];
+        if (value !== undefined) after[name] = { value, stamp: me(at) };
+      }
       if (changes.starred !== undefined) after.starred = { value: changes.starred, stamp: me(at) };
       if (changes.checked !== undefined) {
         after.checked = { value: changes.checked, stamp: me(at) };

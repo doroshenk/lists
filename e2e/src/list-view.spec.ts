@@ -40,3 +40,18 @@ test('an item is deleted by swiping it left', async ({ page }) => {
   await button.click();
   await expect(bananas).toBeHidden();
 });
+
+test('someone changes an item', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Groceries/ }).click();
+  await page.getByRole('link', { name: /Bananas/ }).click();
+  await page.getByLabel('Quantity').fill('6');
+  await page.getByLabel('Note').fill('not too ripe');
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  await expect(page.getByText(/^6 · not too ripe · Added by/)).toBeVisible();
+
+  // The phone's back button goes to My Lists, not back to the item.
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'My Lists' })).toBeVisible();
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { age, arrange, findActive } from './arrange';
+import { age, arrange, findActive, whenText } from './arrange';
 import { fakeItem } from './fake-items';
 
 const names = (items: { name: { value: string } | null }[]) => items.map(({ name }) => name?.value);
@@ -76,5 +76,18 @@ describe('age', () => {
     [50 * 60 * MINUTE, '2d'],
   ])('of %d ms is %s', (ms, text) => {
     expect(age(1_000_000_000, 1_000_000_000 + ms)).toBe(text);
+  });
+});
+
+describe('whenText', () => {
+  const now = new Date(2026, 11, 11, 15, 0);
+
+  it.each([
+    [new Date(2026, 11, 11, 9, 41), 'Today, 9:41 AM'],
+    [new Date(2026, 11, 10, 23, 5), 'Yesterday, 11:05 PM'],
+    [new Date(2026, 11, 9, 9, 0), 'Dec 9, 9:00 AM'],
+    [new Date(2025, 11, 11, 9, 0), 'Dec 11, 2025, 9:00 AM'],
+  ])('says when %s was', (then, text) => {
+    expect(whenText(then.getTime(), now).replace(/\u202f/g, ' ')).toBe(text);
   });
 });
