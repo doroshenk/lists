@@ -400,6 +400,23 @@ describe('clearing checked items', () => {
     expect(screen.getByRole('button', { name: 'Checked (2)' })).toBeInTheDocument();
   });
 
+  it('sends as many at a time as the API takes, and takes away those that went', async () => {
+    const many = Array.from({ length: 501 }, (_, i) =>
+      fakeItem(`Item ${String(i)}`, { checked: 1 }),
+    );
+    const clearChecked = vi
+      .fn<ItemsClient['clearChecked']>()
+      .mockImplementationOnce((_, ids) => Promise.resolve(ids))
+      .mockRejectedValueOnce(new ApiProblem('OFFLINE'));
+    await open(many, { clearChecked });
+    await clear();
+    await confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+    expect(clearChecked.mock.calls.map(([, ids]) => ids.length)).toEqual([500, 1]);
+    expect(screen.getByRole('button', { name: 'Checked (1)' })).toBeInTheDocument();
+  });
+
   it('is not offered with nothing checked', async () => {
     await open([fakeItem('Eggs')]);
 

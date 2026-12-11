@@ -53,13 +53,13 @@ describe('amplifyItems', () => {
     });
   });
 
-  it('clears checked items, as many at a time as the API takes', async () => {
-    const ids = Array.from({ length: 501 }, (_, i) => `i${String(i)}`);
-    graphql.mockImplementation((_, { itemIds }: { itemIds: string[] }) =>
-      Promise.resolve({ clearChecked: itemIds }),
-    );
+  it('clears checked items', async () => {
+    graphql.mockResolvedValue({ clearChecked: ['i1'] });
 
-    expect(await amplifyItems.clearChecked('l1', ids)).toEqual(ids);
-    expect(graphql).toHaveBeenCalledTimes(2);
+    expect(await amplifyItems.clearChecked('l1', ['i1', 'i2'])).toEqual(['i1']);
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('clearChecked('), {
+      listId: 'l1',
+      itemIds: ['i1', 'i2'],
+    });
   });
 });
