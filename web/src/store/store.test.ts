@@ -108,10 +108,9 @@ describe('items', () => {
   });
 
   it('take what was waiting to be sent about them when they go', async () => {
-    const photo = new Blob(['milk']);
     for (const itemId of [EGGS.id, MILK.id]) {
       await add(L1, itemId);
-      await store.savePhoto({ itemId, listId: L1, photo });
+      await store.savePhoto(photo(L1, itemId));
     }
     await store.queue({ kind: 'clear', listId: L1, itemIds: [EGGS.id, MILK.id] });
     await store.forgetItems(L1, [MILK.id]);

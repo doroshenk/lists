@@ -34,6 +34,7 @@ export interface Store {
   /** Replaces everything on a list. */
   saveItems: (listId: string, items: Item[]) => Promise<void>;
   saveItem: (listId: string, item: Item) => Promise<void>;
+  /** Drops items, and everything waiting to be sent about them. */
   forgetItems: (listId: string, itemIds: string[]) => Promise<void>;
 
   /** Changes the API has not heard about, oldest first. */
@@ -142,7 +143,17 @@ export function openStore(userId: string): Store {
     },
 
     forgetItems: (listId, itemIds) =>
-      db.items.bulkDelete(itemIds.map((id): [string, string] => [listId, id])),
+      together(async () => {
+        await db.items.bulkDelete(itemIds.map((id): [string, string] => [listId, id]));
+        await db.photos.bulkDelete(itemIds);
+        await db.outbox
+          .where({ listId })
+          .filter((row) => {
+            const change = row as QueuedChange;
+            return change.kind !== 'clear' && itemIds.includes(change.itemId);
+          })
+          .delete();
+      }),
 
     async changes() {
       return (await db.outbox.orderBy('seq').toArray()) as QueuedChange[];
