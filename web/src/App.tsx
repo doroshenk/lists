@@ -7,7 +7,7 @@ import { FirstRunGate } from './first-run/FirstRunGate';
 import { forgetProfile, type ProfileClient } from './first-run/profile';
 import { amplifyItems } from './items/amplify-items';
 import type { ItemsClient } from './items/items';
-import { ListScreen } from './items/ListScreen';
+import { LIST_PATH, ListScreen } from './items/ListScreen';
 import { amplifyLists } from './lists/amplify-lists';
 import type { ListsClient } from './lists/lists';
 import { MyListsScreen } from './lists/MyListsScreen';
@@ -171,7 +171,7 @@ export function AppRoutes({
           <Routes>
             <Route path="/" element={<MyListsScreen lists={lists} />} />
             <Route path="/new" element={<NewListScreen lists={lists} />} />
-            <Route path="/lists/:listId" element={<ListScreen lists={lists} items={items} />} />
+            <Route path={LIST_PATH} element={<ListScreen lists={lists} items={items} />} />
             <Route path="/settings" element={<SettingsScreen />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>

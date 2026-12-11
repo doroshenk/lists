@@ -1,5 +1,9 @@
+import { Link } from 'react-router';
 import { age } from './arrange';
 import type { Item, ItemChanges } from './items';
+
+/** Goes with a link to an item, so that closing the item can go back to the list. */
+export const FROM_LIST = { fromList: true };
 
 const SOMEONE_GONE = 'a former member';
 
@@ -7,10 +11,12 @@ interface ItemRowProps {
   item: Item;
   onChange: (changes: ItemChanges) => void;
   onDelete: () => void;
+  /** The address of the screen with everything about it. */
+  detailPath: string;
 }
 
 /** An item. The row scrolls sideways, so swiping it left uncovers Delete. */
-export function ItemRow({ item, onChange, onDelete }: ItemRowProps) {
+export function ItemRow({ item, onChange, onDelete, detailPath }: ItemRowProps) {
   const name = item.name?.value ?? '';
   const checked = item.checked?.value ?? false;
   const starred = item.starred?.value ?? false;
@@ -34,10 +40,10 @@ export function ItemRow({ item, onChange, onDelete }: ItemRowProps) {
             <path d="M7.5 12.5l3 3 6-6.5" />
           </svg>
         </label>
-        <div className="about">
+        <Link to={detailPath} state={FROM_LIST} className="about">
           <p className="name">{name}</p>
           <p className="details">{checked ? checkedText(item) : detailsText(item)}</p>
-        </div>
+        </Link>
         {!checked && (
           <button
             type="button"
