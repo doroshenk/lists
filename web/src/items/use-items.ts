@@ -1,242 +1,130 @@
-import { useEffect, useState } from 'react';
-import { ApiProblem } from '../api/graphql';
-import type { List, ListsClient } from '../lists/lists';
+import { useEffect, useMemo, useState } from 'react';
+import { useProfile } from '../first-run/profile-context';
+import type { List } from '../lists/lists';
 import { coalesced } from '../live/coalesced';
 import type { LiveClient } from '../live/live';
-import { CLEAR_MAX, type Item, type ItemChanges, type ItemsClient, type NewItem } from './items';
-import { Outgoing } from './outgoing';
-
-/** Stands for the signed-in person until the API answers with their id. */
-const ME = 'me';
-
-const FIELDS = ['name', 'quantity', 'note', 'starred', 'checked'] as const;
-
-interface Options {
-  listId: string;
-  lists: ListsClient;
-  items: ItemsClient;
-  live: LiveClient;
-  displayName: string;
-}
+import type { OpenList } from '../store/store';
+import { withPending } from '../sync/pending';
+import type { Refused } from '../sync/sync';
+import { useSync } from '../sync/sync-context';
+import { CLEAR_MAX, type Item, type ItemChanges, type NewItem } from './items';
 
 type Loaded = { is: 'loading' | 'failed' | 'gone' } | { is: 'ready'; list: List };
 
 /**
- * One list and what is on it. Every change shows at once, then is sent, and is put back if the
- * API refuses it.
+ * One list and what is on it: what this phone keeps, with the changes made here that the API has
+ * not heard of yet. So every change shows at once, with or without a signal.
  */
-export function useItems({ listId, lists, items: client, live, displayName }: Options) {
-  const [loaded, setLoaded] = useState<Loaded>({ is: 'loading' });
-  const [items, setItems] = useState<Item[]>([]);
-  const [problem, setProblem] = useState<string>();
+export function useItems(listId: string, live: LiveClient) {
+  const { id, displayName } = useProfile();
+  const { store, sync } = useSync();
+  const [open, setOpen] = useState<OpenList>();
+  /** Whether it has been ready since it was opened. */
+  const [wasReady, setWasReady] = useState(false);
+  const [refreshed, setRefreshed] = useState<'not yet' | 'yes' | 'failed'>('not yet');
   const [attempt, setAttempt] = useState(1);
-  // Changes to one item are sent one at a time, so the API hears of them in order.
-  const [queues] = useState(() => new Map<string, Promise<void>>());
-  const [outgoing] = useState(() => new Outgoing());
+  const [problem, setProblem] = useState<string>();
 
   useEffect(() => {
     let left = false;
-    const load = async () => {
-      try {
-        const [mine, found] = await Promise.all([lists.load(), client.load(listId)]);
-        if (left) return;
-        const list = mine.find(({ id }) => id === listId);
-        setItems(found);
-        setLoaded(list ? { is: 'ready', list } : { is: 'gone' });
-      } catch (error) {
-        if (!left) setLoaded({ is: codeOf(error) === 'LIST_NOT_FOUND' ? 'gone' : 'failed' });
-      }
+    const show = (found: OpenList | undefined) => {
+      if (left) return;
+      setOpen(found);
+      if (found?.items) setWasReady(true);
     };
-    void load();
+    const refresh = async () => {
+      const worked = await sync.refresh(listId);
+      if (left) return;
+      // So that how it went is never shown before what is here.
+      show(await store.open(listId).catch(() => undefined));
+      setRefreshed(worked ? 'yes' : 'failed');
+    };
+    const stops = [
+      store.watch(() => store.open(listId), show),
+      live.watchList(listId, coalesced(refresh)),
+    ];
+    void refresh();
     return () => {
       left = true;
+      for (const stop of stops) stop();
     };
-  }, [client, lists, listId, attempt]);
+  }, [store, sync, live, listId, attempt]);
 
-  // Someone else has changed something.
-  useEffect(() => {
-    let left = false;
-    const refresh = async (): Promise<void> => {
-      await outgoing.idle();
-      const before = outgoing.count;
-      try {
-        const [mine, found] = await Promise.all([lists.load(), client.load(listId)]);
-        if (left) return;
-        // What was loaded may be from before a change made here meanwhile.
-        if (outgoing.count !== before) {
-          await refresh();
-          return;
-        }
-        const list = mine.find(({ id }) => id === listId);
-        setItems(found);
-        setLoaded(list ? { is: 'ready', list } : { is: 'gone' });
-      } catch (error) {
-        // Otherwise what is shown will do until the next change, or until there is a signal.
-        if (!left && codeOf(error) === 'LIST_NOT_FOUND') setLoaded({ is: 'gone' });
-      }
-    };
-    const stop = live.watchList(listId, coalesced(refresh));
-    return () => {
-      left = true;
-      stop();
-    };
-  }, [client, lists, live, listId, outgoing]);
+  useEffect(
+    () =>
+      sync.onRefused(({ change, code }) => {
+        if (change.listId !== listId) return;
+        const text = refusedText({ change, code }, open?.items ?? []);
+        if (text !== undefined) setProblem(text);
+      }),
+    [sync, listId, open],
+  );
 
-  const queue = (itemId: string, send: () => Promise<void>): Promise<void> => {
-    const sent = (queues.get(itemId) ?? Promise.resolve()).then(send);
-    queues.set(itemId, sent);
-    return outgoing.track(sent);
-  };
-  const fail = (error: unknown) => {
-    if (codeOf(error) === 'LIST_NOT_FOUND') setLoaded({ is: 'gone' });
-    else setProblem(problemText(error));
-  };
-  const without = (id: string) => (all: Item[]) => all.filter((item) => item.id !== id);
-  const update = (id: string, change: (item: Item) => Item) => {
-    setItems((all) => all.map((item) => (item.id === id ? change(item) : item)));
+  const items = useMemo(
+    () => withPending(open?.items ?? [], open?.changes ?? [], { id, displayName }),
+    [open, id, displayName],
+  );
+
+  const queue = (change: Parameters<typeof sync.change>[0]) => {
+    setProblem(undefined);
+    void sync.change(change);
   };
 
   return {
-    loaded,
+    loaded: loadedAs(open, wasReady, refreshed),
     items,
     problem,
     explain: setProblem,
 
     retry() {
-      setLoaded({ is: 'loading' });
+      setRefreshed('not yet');
       setAttempt(attempt + 1);
     },
 
-    /** Gives back whether the item was added. */
-    async add(item: NewItem): Promise<boolean> {
-      const stamp = { at: item.at, by: ME };
-      const added: Item = {
-        id: item.id,
-        created: stamp,
-        name: { value: item.name, stamp },
-        quantity: null,
-        note: null,
-        starred: null,
-        checked: null,
-        addedByName: displayName,
-        checkedByName: null,
-      };
-      setProblem(undefined);
-      setItems((all) => [...without(item.id)(all), added]);
-      let ok = true;
-      await queue(item.id, async () => {
-        try {
-          const saved = await client.add(listId, item);
-          update(item.id, (shown) => merge(shown, saved));
-        } catch (error) {
-          ok = false;
-          setItems(without(item.id));
-          fail(error);
-        }
-      });
-      return ok;
+    add({ id: itemId, name, at }: NewItem) {
+      queue({ kind: 'add', listId, itemId, name, at });
     },
 
-    /** Gives back whether the change was saved. */
-    async change(before: Item, changes: ItemChanges): Promise<boolean> {
-      const { id } = before;
-      const at = Date.now();
-      setProblem(undefined);
-      update(id, (item) => edited(item, changes, at, displayName));
-      let ok = true;
-      await queue(id, async () => {
-        try {
-          const saved = await client.edit(listId, id, changes, at);
-          update(id, (item) => merge(item, saved));
-        } catch (error) {
-          ok = false;
-          if (codeOf(error) === 'ITEM_DELETED') setItems(without(id));
-          else update(id, (item) => putBack(item, before, at));
-          fail(error);
-        }
-      });
-      return ok;
+    change({ id: itemId }: Item, changes: ItemChanges) {
+      queue({ kind: 'edit', listId, itemId, changes, at: Date.now() });
     },
 
-    remove(item: Item) {
-      setProblem(undefined);
-      setItems(without(item.id));
-      void queue(item.id, async () => {
-        try {
-          await client.remove(listId, item.id);
-        } catch (error) {
-          setItems((all) => [...without(item.id)(all), item]);
-          fail(error);
-        }
-      });
+    remove({ id: itemId }: Item) {
+      queue({ kind: 'remove', listId, itemId });
     },
 
-    async clearChecked(ids: string[]) {
-      setProblem(undefined);
-      // The API clears only what it has heard is checked off.
-      await Promise.all(ids.map((id) => queues.get(id) ?? Promise.resolve()));
-      try {
-        for (let start = 0; start < ids.length; start += CLEAR_MAX) {
-          const some = ids.slice(start, start + CLEAR_MAX);
-          const gone = new Set(await outgoing.track(client.clearChecked(listId, some)));
-          setItems((all) => all.filter(({ id }) => !gone.has(id)));
-        }
-      } catch (error) {
-        fail(error);
-      }
+    clearChecked(ids: string[]) {
+      for (let start = 0; start < ids.length; start += CLEAR_MAX)
+        queue({ kind: 'clear', listId, itemIds: ids.slice(start, start + CLEAR_MAX) });
     },
   };
 }
 
-function edited(item: Item, changes: ItemChanges, at: number, displayName: string): Item {
-  const stamp = { at, by: ME };
-  const after = { ...item };
-  for (const name of ['name', 'quantity', 'note'] as const) {
-    const value = changes[name];
-    if (value !== undefined) after[name] = { value, stamp };
-  }
-  if (changes.starred !== undefined) after.starred = { value: changes.starred, stamp };
-  if (changes.checked !== undefined) {
-    after.checked = { value: changes.checked, stamp };
-    after.checkedByName = changes.checked ? displayName : null;
-  }
-  return after;
+function loadedAs(
+  open: OpenList | undefined,
+  wasReady: boolean,
+  refreshed: 'not yet' | 'yes' | 'failed',
+): Loaded {
+  if (open?.items) return { is: 'ready', list: open.list };
+  if (wasReady || refreshed === 'yes') return { is: 'gone' };
+  return { is: refreshed === 'failed' ? 'failed' : 'loading' };
 }
 
-/** What is shown, brought up to date with the API, except for anything changed since on this phone. */
-function merge(shown: Item, saved: Item): Item {
-  const mine = FIELDS.filter((name) => (shown[name]?.stamp.at ?? 0) > (saved[name]?.stamp.at ?? 0));
-  return {
-    ...saved,
-    ...Object.fromEntries(mine.map((name) => [name, shown[name]])),
-    checkedByName: mine.includes('checked') ? shown.checkedByName : saved.checkedByName,
-  };
-}
-
-/** Undoes the change made at this time, unless it has been changed again since. */
-function putBack(item: Item, before: Item, at: number): Item {
-  const mine = FIELDS.filter((name) => {
-    const stamp = item[name]?.stamp;
-    return stamp?.at === at && stamp.by === ME;
-  });
-  return {
-    ...item,
-    ...Object.fromEntries(mine.map((name) => [name, before[name]])),
-    checkedByName: mine.includes('checked') ? before.checkedByName : item.checkedByName,
-  };
-}
-
-const codeOf = (error: unknown): string => (error instanceof ApiProblem ? error.code : 'UNKNOWN');
-
-function problemText(error: unknown): string {
-  switch (codeOf(error)) {
-    case 'OFFLINE':
-      return 'No connection. Try again when you have a signal.';
+/** What to say about a change the API refused, or undefined if it makes no difference. */
+function refusedText({ change, code }: Refused, items: Item[]): string | undefined {
+  if (change.kind === 'clear') return 'Some checked items could not be deleted. Try again.';
+  const name =
+    change.kind === 'add'
+      ? change.name
+      : (items.find(({ id }) => id === change.itemId)?.name?.value ?? 'An item');
+  if (change.kind === 'remove')
+    return code === 'ITEM_DELETED' ? undefined : `${name} could not be deleted. Try again.`;
+  switch (code) {
     case 'TOO_MANY_ITEMS':
-      return 'This list has 500 items to get, which is the most it can have.';
+      return `${name} was not added: the list already has 500 items to get.`;
     case 'ITEM_DELETED':
-      return 'Someone has deleted that item.';
+      return `Someone has deleted ${name}.`;
     default:
-      return 'Something went wrong. Try again.';
+      return `${name} could not be saved. Try again.`;
   }
 }
