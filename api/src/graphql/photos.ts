@@ -1,10 +1,17 @@
-import { CopyObjectCommand, DeleteObjectsCommand, type S3Client } from '@aws-sdk/client-s3';
+import {
+  CopyObjectCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  type S3Client,
+} from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const UPLOAD_SECONDS = 5 * 60;
 /** The app makes every photo a JPEG before it uploads it. */
 const TYPE = 'image/jpeg';
+/** How every JPEG starts. The upload form can only check the type the phone says it sends. */
+const JPEG_START = [0xff, 0xd8, 0xff];
 
 /** Where a form sends a photo, and what it sends along with it. */
 export interface UploadForm {
@@ -16,7 +23,7 @@ export interface UploadForm {
 export interface Photos {
   /** Lets whoever has the form upload one photo, under this name, for five minutes. */
   startUpload(name: string): Promise<UploadForm>;
-  /** Whether there was a photo to copy. */
+  /** Whether there was a photo to copy: a JPEG, as the app uploads. */
   copy(from: string, to: string): Promise<boolean>;
   /** It is fine if some have already gone. */
   delete(names: string[]): Promise<void>;
@@ -42,6 +49,15 @@ export const s3Photos = (client: S3Client, bucket: string): Photos => ({
 
   async copy(from, to) {
     try {
+      const { Body } = await client.send(
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: from,
+          Range: `bytes=0-${String(JPEG_START.length - 1)}`,
+        }),
+      );
+      const start = (await Body?.transformToByteArray()) ?? new Uint8Array();
+      if (!JPEG_START.every((byte, i) => start[i] === byte)) return false;
       await client.send(
         new CopyObjectCommand({ Bucket: bucket, CopySource: `${bucket}/${from}`, Key: to }),
       );
