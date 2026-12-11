@@ -59,3 +59,32 @@ test('the manifest icons exist at the sizes it gives', async ({ page }) => {
     expect(actual, src).toBe(sizes);
   }
 });
+
+test('a new version waits until the app is closed, so an open page keeps its files', async ({
+  page,
+}) => {
+  await openOnline(page);
+
+  // The same worker at another address counts as a new version.
+  const state = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.register('/sw.js?new-version');
+    const worker = registration.installing ?? registration.waiting;
+    if (!worker) return 'no new version found';
+    return new Promise<string>((resolve) => {
+      const settled = () => {
+        if (worker.state !== 'installing') resolve(worker.state);
+      };
+      worker.addEventListener('statechange', settled);
+      settled();
+    });
+  });
+  expect(state).toBe('installed');
+
+  await page.waitForTimeout(500);
+  expect(
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      return [registration.waiting?.scriptURL, registration.active?.scriptURL];
+    }),
+  ).toEqual([expect.stringMatching(/\?new-version$/), expect.stringMatching(/\/sw\.js$/)]);
+});
