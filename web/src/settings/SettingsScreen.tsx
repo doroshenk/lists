@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { AuthProblem } from '../auth/client';
 import { useSession } from '../auth/session-context';
-import { invalidNameText, saveFailedText } from '../first-run/name-problems';
 import { isInstalled } from '../first-run/phone';
 import { useProfile } from '../first-run/profile-context';
 import { TopBar } from '../ui/TopBar';
+import { useSavedField } from '../ui/use-saved-field';
 import { settingsCss } from './settings-css';
 
 const SIGNED_IN_WITH = {
@@ -36,37 +36,14 @@ export function SettingsScreen() {
   );
 }
 
-/** Saves when the person presses Enter or leaves the field. */
 function DisplayName() {
   const { displayName, save } = useProfile();
-  // Set once they type. Until then the field follows the profile, which may still be loading a
-  // name changed on another phone.
-  const [typed, setTyped] = useState<string>();
-  const name = typed ?? displayName;
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [problem, setProblem] = useState<{ text: string; badName: boolean }>();
-
-  const saveIfChanged = async () => {
-    if (busy || saved || typed === undefined) return;
-    const result = validateDisplayName(name);
-    if (!result.ok) {
-      setProblem({ text: invalidNameText(result.error), badName: true });
-      return;
-    }
-    setProblem(undefined);
-    setTyped(result.name);
-    if (result.name === displayName) return;
-    setBusy(true);
-    try {
-      await save(result.name);
-      setSaved(true);
-    } catch (error) {
-      setProblem({ text: saveFailedText(error), badName: false });
-    } finally {
-      setBusy(false);
-    }
-  };
+  const name = useSavedField({
+    value: displayName,
+    validate: validateDisplayName,
+    maxLength: DISPLAY_NAME_MAX_LENGTH,
+    save,
+  });
 
   return (
     <>
@@ -75,38 +52,28 @@ function DisplayName() {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          void saveIfChanged();
+          void name.saveIfChanged();
         }}
       >
-        <div className="avatar">{initials(name)}</div>
+        <div className="avatar">{initials(name.text)}</div>
         <div className="field">
           <label htmlFor="display-name">Display name</label>
           <input
             id="display-name"
             autoComplete="name"
             enterKeyHint="done"
-            value={name}
-            readOnly={busy}
-            aria-invalid={problem?.badName ?? false}
             aria-describedby="display-name-problem"
-            title={`Up to ${String(DISPLAY_NAME_MAX_LENGTH)} characters`}
-            onChange={(event) => {
-              setTyped(event.target.value);
-              setSaved(false);
-            }}
-            onBlur={() => {
-              void saveIfChanged();
-            }}
+            {...name.inputProps}
           />
         </div>
       </form>
-      {problem && (
+      {name.problem && (
         <p id="display-name-problem" role="alert" className="note problem">
-          {problem.text}
+          {name.problem}
         </p>
       )}
       <p role="status" className="note">
-        {saved ? 'Saved' : ''}
+        {name.saved ? 'Saved' : ''}
       </p>
     </>
   );

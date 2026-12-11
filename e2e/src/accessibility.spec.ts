@@ -47,6 +47,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expectAccessible(page);
       });
 
+    test('list settings', async ({ page }) => {
+      await page.goto('/lists/11111111-1111-4111-8111-111111111111/settings');
+      await page.getByRole('button', { name: 'Change icon' }).click();
+      await expect(page.getByRole('radio', { name: 'Box' })).toBeVisible();
+      await expectAccessible(page);
+
+      await page.getByRole('button', { name: 'Delete list' }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await expectAccessible(page);
+    });
+
     test('an item', async ({ page }) => {
       await page.goto('/lists/11111111-1111-4111-8111-111111111111/items/item-bananas');
       await page.getByLabel('Name').fill('');

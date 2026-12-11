@@ -17,7 +17,7 @@ export function NameStep({ suggestion, stepLabel, onSave }: NameStepProps) {
   const save = async () => {
     const result = validateDisplayName(name);
     if (!result.ok) {
-      setProblem({ text: invalidNameText(result.error), badName: true });
+      setProblem({ text: invalidNameText(result.error, DISPLAY_NAME_MAX_LENGTH), badName: true });
       return;
     }
     setProblem(undefined);

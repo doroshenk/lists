@@ -10,7 +10,7 @@ import type { AuthClient } from './auth/client';
 import { fakeAuth } from './auth/fake-client';
 import { fakeProfile } from './first-run/fake-profile';
 import { fakeItems } from './items/fake-items';
-import { fakeLists } from './lists/fake-lists';
+import { fakeLists, GROCERIES } from './lists/fake-lists';
 
 vi.stubGlobal('matchMedia', () => ({ matches: false }));
 afterEach(cleanup);
@@ -48,6 +48,13 @@ describe('app shell', () => {
     await userEvent.click(await screen.findByRole('link', { name: /Groceries/ }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Groceries' })).toBeInTheDocument();
+  });
+
+  it("opens a list's settings", async () => {
+    await renderAt(`/lists/${GROCERIES.id}`);
+    await userEvent.click(await screen.findByRole('link', { name: 'List settings' }));
+
+    expect(await screen.findByLabelText('List name')).toHaveValue('Groceries');
   });
 
   it('shows a way home from an unknown address', async () => {
