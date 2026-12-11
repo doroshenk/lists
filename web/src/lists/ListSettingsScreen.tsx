@@ -1,17 +1,17 @@
-import { can, LIST_NAME_MAX_LENGTH, validateListName } from '@lists/shared';
+import { LIST_NAME_MAX_LENGTH, validateListName } from '@lists/shared';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { ApiProblem } from '../api/graphql';
 import { saveFailedText } from '../first-run/name-problems';
 import type { InvitesClient } from '../invites/invites';
-import { InviteSomeone } from '../invites/InviteSomeone';
 import { settingsCss } from '../settings/settings-css';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TopBar } from '../ui/TopBar';
 import { useSavedField } from '../ui/use-saved-field';
 import { IconPicker } from './IconPicker';
 import type { List, ListsClient } from './lists';
+import { ListActions } from './ListActions';
 import { listsCss } from './lists-css';
+import { Members } from './Members';
 
 type Loaded = { is: 'loading' | 'failed' | 'gone' } | { is: 'ready'; list: List };
 
@@ -27,6 +27,13 @@ export function ListSettingsScreen({ lists, invites }: ListSettingsScreenProps) 
   const { listId = '' } = useParams();
   const [loaded, setLoaded] = useState<Loaded>({ is: 'loading' });
   const [attempt, setAttempt] = useState(1);
+
+  const show = (list: List) => {
+    setLoaded({ is: 'ready', list });
+  };
+  const reload = () => {
+    setAttempt((before) => before + 1);
+  };
 
   useEffect(() => {
     let left = false;
@@ -58,7 +65,7 @@ export function ListSettingsScreen({ lists, invites }: ListSettingsScreenProps) 
               type="button"
               onClick={() => {
                 setLoaded({ is: 'loading' });
-                setAttempt(attempt + 1);
+                reload();
               }}
             >
               Try again
@@ -73,23 +80,22 @@ export function ListSettingsScreen({ lists, invites }: ListSettingsScreenProps) 
             <NameAndIcon
               lists={lists}
               list={loaded.list}
-              onRenamed={(list) => {
-                setLoaded({ is: 'ready', list });
-              }}
+              onRenamed={show}
               onGone={() => {
                 setLoaded({ is: 'gone' });
               }}
             />
-            <InviteSomeone
+            <Members
+              lists={lists}
               invites={invites}
               list={loaded.list}
+              onChanged={show}
               onGone={() => {
                 setLoaded({ is: 'gone' });
               }}
+              onStale={reload}
             />
-            {can(loaded.list.role, { type: 'deleteList' }) && (
-              <DeleteList lists={lists} list={loaded.list} />
-            )}
+            <ListActions lists={lists} list={loaded.list} onChanged={show} onStale={reload} />
           </>
         )}
       </main>
@@ -97,12 +103,9 @@ export function ListSettingsScreen({ lists, invites }: ListSettingsScreenProps) 
   );
 }
 
-interface PartProps {
+interface NameAndIconProps {
   lists: ListsClient;
   list: List;
-}
-
-interface NameAndIconProps extends PartProps {
   onRenamed: (list: List) => void;
   onGone: () => void;
 }
@@ -198,69 +201,4 @@ function NameAndIcon({ lists, list, onRenamed, onGone }: NameAndIconProps) {
       )}
     </>
   );
-}
-
-function DeleteList({ lists, list }: PartProps) {
-  const navigate = useNavigate();
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-
-  const remove = async () => {
-    setAsking(false);
-    setBusy(true);
-    setProblem(undefined);
-    try {
-      await lists.remove(list.id);
-    } catch (error) {
-      if (!isGone(error)) {
-        setProblem(saveFailedText(error));
-        setBusy(false);
-        return;
-      }
-    }
-    await navigate('/', { replace: true });
-  };
-
-  return (
-    <div className="actions">
-      {problem && (
-        <p role="alert" className="note problem">
-          {problem}
-        </p>
-      )}
-      <button
-        type="button"
-        className="danger"
-        disabled={busy}
-        onClick={() => {
-          setAsking(true);
-        }}
-      >
-        Delete list
-      </button>
-      {asking && (
-        <ConfirmDialog
-          question={`Delete ${list.name}?`}
-          detail={`Everything on it will be deleted${forWhom(list)}. This can't be undone.`}
-          confirmLabel="Delete"
-          onConfirm={() => {
-            void remove();
-          }}
-          onCancel={() => {
-            setAsking(false);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-/** Only the owner can delete a list, so everyone else on it is a member. */
-function forWhom({ members }: List): string {
-  const others = members
-    .filter(({ role }) => role !== 'owner')
-    .map(({ displayName }) => displayName ?? 'someone new');
-  if (others.length === 0) return '';
-  return ` for ${new Intl.ListFormat('en-US').format(['you', ...others])}`;
 }

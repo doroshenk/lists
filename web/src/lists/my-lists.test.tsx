@@ -22,7 +22,12 @@ const open = (parts: Partial<ListsClient> = {}) => {
 const withList = (parts: Partial<List>) =>
   open({ load: () => Promise.resolve([{ ...GROCERIES, ...parts }]) });
 const people = (...names: (string | null)[]): List['members'] =>
-  names.map((displayName, i) => ({ id: `u${String(i)}`, displayName, role: 'member' }));
+  names.map((displayName, i) => ({
+    id: `u${String(i)}`,
+    displayName,
+    role: 'member',
+    joinedAt: 1,
+  }));
 
 describe('my lists', () => {
   it('shows each list, in the order they come', async () => {

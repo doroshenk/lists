@@ -1,16 +1,46 @@
 import { graphql } from '../api/graphql';
 import { LIST_FIELDS } from '../lists/amplify-lists';
 import type { List } from '../lists/lists';
-import type { InvitesClient, ReceivedInvite } from './invites';
+import type { InvitesClient, PendingInvite, ReceivedInvite } from './invites';
 
 /** Invites, from the API. */
 export const amplifyInvites: InvitesClient = {
   async create(listId) {
-    const { createInvite } = await graphql<{ createInvite: { token: string } }>(
-      'mutation CreateInvite($listId: ID!) { createInvite(listId: $listId) { token } }',
+    const { createInvite } = await graphql<{
+      createInvite: { token: string; invite: { id: string } };
+    }>(
+      'mutation CreateInvite($listId: ID!) { createInvite(listId: $listId) { token invite { id } } }',
       { listId },
     );
-    return createInvite.token;
+    return { id: createInvite.invite.id, token: createInvite.token };
+  },
+
+  async pending(listId) {
+    const { invites } = await graphql<{ invites: PendingInvite[] }>(
+      `
+        query Invites($listId: ID!) {
+          invites(listId: $listId) {
+            id
+            sentByName
+            sentByMe
+            expiresAt
+          }
+        }
+      `,
+      { listId },
+    );
+    return invites;
+  },
+
+  async revoke(listId, inviteId) {
+    await graphql(
+      `
+        mutation RevokeInvite($listId: ID!, $inviteId: ID!) {
+          revokeInvite(listId: $listId, inviteId: $inviteId)
+        }
+      `,
+      { listId, inviteId },
+    );
   },
 
   async read(token) {
@@ -26,6 +56,7 @@ export const amplifyInvites: InvitesClient = {
               id
               displayName
               role
+              joinedAt
             }
             sentByName
             expiresAt

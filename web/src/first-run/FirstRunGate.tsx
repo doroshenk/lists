@@ -15,7 +15,7 @@ import { ProfileContext } from './profile-context';
 type State =
   | { step: 'loading' | 'failed' }
   | { step: 'name'; suggestion: string }
-  | { step: 'home-screen' | 'ready'; displayName: string };
+  | { step: 'home-screen' | 'ready'; named: NamedProfile };
 
 /** Asks someone new for their name and shows how to install the app, then opens it. */
 export function FirstRunGate({
@@ -44,7 +44,7 @@ export function FirstRunGate({
     };
     const check = async () => {
       const remembered = recallProfile(await profile.userId());
-      if (remembered) show({ step: 'ready', displayName: remembered.displayName });
+      if (remembered) show({ step: 'ready', named: remembered });
       // Check even so: the name may have been changed on another phone.
       try {
         const loaded = await profile.load();
@@ -52,8 +52,9 @@ export function FirstRunGate({
         if (gone || changed.current) return;
         const { id, displayName } = loaded;
         if (displayName !== null) {
-          rememberProfile({ id, displayName });
-          show({ step: 'ready', displayName });
+          const named = { id, displayName };
+          rememberProfile(named);
+          show({ step: 'ready', named });
           return;
         }
         forgetProfile();
@@ -73,10 +74,10 @@ export function FirstRunGate({
       return (
         <ProfileContext
           value={{
-            displayName: state.displayName,
+            id: state.named.id,
+            displayName: state.named.displayName,
             save: async (name) => {
-              const { displayName } = await save(name);
-              setState({ step: 'ready', displayName });
+              setState({ step: 'ready', named: await save(name) });
             },
           }}
         >
@@ -112,8 +113,8 @@ export function FirstRunGate({
           suggestion={state.suggestion}
           stepLabel={installed ? undefined : 'Step 1 of 2'}
           onSave={async (name) => {
-            const { displayName } = await save(name);
-            setState({ step: installed ? 'ready' : 'home-screen', displayName });
+            const named = await save(name);
+            setState({ step: installed ? 'ready' : 'home-screen', named });
           }}
         />
       );
@@ -121,7 +122,7 @@ export function FirstRunGate({
       return (
         <HomeScreenStep
           onDone={() => {
-            setState({ step: 'ready', displayName: state.displayName });
+            setState({ step: 'ready', named: state.named });
           }}
         />
       );

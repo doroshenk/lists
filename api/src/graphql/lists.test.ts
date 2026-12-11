@@ -35,7 +35,9 @@ describe('createList', () => {
       role: 'owner',
       activeCount: 0,
       starredCount: 0,
-      members: [{ id: 'ann', displayName: 'Ann', role: 'owner' }],
+      members: [
+        { id: 'ann', displayName: 'Ann', role: 'owner', joinedAt: expect.any(Number) as unknown },
+      ],
     });
     expect(db.get(listKey(ID))).toMatchObject({ ownerId: 'ann', memberCount: 1 });
     expect(db.get(profileKey('ann'))).toMatchObject({ displayName: 'Ann', listCount: 1 });
@@ -115,9 +117,9 @@ describe('listMine', () => {
         name: 'Costco',
         role: 'owner',
         members: [
-          { id: 'ann', displayName: 'Ann', role: 'owner' },
-          { id: 'bob', displayName: 'Bob', role: 'member' },
-          { id: 'cat', displayName: 'Cat', role: 'member' },
+          { id: 'ann', displayName: 'Ann', role: 'owner', joinedAt: expect.any(Number) as unknown },
+          { id: 'bob', displayName: 'Bob', role: 'member', joinedAt: 5 },
+          { id: 'cat', displayName: 'Cat', role: 'member', joinedAt: 5 },
         ],
       }),
     ]);

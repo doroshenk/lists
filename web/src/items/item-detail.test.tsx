@@ -21,7 +21,7 @@ const openAt = async (path: string, items: Item[], parts: Partial<ItemsClient> =
   const lists = fakeLists();
   render(
     <MemoryRouter initialEntries={[path]}>
-      <ProfileContext value={{ displayName: 'John', save: () => Promise.resolve() }}>
+      <ProfileContext value={{ id: 'u1', displayName: 'John', save: () => Promise.resolve() }}>
         <Routes>
           <Route path={LIST_PATH} element={<ListScreen lists={lists} items={client} />} />
         </Routes>

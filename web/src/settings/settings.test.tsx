@@ -20,6 +20,7 @@ afterEach(cleanup);
 
 const open = (parts: Partial<ProfileInApp & Session> = {}) => {
   const all = {
+    id: 'u1',
     displayName: 'Alex Smith',
     save: vi.fn(() => Promise.resolve()),
     signedInWith: 'google' as const,
@@ -84,7 +85,7 @@ describe('display name', () => {
     const withName = (displayName: string) => (
       <MemoryRouter>
         <SessionContext value={session}>
-          <ProfileContext value={{ displayName, save }}>
+          <ProfileContext value={{ id: 'u1', displayName, save }}>
             <SettingsScreen />
           </ProfileContext>
         </SessionContext>

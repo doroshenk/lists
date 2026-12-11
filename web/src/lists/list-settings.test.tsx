@@ -5,7 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProblem } from '../api/graphql';
-import { fakeInvites } from '../invites/fake-invites';
+import { ProfileContext } from '../first-run/profile-context';
+import { fakeInvites, PENDING } from '../invites/fake-invites';
+import type { InvitesClient } from '../invites/invites';
 import { fakeLists, GROCERIES } from './fake-lists';
 import type { List, ListsClient } from './lists';
 import { ListSettingsScreen } from './ListSettingsScreen';
@@ -18,33 +20,41 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const open = async (parts: Partial<ListsClient> = {}) => {
+const open = async (
+  parts: Partial<ListsClient> = {},
+  inviteParts: Partial<InvitesClient> = {},
+  me = 'u1',
+) => {
   const lists = fakeLists(parts);
+  const invites = fakeInvites(inviteParts);
   const list = `/lists/${GROCERIES.id}`;
   render(
-    <MemoryRouter initialEntries={[`${list}/settings`]}>
-      <Routes>
-        <Route path="/" element={<p>My Lists</p>} />
-        <Route path={list} element={<p>The list</p>} />
-        <Route
-          path="/lists/:listId/settings"
-          element={<ListSettingsScreen lists={lists} invites={fakeInvites()} />}
-        />
-      </Routes>
-    </MemoryRouter>,
+    <ProfileContext value={{ id: me, displayName: 'John', save: () => Promise.resolve() }}>
+      <MemoryRouter initialEntries={[`${list}/settings`]}>
+        <Routes>
+          <Route path="/" element={<p>My Lists</p>} />
+          <Route path={list} element={<p>The list</p>} />
+          <Route
+            path="/lists/:listId/settings"
+            element={<ListSettingsScreen lists={lists} invites={invites} />}
+          />
+        </Routes>
+      </MemoryRouter>
+    </ProfileContext>,
   );
   await waitFor(() => {
     expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'false');
   });
-  return lists;
+  return { ...lists, ...invites };
 };
 const withList = (parts: Partial<List>, client: Partial<ListsClient> = {}) =>
   open({ load: () => Promise.resolve([{ ...GROCERIES, ...parts }]), ...client });
 const people = (...names: (string | null)[]): List['members'] =>
   names.map((displayName, i) => ({
-    id: `u${String(i)}`,
+    id: `u${String(i + 1)}`,
     displayName,
     role: i === 0 ? 'owner' : 'member',
+    joinedAt: i,
   }));
 const fails = (code: string) => () => Promise.reject(new ApiProblem(code));
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
@@ -215,5 +225,255 @@ describe('deleting the list', () => {
     await withList({ role: 'member' });
 
     expect(screen.queryByRole('button', { name: 'Delete list' })).toBeNull();
+  });
+});
+
+/** As Alex, who is on the list but does not own it. */
+const asMember = (parts: Partial<ListsClient> = {}, invites: Partial<InvitesClient> = {}) =>
+  open(
+    { load: () => Promise.resolve([{ ...GROCERIES, role: 'member' as const }]), ...parts },
+    invites,
+    'u2',
+  );
+const confirm = (name: string) =>
+  userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+const rows = () =>
+  within(screen.getByRole('list', { name: 'Members' }))
+    .getAllByRole('listitem')
+    .map((row) => row.textContent);
+
+describe('the people on the list', () => {
+  it('shows who they are, and since when', async () => {
+    const joinedAt = new Date(new Date().getFullYear(), 10, 2).getTime();
+    const [john, alex] = people('John', 'Alex');
+    if (!john || !alex) throw new Error('not two people');
+    await withList({ members: [john, { ...alex, joinedAt }] });
+
+    expect(rows()).toEqual([
+      expect.stringContaining('John (you)Owner'),
+      expect.stringContaining('AlexMember since Nov 2'),
+    ]);
+  });
+
+  it('gives the year when it was not this one, and copes with no name', async () => {
+    await withList({ members: [...people('John'), ...people('John', null).slice(1)] });
+
+    expect(rows()[1]).toMatch(/Someone newMember since \w+ \d+, \d{4}/);
+  });
+
+  it('shows the owner to a member, who can remove nobody', async () => {
+    await asMember();
+
+    expect(rows()).toEqual([
+      expect.stringContaining('JohnOwner'),
+      expect.stringContaining('Alex (you)'),
+    ]);
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Transfer ownership' })).toBeNull();
+  });
+});
+
+describe('removing someone', () => {
+  it('asks first', async () => {
+    const { removeMember } = await open();
+    await press('Remove Alex');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Remove Alex?');
+    await confirm('Cancel');
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(removeMember).not.toHaveBeenCalled();
+  });
+
+  it('takes them off the list, and their invites', async () => {
+    const pending = vi
+      .fn<InvitesClient['pending']>()
+      .mockResolvedValueOnce([{ ...PENDING, sentByName: 'Alex', sentByMe: false }])
+      .mockResolvedValue([]);
+    const { removeMember } = await open({}, { pending });
+    await screen.findByText('Pending invite link');
+    await press('Remove Alex');
+    await confirm('Remove');
+
+    expect(removeMember).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, 'u2');
+    await waitFor(() => {
+      expect(rows()).toEqual([expect.stringContaining('John (you)')]);
+    });
+    expect(screen.queryByRole('button', { name: 'Transfer ownership' })).toBeNull();
+  });
+
+  it('explains when it fails', async () => {
+    await open({ removeMember: fails('OFFLINE') });
+    await press('Remove Alex');
+    await confirm('Remove');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('shows how the list is now if they no longer own it', async () => {
+    const load = vi
+      .fn<ListsClient['load']>()
+      .mockResolvedValueOnce([GROCERIES])
+      .mockResolvedValue([{ ...GROCERIES, role: 'member' }]);
+    await open({ load, removeMember: fails('NOT_ALLOWED') });
+    await press('Remove Alex');
+    await confirm('Remove');
+
+    expect(await screen.findByRole('button', { name: 'Leave list' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('This list has changed');
+  });
+
+  it('says so when the list has gone', async () => {
+    await open({ removeMember: fails('LIST_NOT_FOUND') });
+    await press('Remove Alex');
+    await confirm('Remove');
+
+    expect(await screen.findByText(/not on this list any more/)).toBeInTheDocument();
+  });
+});
+
+describe('pending invites', () => {
+  const pending = () => Promise.resolve([PENDING]);
+
+  it('shows who sent them and when they expire', async () => {
+    await open({}, { pending });
+
+    expect(await screen.findByText('Pending invite link')).toBeInTheDocument();
+    expect(rows()[2]).toContain('Sent by John · expires Dec 5');
+  });
+
+  it('names nobody for one sent by someone who has gone', async () => {
+    await open({}, { pending: () => Promise.resolve([{ ...PENDING, sentByName: null }]) });
+
+    expect(await screen.findByText('Expires Dec 5')).toBeInTheDocument();
+  });
+
+  it('can be revoked', async () => {
+    const { revoke } = await open({}, { pending });
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
+
+    expect(revoke).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, 'invite-1');
+    await waitFor(() => {
+      expect(rows()).toHaveLength(2);
+    });
+  });
+
+  it('stay when revoking fails', async () => {
+    await open({}, { pending, revoke: fails('OFFLINE') });
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('can be revoked by a member only if they sent them', async () => {
+    const theirs = { ...PENDING, sentByMe: false };
+    const mine = { ...PENDING, id: 'invite-9', sentByName: 'Alex' };
+    const { revoke } = await asMember({}, { pending: () => Promise.resolve([theirs, mine]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
+
+    expect(revoke).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, 'invite-9');
+  });
+
+  it('include one just made', async () => {
+    const all = vi
+      .fn<InvitesClient['pending']>()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([PENDING]);
+    await open({}, { pending: all });
+    await press('Invite someone');
+
+    expect(await screen.findByText('Pending invite link')).toBeInTheDocument();
+  });
+
+  it('can be loaded again when they do not load', async () => {
+    const all = vi
+      .fn<InvitesClient['pending']>()
+      .mockRejectedValueOnce(new ApiProblem('OFFLINE'))
+      .mockResolvedValue([PENDING]);
+    await open({}, { pending: all });
+    expect(await screen.findByText(/Pending invites could not be loaded/)).toBeInTheDocument();
+    await press('Try again');
+
+    expect(await screen.findByText('Pending invite link')).toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+  });
+});
+
+describe('leaving the list', () => {
+  it('goes to My Lists', async () => {
+    const { leave } = await asMember();
+    await press('Leave list');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Leave Groceries?');
+    await confirm('Leave');
+
+    expect(await screen.findByText('My Lists')).toBeInTheDocument();
+    expect(leave).toHaveBeenCalledExactlyOnceWith(GROCERIES.id);
+  });
+
+  it('is fine if they have been taken off it already', async () => {
+    await asMember({ leave: fails('LIST_NOT_FOUND') });
+    await press('Leave list');
+    await confirm('Leave');
+
+    expect(await screen.findByText('My Lists')).toBeInTheDocument();
+  });
+
+  it('explains when it fails', async () => {
+    await asMember({ leave: fails('OFFLINE') });
+    await press('Leave list');
+    await confirm('Leave');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+  });
+
+  it('shows how the list is now if it has been given to them', async () => {
+    const load = vi
+      .fn<ListsClient['load']>()
+      .mockResolvedValueOnce([{ ...GROCERIES, role: 'member' }])
+      .mockResolvedValue([GROCERIES]);
+    await asMember({ load, leave: fails('NOT_ALLOWED') });
+    await press('Leave list');
+    await confirm('Leave');
+
+    expect(await screen.findByRole('button', { name: 'Delete list' })).toBeInTheDocument();
+  });
+
+  it('is not for the owner', async () => {
+    await open();
+
+    expect(screen.queryByRole('button', { name: 'Leave list' })).toBeNull();
+  });
+});
+
+describe('giving the list away', () => {
+  it('makes someone else the owner', async () => {
+    const { transfer } = await open();
+    await press('Transfer ownership');
+    await press('Make Alex the owner');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Make Alex the owner?');
+    await confirm('Transfer');
+
+    expect(transfer).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, 'u2');
+    expect(await screen.findByRole('button', { name: 'Leave list' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete list' })).toBeNull();
+  });
+
+  it.each([
+    ['OFFLINE', 'No connection'],
+    ['MEMBER_NOT_FOUND', 'This list has changed'],
+  ])('explains when it fails (%s)', async (code, message) => {
+    await open({ transfer: fails(code) });
+    await press('Transfer ownership');
+    await press('Make Alex the owner');
+    await confirm('Transfer');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  });
+
+  it('needs someone to give it to', async () => {
+    await withList({ members: people('John') });
+
+    expect(screen.queryByRole('button', { name: 'Transfer ownership' })).toBeNull();
   });
 });

@@ -29,7 +29,7 @@ const open = async (
   const lists = fakeLists(listParts);
   render(
     <MemoryRouter initialEntries={[`/lists/${GROCERIES.id}`]}>
-      <ProfileContext value={{ displayName: 'John', save: () => Promise.resolve() }}>
+      <ProfileContext value={{ id: 'u1', displayName: 'John', save: () => Promise.resolve() }}>
         <Routes>
           <Route path="/" element={<p>My Lists</p>} />
           <Route path="/lists/:listId" element={<ListScreen lists={lists} items={client} />} />

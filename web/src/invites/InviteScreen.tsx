@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { entryCss } from '../entry-css';
 import { Avatars } from '../lists/Avatars';
 import type { ListsClient } from '../lists/lists';
+import { dayText } from '../ui/day-text';
 import { codeOf, inviteProblemText } from './invite-problems';
 import type { InvitesClient, ReceivedInvite } from './invites';
 import { invitesCss } from './invites-css';
@@ -197,15 +198,11 @@ function Invite({ invites, lists, token, invite, onGone, onAlreadyMember }: Invi
           >
             Decline
           </button>
-          <p className="hint">
-            This invite works once and expires {DATE.format(invite.expiresAt)}.
-          </p>
+          <p className="hint">This invite works once and expires {dayText(invite.expiresAt)}.</p>
         </>
       )}
     </>
   );
 }
-
-const DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 
 const count = (n: number, what: string): string => `${String(n)} ${what}${n === 1 ? '' : 's'}`;

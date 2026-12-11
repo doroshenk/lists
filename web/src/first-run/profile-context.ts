@@ -2,6 +2,7 @@ import { createContext, use } from 'react';
 
 /** The signed-in person's profile. Inside the app they always have a name. */
 export interface ProfileInApp {
+  id: string;
   displayName: string;
   save: (displayName: string) => Promise<void>;
 }
