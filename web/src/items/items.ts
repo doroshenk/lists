@@ -24,6 +24,9 @@ export interface NewItem {
 }
 
 export interface ItemChanges {
+  name?: string;
+  quantity?: string;
+  note?: string;
   starred?: boolean;
   checked?: boolean;
 }

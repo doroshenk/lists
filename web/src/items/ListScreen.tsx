@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { useProfile } from '../first-run/profile-context';
 import { Avatars } from '../lists/Avatars';
 import type { ListsClient } from '../lists/lists';
@@ -7,7 +7,8 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TopBar } from '../ui/TopBar';
 import { AddItem } from './AddItem';
 import { arrange } from './arrange';
-import { ItemRow } from './ItemRow';
+import { ItemDetail } from './ItemDetail';
+import { FROM_LIST, ItemRow } from './ItemRow';
 import type { Item, ItemsClient } from './items';
 import { itemsCss } from './items-css';
 import { useItems } from './use-items';
@@ -16,6 +17,9 @@ interface ListScreenProps {
   lists: ListsClient;
   items: ItemsClient;
 }
+
+/** A list, and an item on it. One route, so what is on the list stays loaded between them. */
+export const LIST_PATH = '/lists/:listId/items?/:itemId?';
 
 /** One list (design/4-list-view.png). */
 export function ListScreen(props: ListScreenProps) {
@@ -26,6 +30,10 @@ export function ListScreen(props: ListScreenProps) {
 
 function OpenList({ listId, lists, items: client }: ListScreenProps & { listId: string }) {
   const { displayName } = useProfile();
+  const { itemId } = useParams();
+  const navigate = useNavigate();
+  const state: unknown = useLocation().state;
+  const listPath = `/lists/${listId}`;
   const open = useItems({
     listId,
     lists,
@@ -36,6 +44,42 @@ function OpenList({ listId, lists, items: client }: ListScreenProps & { listId: 
   const [checkedOpen, setCheckedOpen] = useState(false);
   const [clearing, setClearing] = useState<string[]>();
 
+  const item = items.find(({ id }) => id === itemId);
+  if (loaded.is === 'ready' && item) {
+    const close = () => {
+      open.explain(undefined);
+      // Going back leaves the list in the history once, not twice.
+      if ((state as typeof FROM_LIST | null)?.fromList) void navigate(-1);
+      else void navigate(listPath, { replace: true });
+    };
+    return (
+      <>
+        <style>{itemsCss}</style>
+        <ItemDetail
+          key={item.id}
+          item={item}
+          problem={open.problem}
+          onSave={(changes) => open.change(item, changes)}
+          onDelete={() => {
+            open.remove(item);
+            close();
+          }}
+          onClose={close}
+        />
+      </>
+    );
+  }
+  if (loaded.is === 'ready' && itemId !== undefined)
+    return (
+      <div className="list-view">
+        <style>{itemsCss}</style>
+        <TopBar title="Item" backTo={listPath} backLabel="Back to the list" />
+        <main aria-busy={false}>
+          <p className="message">This item has been deleted.</p>
+        </main>
+      </div>
+    );
+
   const { starred, others, checked } = arrange(items);
   const rows = (some: Item[]) => (
     <ul>
@@ -44,11 +88,12 @@ function OpenList({ listId, lists, items: client }: ListScreenProps & { listId: 
           key={item.id}
           item={item}
           onChange={(changes) => {
-            open.change(item, changes);
+            void open.change(item, changes);
           }}
           onDelete={() => {
             open.remove(item);
           }}
+          detailPath={`${listPath}/items/${item.id}`}
         />
       ))}
     </ul>

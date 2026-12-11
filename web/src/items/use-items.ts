@@ -103,21 +103,25 @@ export function useItems({ listId, lists, items: client, displayName }: Options)
       return ok;
     },
 
-    change(before: Item, changes: ItemChanges) {
+    /** Gives back whether the change was saved. */
+    async change(before: Item, changes: ItemChanges): Promise<boolean> {
       const { id } = before;
       const at = Date.now();
       setProblem(undefined);
       update(id, (item) => edited(item, changes, at, displayName));
-      void queue(id, async () => {
+      let ok = true;
+      await queue(id, async () => {
         try {
           const saved = await client.edit(listId, id, changes, at);
           update(id, (item) => merge(item, saved));
         } catch (error) {
+          ok = false;
           if (codeOf(error) === 'ITEM_DELETED') setItems(without(id));
           else update(id, (item) => putBack(item, before, at));
           fail(error);
         }
       });
+      return ok;
     },
 
     remove(item: Item) {
@@ -153,6 +157,10 @@ export function useItems({ listId, lists, items: client, displayName }: Options)
 function edited(item: Item, changes: ItemChanges, at: number, displayName: string): Item {
   const stamp = { at, by: ME };
   const after = { ...item };
+  for (const name of ['name', 'quantity', 'note'] as const) {
+    const value = changes[name];
+    if (value !== undefined) after[name] = { value, stamp };
+  }
   if (changes.starred !== undefined) after.starred = { value: changes.starred, stamp };
   if (changes.checked !== undefined) {
     after.checked = { value: changes.checked, stamp };

@@ -46,3 +46,19 @@ export function age(then: number, now: number): string {
   if (ms < DAY) return `${String(Math.floor(ms / HOUR))}h`;
   return `${String(Math.floor(ms / DAY))}d`;
 }
+
+/** When something was, such as "Today, 9:41 AM". */
+export function whenText(then: number, now = new Date()): string {
+  const date = new Date(then);
+  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === now.toDateString()) return `Today, ${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return `Yesterday, ${time}`;
+  const day = date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+  });
+  return `${day}, ${time}`;
+}
