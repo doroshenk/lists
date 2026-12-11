@@ -151,12 +151,28 @@ test('only someone on a list hears when it changes, and only that it did', async
   close();
 });
 
+test('people hear when they join or leave a list, and nobody else does', async () => {
+  const myLists = `subscription { myListsChanged(userId: "${userId(stranger)}") { userId } }`;
+  await expect(subscribe(owner, myLists)).rejects.toThrow('NOT_ALLOWED');
+
+  const { heard, close } = await subscribe(stranger, myLists);
+  const token = await inviteToTestList();
+  await ask(stranger, inviteOperations.acceptInvite(token));
+  await expect.poll(() => heard.length, { timeout: 10_000 }).toBe(1);
+  await ask(stranger, operations.leaveList());
+  await expect.poll(() => heard.length, { timeout: 10_000 }).toBe(2);
+  expect(heard[0]).toEqual({ myListsChanged: { userId: userId(stranger) } });
+  close();
+});
+
 test('nobody can say that a list changed but the API itself', async () => {
+  const publishing = [
+    `publishListChange(${list}) { listId }`,
+    `publishMyListsChange(userId: "${userId(stranger)}") { userId }`,
+    `publishRemoval(${list}, userId: "${userId(owner)}") { listId }`,
+  ];
   for (const user of [owner, member, stranger])
-    for (const mutation of [
-      `publishListChange(${list}) { listId }`,
-      `publishRemoval(${list}, userId: "${userId(owner)}") { listId }`,
-    ])
+    for (const mutation of publishing)
       expect(await problemWith(user, `mutation { ${mutation} }`)).toContain('Not Authorized');
 });
 

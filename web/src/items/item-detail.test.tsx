@@ -1,17 +1,22 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import 'fake-indexeddb/auto';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ApiProblem } from '../api/graphql';
-import { ProfileContext } from '../first-run/profile-context';
 import { fakeLists, GROCERIES } from '../lists/fake-lists';
+import { fakeLive } from '../live/fake-live';
+import { emptyPhone, WithSync } from '../sync/with-sync';
 import { fakeItem, fakeItems } from './fake-items';
 import type { Item, ItemsClient } from './items';
 import { LIST_PATH, ListScreen } from './ListScreen';
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await emptyPhone();
+});
 
 const LIST = `/lists/${GROCERIES.id}`;
 const MILK = fakeItem('Milk', { quantity: '2', note: 'oat' });
@@ -19,13 +24,14 @@ const MILK = fakeItem('Milk', { quantity: '2', note: 'oat' });
 const openAt = async (path: string, items: Item[], parts: Partial<ItemsClient> = {}) => {
   const client = fakeItems(items, parts);
   const lists = fakeLists();
+  const live = fakeLive();
   render(
     <MemoryRouter initialEntries={[path]}>
-      <ProfileContext value={{ id: 'u1', displayName: 'John', save: () => Promise.resolve() }}>
+      <WithSync lists={lists} items={client}>
         <Routes>
-          <Route path={LIST_PATH} element={<ListScreen lists={lists} items={client} />} />
+          <Route path={LIST_PATH} element={<ListScreen live={live} />} />
         </Routes>
-      </ProfileContext>
+      </WithSync>
     </MemoryRouter>,
   );
   await waitFor(() => {
@@ -90,12 +96,14 @@ describe('changing an item', () => {
     await press('Done');
 
     expect(await listShows()).toBeInTheDocument();
-    expect(client.edit).toHaveBeenCalledExactlyOnceWith(
-      GROCERIES.id,
-      'id-Milk',
-      { quantity: '3' },
-      expect.any(Number),
-    );
+    await waitFor(() => {
+      expect(client.edit).toHaveBeenCalledExactlyOnceWith(
+        GROCERIES.id,
+        'id-Milk',
+        { quantity: '3' },
+        expect.any(Number),
+      );
+    });
   });
 
   it('can change everything at once', async () => {
@@ -107,12 +115,14 @@ describe('changing an item', () => {
     await press('Done');
 
     expect(await listShows()).toBeInTheDocument();
-    expect(client.edit).toHaveBeenCalledExactlyOnceWith(
-      GROCERIES.id,
-      'id-Milk',
-      { name: 'Cheese', quantity: '', note: 'the sharp kind', starred: true },
-      expect.any(Number),
-    );
+    await waitFor(() => {
+      expect(client.edit).toHaveBeenCalledExactlyOnceWith(
+        GROCERIES.id,
+        'id-Milk',
+        { name: 'Cheese', quantity: '', note: 'the sharp kind', starred: true },
+        expect.any(Number),
+      );
+    });
   });
 
   it('sends nothing when nothing changed', async () => {
@@ -159,30 +169,13 @@ describe('changing an item', () => {
     expect(client.edit).not.toHaveBeenCalled();
   });
 
-  it('keeps what was typed when it cannot be saved', async () => {
-    const edit = vi
-      .fn<ItemsClient['edit']>()
-      .mockRejectedValueOnce(new ApiProblem('OFFLINE'))
-      .mockResolvedValue(MILK);
-    await open(MILK, { edit });
+  it('works with no signal', async () => {
+    await open(MILK, { edit: () => Promise.reject(new ApiProblem('OFFLINE')) });
     await type('Note', 'a long note');
     await press('Done');
-    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
-    expect(screen.getByLabelText('Note')).toHaveValue('a long note');
-
-    await press('Done');
-    expect(await listShows()).toBeInTheDocument();
-    expect(edit.mock.calls[1]?.[2]).toEqual({ note: 'a long note' });
-  });
-
-  it('does not bring an old problem back to the list', async () => {
-    await open(MILK, { edit: () => Promise.reject(new ApiProblem('OFFLINE')) });
-    await type('Note', 'x');
-    await press('Done');
-    await screen.findByRole('alert');
-    await press('Cancel');
 
     expect(await listShows()).toBeInTheDocument();
+    expect(await screen.findByText(/a long note/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -191,17 +184,10 @@ describe('changing an item', () => {
     await type('Note', 'x');
     await press('Done');
 
-    expect(await screen.findByText(/has been deleted/)).toBeInTheDocument();
-  });
-
-  it('is sent only once', async () => {
-    const edit = vi.fn(() => new Promise<never>(() => undefined));
-    await open(MILK, { edit });
-    await type('Note', 'x');
-    await press('Done');
-    await press('Done');
-
-    expect(edit).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone has deleted Milk');
+    await waitFor(() => {
+      expect(screen.queryByText('Milk')).toBeNull();
+    });
   });
 });
 
@@ -211,7 +197,9 @@ describe('deleting an item', () => {
     await press('Delete item');
 
     expect(await listShows()).toBeInTheDocument();
-    expect(screen.queryByText('Milk')).toBeNull();
-    expect(client.remove).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, 'id-Milk');
+    await waitFor(() => {
+      expect(screen.queryByText('Milk')).toBeNull();
+      expect(client.remove).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, 'id-Milk');
+    });
   });
 });

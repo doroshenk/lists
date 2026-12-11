@@ -22,16 +22,14 @@ type TextField = (typeof TEXTS)[number]['field'];
 
 interface ItemDetailProps {
   item: Item;
-  /** Gives back whether it was saved. */
-  onSave: (changes: ItemChanges) => Promise<boolean>;
-  /** What went wrong the last time it was saved. */
-  problem: string | undefined;
+  /** Called only if something changed. */
+  onSave: (changes: ItemChanges) => void;
   onDelete: () => void;
   onClose: () => void;
 }
 
 /** Everything about one item (design/5-item-detail.png). */
-export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDetailProps) {
+export function ItemDetail({ item, onSave, onDelete, onClose }: ItemDetailProps) {
   // As it was when it was opened, to tell what this person changed from what others did meanwhile.
   const [before] = useState(() => ({
     name: item.name?.value ?? '',
@@ -41,10 +39,8 @@ export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDet
   }));
   const [draft, setDraft] = useState(before);
   const [bad, setBad] = useState<{ field: TextField; text: string }>();
-  const [saving, setSaving] = useState<'no' | 'now' | 'failed'>('no');
-  const alert = bad?.text ?? (saving === 'failed' ? problem : undefined);
 
-  const save = async () => {
+  const save = () => {
     const changes: ItemChanges = {};
     for (const { field, check, max } of TEXTS) {
       const result = check(draft[field]);
@@ -58,19 +54,13 @@ export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDet
     }
     if (draft.starred !== before.starred) changes.starred = draft.starred;
     setBad(undefined);
-    if (Object.keys(changes).length === 0) {
-      onClose();
-      return;
-    }
-    setSaving('now');
-    if (await onSave(changes)) onClose();
-    else setSaving('failed');
+    if (Object.keys(changes).length === 0) onClose();
+    else onSave(changes);
   };
 
   const textProps = (field: TextField) => ({
     id: `item-${field}`,
     value: draft[field],
-    readOnly: saving === 'now',
     'aria-invalid': bad?.field === field,
     'aria-describedby': 'item-problem',
     onChange: (event: { target: { value: string } }) => {
@@ -84,7 +74,7 @@ export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDet
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (saving !== 'now') void save();
+        save();
       }}
     >
       <header>
@@ -92,14 +82,14 @@ export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDet
           Cancel
         </button>
         <h1>Item</h1>
-        <button type="submit" className="done" disabled={saving === 'now'}>
+        <button type="submit" className="done">
           Done
         </button>
       </header>
-      <main aria-busy={saving === 'now'}>
-        {alert && (
+      <main aria-busy={false}>
+        {bad && (
           <p id="item-problem" role="alert" className="problem">
-            {alert}
+            {bad.text}
           </p>
         )}
         <label htmlFor="item-name">Name</label>

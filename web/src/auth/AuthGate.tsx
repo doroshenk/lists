@@ -6,18 +6,19 @@ import { entryCss } from '../entry-css';
 
 interface AuthGateProps {
   auth: AuthClient;
+  /** Called when the app opens and nobody is signed in. */
+  onSignedOut: () => void;
   /**
-   * Called when the app opens and nobody is signed in, and when someone signs out. Gives back a
-   * way to undo what it did, for when signing out fails.
+   * Called when someone signs out. Gives back a way to undo what it did, for when that fails.
    */
-  onSignedOut: () => () => void;
+  onSigningOut: () => () => void;
   /** Called with where they were when they left for Google, if they did. */
   onReturn: (path: string) => void;
   children: ReactNode;
 }
 
 /** Shows the app to someone signed in, and the sign-in screen to everyone else. */
-export function AuthGate({ auth, onSignedOut, onReturn, children }: AuthGateProps) {
+export function AuthGate({ auth, onSignedOut, onSigningOut, onReturn, children }: AuthGateProps) {
   const [state, setState] = useState<StartResult | 'starting' | 'failed'>('starting');
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export function AuthGate({ auth, onSignedOut, onReturn, children }: AuthGateProp
           value={{
             signedInWith: auth.signedInWith(),
             signOut: async () => {
-              await auth.signOut(onSignedOut);
+              await auth.signOut(onSigningOut);
               setState('signed-out');
             },
           }}

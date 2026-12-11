@@ -1,4 +1,4 @@
-import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Fn, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import { Certificate, CertificateValidation } from 'aws-cdk-lib/aws-certificatemanager';
 import {
   AccessLevel,
@@ -139,6 +139,8 @@ export class WebStack extends Stack {
             `https://cognito-idp.${props.authRegion}.amazonaws.com`,
             `https://${authDomain(props.stage, props.authRegion)}`,
             `https://${apiHost}`,
+            // Live updates, from the same host but for one part of its name.
+            `wss://${Fn.join('appsync-realtime-api', Fn.split('appsync-api', apiHost))}`,
           ]),
           override: true,
         },

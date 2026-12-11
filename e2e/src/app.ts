@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, expect, type Page, type Route } from '@playwright/test';
+import { test as base, expect, type Page, type Route, type WebSocketRoute } from '@playwright/test';
 
 /** The code the pretend Cognito emails. */
 export const CODE = '123456';
@@ -30,6 +30,14 @@ export const test = base.extend<Options & { backend: undefined }>({
       );
       await page.route('/config.json', (route) => route.fulfill({ json: CONFIG }));
       await page.route('https://cognito-idp.us-east-2.amazonaws.com/', answerCognito);
+      await page.routeWebSocket(
+        (url) => url.hostname !== 'localhost',
+        (socket) => {
+          if (socket.url().startsWith(CONFIG.graphqlUrl.replace('https:', 'wss:')))
+            pretendLive(socket);
+          else strays.push(socket.url());
+        },
+      );
       const api = pretendApi(displayName);
       await page.route(CONFIG.graphqlUrl, (route) => answerApi(route, api));
       if (signedIn) await signIn(page);
@@ -52,6 +60,18 @@ export async function expectAccessible(page: Page): Promise<void> {
     where: nodes.map((node) => node.target.join(' ')),
   }));
   expect(found).toEqual([]);
+}
+
+/** Takes the page's signal away, as going into a tunnel would. Gives back a way to find it again. */
+export async function loseSignal(page: Page): Promise<() => Promise<void>> {
+  // Playwright still answers the requests it pretends to when it is offline, so refuse those too.
+  const refuse = (route: Route) => route.abort('internetdisconnected');
+  await page.route(CONFIG.graphqlUrl, refuse);
+  await page.context().setOffline(true);
+  return async () => {
+    await page.unroute(CONFIG.graphqlUrl, refuse);
+    await page.context().setOffline(false);
+  };
 }
 
 const USER = 'user-1';
@@ -178,8 +198,8 @@ function pretendApi(displayName: string | null): PretendApi {
       name: 'Groceries',
       icon: '🛒',
       role: 'owner',
-      activeCount: 6,
-      starredCount: 2,
+      activeCount: 1,
+      starredCount: 0,
       members: [
         me(),
         { id: 'user-2', displayName: 'Sam Jones', role: 'member', joinedAt: Date.UTC(2030, 10, 2) },
@@ -326,6 +346,18 @@ function pretendApi(displayName: string | null): PretendApi {
       return list;
     },
   };
+}
+
+/** Live updates, on which nothing ever happens. */
+function pretendLive(socket: WebSocketRoute): void {
+  socket.onMessage((text) => {
+    const { type, id } = JSON.parse(String(text)) as { type: string; id?: string };
+    if (type === 'connection_init')
+      socket.send(
+        JSON.stringify({ type: 'connection_ack', payload: { connectionTimeoutMs: 300_000 } }),
+      );
+    if (type === 'start') socket.send(JSON.stringify({ type: 'start_ack', id }));
+  });
 }
 
 function answerApi(route: Route, api: PretendApi): Promise<void> {

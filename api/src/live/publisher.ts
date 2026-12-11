@@ -2,13 +2,16 @@ import type { DynamoDBRecord, DynamoDBStreamEvent } from 'aws-lambda';
 
 const LIST_CHANGED =
   'mutation Publish($listId: ID!) { publishListChange(listId: $listId) { listId } }';
+const MY_LISTS_CHANGED =
+  'mutation Publish($userId: ID!) { publishMyListsChange(userId: $userId) { userId } }';
 const REMOVED =
   'mutation Publish($listId: ID!, $userId: ID!) { publishRemoval(listId: $listId, userId: $userId) { listId userId } }';
 
 /**
- * Tells whoever has a list open that it has changed, whatever changed it. It says only that: the
- * app then asks for the list, which checks that the person is still on it. Then it stops telling
- * anyone who has been taken off the list.
+ * Tells whoever has a list open that it has changed, and people who join or leave one that their
+ * lists have, whatever changed them. It says only that: the app then asks for what it is showing,
+ * which checks that the person may still see it. Then it stops telling anyone who has been taken
+ * off a list about that list.
  */
 export const makePublisher =
   (post: (body: string) => Promise<Response>) =>
@@ -20,7 +23,11 @@ export const makePublisher =
       if (errors) throw new Error(`AppSync refused: ${JSON.stringify(errors)}`);
     };
     const lists = new Set(Records.flatMap((record) => listOf(record) ?? []));
-    await Promise.all([...lists].map((listId) => publish(LIST_CHANGED, { listId })));
+    const people = new Set(Records.flatMap((record) => memberOf(record) ?? []));
+    await Promise.all([
+      ...[...lists].map((listId) => publish(LIST_CHANGED, { listId })),
+      ...[...people].map((userId) => publish(MY_LISTS_CHANGED, { userId })),
+    ]);
 
     const removals = Records.filter(({ eventName }) => eventName === 'REMOVE').flatMap((record) => {
       const [listId, userId] = [listOf(record), memberOf(record)];

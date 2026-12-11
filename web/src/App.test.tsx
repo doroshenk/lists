@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import 'fake-indexeddb/auto';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,11 +11,18 @@ import type { AuthClient } from './auth/client';
 import { fakeAuth } from './auth/fake-client';
 import { fakeProfile } from './first-run/fake-profile';
 import { fakeInvites } from './invites/fake-invites';
+import { fakeLive } from './live/fake-live';
 import { fakeItems } from './items/fake-items';
 import { fakeLists, GROCERIES } from './lists/fake-lists';
+import { openStore } from './store/store';
+import { emptyPhone } from './sync/with-sync';
 
 vi.stubGlobal('matchMedia', () => ({ matches: false }));
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await emptyPhone();
+  localStorage.clear();
+});
 
 const renderAt = async (path: string, parts: Partial<AuthClient> = {}) => {
   render(
@@ -25,6 +33,7 @@ const renderAt = async (path: string, parts: Partial<AuthClient> = {}) => {
         lists={fakeLists()}
         items={fakeItems()}
         invites={fakeInvites()}
+        live={fakeLive()}
       />
     </MemoryRouter>,
   );
@@ -100,6 +109,59 @@ describe('app shell', () => {
     await userEvent.type(await screen.findByLabelText('Code'), '123456');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('heading', { name: 'My Lists' })).toBeInTheDocument();
+  });
+
+  it('asks the browser to keep what is on the phone', async () => {
+    const persist = vi.fn(() => Promise.resolve(true));
+    const storage = { persisted: () => Promise.resolve(false), persist };
+    Object.defineProperty(navigator, 'storage', { value: storage, configurable: true });
+    await renderAt('/');
+    Reflect.deleteProperty(navigator, 'storage');
+
+    expect(persist).toHaveBeenCalled();
+  });
+
+  it('has instructions for putting it on the home screen', async () => {
+    await renderAt('/install');
+
+    expect(
+      screen.getByRole('heading', { name: 'Add Lists to your Home Screen' }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps nothing on the phone after signing out', async () => {
+    await renderAt(`/lists/${GROCERIES.id}`);
+    await screen.findByRole('heading', { name: 'Groceries' });
+    cleanup();
+    await renderAt('/settings');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await screen.findByLabelText('Email');
+
+    await waitFor(async () => {
+      expect((await indexedDB.databases()).map(({ name }) => name)).not.toContain('lists-u1');
+    });
+  });
+
+  it('keeps nothing after signing out leaves the page', async () => {
+    await openStore('u1').saveLists([GROCERIES]);
+    localStorage.setItem('lists-to-erase', 'u1');
+    await renderAt('/', { start: () => Promise.resolve('signed-out') });
+
+    await waitFor(async () => {
+      expect((await indexedDB.databases()).map(({ name }) => name)).not.toContain('lists-u1');
+    });
+    expect(localStorage.getItem('lists-to-erase')).toBeNull();
+  });
+
+  it('keeps what is on the phone when a session runs out, for when they are back', async () => {
+    await renderAt(`/lists/${GROCERIES.id}`);
+    await screen.findByRole('heading', { name: 'Groceries' });
+    cleanup();
+    await renderAt('/', { start: () => Promise.resolve('signed-out') });
+
+    const store = openStore('u1');
+    expect(await store.lists()).toEqual([GROCERIES]);
+    store.close();
   });
 
   it('still opens with no signal after a sign-out that failed', async () => {
