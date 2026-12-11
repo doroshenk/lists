@@ -116,6 +116,7 @@ async function start(load: () => Promise<AuthConfig>): Promise<StartResult> {
         },
       },
     },
+    API: { GraphQL: { endpoint: config.graphqlUrl, defaultAuthMode: 'userPool' } },
   });
 
   if (await hasSession()) {

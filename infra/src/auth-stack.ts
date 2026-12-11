@@ -11,6 +11,7 @@ import {
   AccountRecovery,
   FeaturePlan,
   type IUserPool,
+  type IUserPoolClient,
   OAuthScope,
   ProviderAttribute,
   UserPool,
@@ -21,7 +22,6 @@ import {
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
-import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import { EMAIL_DOMAINS, senderAddress } from './email-stack';
 import type { Stage } from './github-deploy-stack';
@@ -35,12 +35,6 @@ export const AUTH_DOMAIN_PREFIXES: Record<Stage, string> = {
 
 /** Secrets Manager secret, set by hand, holding `{ "clientId": ..., "clientSecret": ... }`. */
 export const GOOGLE_OAUTH_SECRET = 'lists/google-oauth';
-
-/**
- * SSM parameter holding the settings the web app needs to sign in. None are secret. The web stack
- * is in another region, so it reads them from here.
- */
-export const WEB_CONFIG_PARAMETER = '/lists/web-config';
 
 export const authDomain = (stage: Stage, region: string): string =>
   `${AUTH_DOMAIN_PREFIXES[stage]}.auth.${region}.amazoncognito.com`;
@@ -59,6 +53,7 @@ export interface AuthStackProps extends StackProps {
  */
 export class AuthStack extends Stack {
   readonly userPool: IUserPool;
+  readonly userPoolClient: IUserPoolClient;
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     super(scope, id, props);
@@ -168,14 +163,7 @@ export class AuthStack extends Stack {
     });
     client.node.addDependency(google);
 
-    new StringParameter(this, 'WebConfig', {
-      parameterName: WEB_CONFIG_PARAMETER,
-      stringValue: JSON.stringify({
-        userPoolId: pool.userPoolId,
-        userPoolClientId: client.userPoolClientId,
-        authDomain: authDomain(stage, this.region),
-      }),
-    });
+    this.userPoolClient = client;
 
     new CfnOutput(this, 'UserPoolId', { value: pool.userPoolId });
     new CfnOutput(this, 'UserPoolClientId', { value: client.userPoolClientId });

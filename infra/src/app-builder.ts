@@ -53,6 +53,9 @@ export function buildApp(
       `These credentials are not for the ${stage} account: its alias should be ${expectedAlias(stage)}`,
     );
 
+  if (!existsSync(join(webAssetPath, 'index.html')))
+    throw new Error(`No web app build at ${webAssetPath}: run pnpm exec vite build in web/ first`);
+
   new GitHubDeployStack(app, `Lists-${stage}-GitHubDeploy`, {
     stage,
     env: { account, region: REGION },
@@ -67,9 +70,10 @@ export function buildApp(
     env: { account, region: REGION },
   });
   auth.addStackDependency(email);
-  new ApiStack(app, `Lists-${stage}-Api`, {
+  const api = new ApiStack(app, `Lists-${stage}-Api`, {
     stage,
     userPool: auth.userPool,
+    userPoolClient: auth.userPoolClient,
     env: { account, region: REGION },
   });
   new MonitoringStack(app, `Lists-${stage}-Monitoring`, {
@@ -77,15 +81,13 @@ export function buildApp(
     env: { account, region: REGION },
   });
 
-  if (!existsSync(join(webAssetPath, 'index.html')))
-    throw new Error(`No web app build at ${webAssetPath}: run pnpm exec vite build in web/ first`);
-  // The web app's sign-in settings come from the auth stack.
+  // The web app's settings come from the API stack.
   new WebStack(app, `Lists-${stage}-Web`, {
     stage,
     assetPath: webAssetPath,
     authRegion: REGION,
     env: { account, region: WEB_REGION },
-  }).addStackDependency(auth);
+  }).addStackDependency(api);
 
   Aspects.of(app).add(new DefaultLogRetention());
   return app;

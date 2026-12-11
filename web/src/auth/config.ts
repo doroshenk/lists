@@ -1,8 +1,9 @@
-/** Which Cognito pool to sign in to. Each deploy writes it to /config.json (infra's WebStack). */
+/** Which Cognito pool to sign in to, and where the API is. Each deploy writes it to /config.json (infra's WebStack). */
 export interface AuthConfig {
   userPoolId: string;
   userPoolClientId: string;
   authDomain: string;
+  graphqlUrl: string;
 }
 
 const STORAGE_KEY = 'lists-config';
@@ -41,6 +42,6 @@ function readSaved(): AuthConfig | undefined {
 const isConfig = (value: unknown): value is AuthConfig =>
   typeof value === 'object' &&
   value !== null &&
-  ['userPoolId', 'userPoolClientId', 'authDomain'].every(
+  ['userPoolId', 'userPoolClientId', 'authDomain', 'graphqlUrl'].every(
     (key) => typeof (value as Record<string, unknown>)[key] === 'string',
   );

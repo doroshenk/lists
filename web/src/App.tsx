@@ -2,6 +2,9 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import { createAmplifyAuth } from './auth/amplify-client';
 import { AuthGate } from './auth/AuthGate';
 import type { AuthClient } from './auth/client';
+import { amplifyProfile } from './first-run/amplify-profile';
+import { FirstRunGate } from './first-run/FirstRunGate';
+import { forgetProfile, type ProfileClient } from './first-run/profile';
 import { themeCss } from './theme/tokens';
 
 const baseCss = `
@@ -58,15 +61,17 @@ function NotFoundPage() {
   );
 }
 
-export function AppRoutes({ auth }: { auth: AuthClient }) {
+export function AppRoutes({ auth, profile }: { auth: AuthClient; profile: ProfileClient }) {
   return (
     <>
       <style data-theme>{themeCss() + baseCss}</style>
-      <AuthGate auth={auth}>
-        <Routes>
-          <Route path="/" element={<MyListsPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+      <AuthGate auth={auth} onSignedOut={forgetProfile}>
+        <FirstRunGate profile={profile}>
+          <Routes>
+            <Route path="/" element={<MyListsPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </FirstRunGate>
       </AuthGate>
     </>
   );
@@ -77,7 +82,7 @@ const auth = createAmplifyAuth();
 export function App() {
   return (
     <BrowserRouter>
-      <AppRoutes auth={auth} />
+      <AppRoutes auth={auth} profile={amplifyProfile} />
     </BrowserRouter>
   );
 }

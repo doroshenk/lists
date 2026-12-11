@@ -26,7 +26,8 @@ import {
 } from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 import { join } from 'node:path';
-import { WEB_CONFIG_PARAMETER, authDomain } from './auth-stack';
+import { WEB_CONFIG_PARAMETER } from './api-stack';
+import { authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
 
 export const WEB_DOMAINS: Record<Stage, string> = {
@@ -35,14 +36,14 @@ export const WEB_DOMAINS: Record<Stage, string> = {
 };
 
 // Only the app's own files may run. Inline styles are allowed because the theme is a <style>
-// element React renders. Later tickets add the API host to connect-src.
-const contentSecurityPolicy = (signInHosts: string[]) =>
+// element React renders.
+const contentSecurityPolicy = (hosts: string[]) =>
   [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
-    `connect-src 'self' ${signInHosts.join(' ')}`,
+    `connect-src 'self' ${hosts.join(' ')}`,
     "manifest-src 'self'",
     "worker-src 'self'",
     "object-src 'none'",
@@ -67,7 +68,7 @@ export interface WebStackProps extends StackProps {
   stage: Stage;
   /** The built web app, `web/dist`. */
   assetPath: string;
-  /** Where this stage's auth stack is; it must be deployed first. */
+  /** Where this stage's auth and API stacks are; they must be deployed first. */
   authRegion: string;
 }
 
@@ -114,6 +115,8 @@ export class WebStack extends Stack {
           contentSecurityPolicy: contentSecurityPolicy([
             `https://cognito-idp.${props.authRegion}.amazonaws.com`,
             `https://${authDomain(props.stage, props.authRegion)}`,
+            // The API's own id is not known until it is deployed.
+            `https://*.appsync-api.${props.authRegion}.amazonaws.com`,
           ]),
           override: true,
         },
@@ -145,7 +148,7 @@ export class WebStack extends Stack {
       priceClass: PriceClass.PRICE_CLASS_100,
     });
 
-    // Which Cognito pool to sign in to, from the auth stack's region. They are not known
+    // Which Cognito pool to sign in to and where the API is, from their region. They are not known
     // until deploy time, so the id changes on purpose to make every deploy read them again and
     // pick up a replaced pool. As a result cdk diff always shows this resource changing.
     const readConfig = {

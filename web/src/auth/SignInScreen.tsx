@@ -1,6 +1,6 @@
 import { useState, type ReactNode, type SyntheticEvent } from 'react';
 import { AuthProblem, type AuthClient, type CodeSent, type ProblemKind } from './client';
-import { signInCss } from './sign-in-css';
+import { entryCss } from '../entry-css';
 
 const PROBLEM_TEXT: Record<ProblemKind, string> = {
   'wrong-code': 'That code is not right. Check the email and try again.',
@@ -48,8 +48,8 @@ export function SignInScreen({ auth, googleFailed, onSignedIn }: SignInScreenPro
   const [sent, setSent] = useState<CodeSent>();
 
   return (
-    <div className="sign-in">
-      <style>{signInCss}</style>
+    <div className="entry">
+      <style>{entryCss}</style>
       {sent ? (
         <CodeStep
           auth={auth}
