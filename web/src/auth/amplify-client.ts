@@ -27,6 +27,7 @@ const WITH_CODE = { authFlowType: 'USER_AUTH', preferredChallenge: 'EMAIL_OTP' }
 /** What api/src/auth/pre-signup.ts fails with after linking a first Google sign-in. */
 const LINKED_RETRY = 'LINKED_RETRY';
 const GOOGLE_RETRIED_KEY = 'lists-google-retried';
+const RETURN_PATH_KEY = 'lists-return-path';
 const METHOD_KEY = 'lists-signed-in-with';
 
 const rememberMethod = (method: SignInMethod) => {
@@ -75,7 +76,22 @@ export function createAmplifyAuth(load: () => Promise<AuthConfig> = loadConfig):
       return starting;
     },
 
-    signInWithGoogle: () => explained(() => signInWithRedirect({ provider: 'Google' })),
+    async signInWithGoogle() {
+      // Google sends everyone back to the same address.
+      sessionStorage.setItem(RETURN_PATH_KEY, window.location.pathname);
+      try {
+        await explained(() => signInWithRedirect({ provider: 'Google' }));
+      } catch (error) {
+        sessionStorage.removeItem(RETURN_PATH_KEY);
+        throw error;
+      }
+    },
+
+    takeReturnPath() {
+      const path = sessionStorage.getItem(RETURN_PATH_KEY) ?? undefined;
+      sessionStorage.removeItem(RETURN_PATH_KEY);
+      return path;
+    },
 
     sendCode: (address) =>
       explained(async () => {

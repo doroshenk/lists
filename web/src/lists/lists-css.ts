@@ -155,6 +155,30 @@ export const listsCss = `
   min-height: 48px;
   background: var(--color-surface);
 }
+.list-settings .invite {
+  margin-top: 16px;
+}
+.list-settings .primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.list-settings .link {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+.list-settings .link button {
+  flex: none;
+  width: auto;
+  min-height: 48px;
+  padding: 0 14px;
+}
 .list-settings .actions > .danger {
   border-color: var(--color-danger);
   color: var(--color-danger);
