@@ -1,3 +1,4 @@
+import { kindOf } from './publisher-logs';
 import type { TestUser } from './test-user';
 
 interface Message {
@@ -8,6 +9,8 @@ interface Message {
 export interface Subscription {
   /** What has arrived so far. */
   heard: Record<string, unknown>[];
+  /** What else has happened since it opened, in words that anyone may read. */
+  otherwise: string[];
   close: () => void;
 }
 
@@ -22,6 +25,7 @@ export function subscribe(user: TestUser, query: string): Promise<Subscription> 
 
   const socket = new WebSocket(url, 'graphql-ws');
   const heard: Subscription['heard'] = [];
+  const otherwise: Subscription['otherwise'] = [];
   const close = () => {
     socket.close();
   };
@@ -40,11 +44,18 @@ export function subscribe(user: TestUser, query: string): Promise<Subscription> 
     socket.addEventListener('error', () => {
       fail('The connection failed');
     });
-    socket.addEventListener('close', () => {
+    socket.addEventListener('close', ({ code }) => {
+      otherwise.push(`closed (${String(code)})`);
       fail('The connection closed');
     });
     socket.addEventListener('message', ({ data }) => {
       const { type, payload } = JSON.parse(data as string) as Message;
+      // Anyone can read what the nightly run prints, so nothing the API says is repeated as it is.
+      if (!['connection_ack', 'start_ack', 'ka', 'data'].includes(type))
+        otherwise.push(
+          `${type === 'complete' || type === 'error' ? type : 'another message'} (${kindOf(data as string)})`,
+        );
+      if (type === 'data' && !payload?.data) otherwise.push('data with nothing in it');
       switch (type) {
         case 'connection_ack':
           tell({
@@ -57,7 +68,7 @@ export function subscribe(user: TestUser, query: string): Promise<Subscription> 
           });
           break;
         case 'start_ack':
-          resolve({ heard, close });
+          resolve({ heard, otherwise, close });
           break;
         case 'data':
           if (payload?.data) heard.push(payload.data);
