@@ -5,6 +5,8 @@ type Query {
   lists: [List!]!
   "Everything on a list, in no particular order. Fails with LIST_NOT_FOUND."
   items(listId: ID!): [Item!]!
+  "Links to every photo on a list, which work for 15 minutes. Fails with LIST_NOT_FOUND."
+  photoUrls(listId: ID!): [PhotoUrl!]!
   "A list's invites that nobody has answered yet, oldest first. Fails with LIST_NOT_FOUND."
   invites(listId: ID!): [Invite!]!
   """
@@ -200,6 +202,12 @@ type PhotoUpload {
   id: ID!
   url: String!
   fields: [FormField!]!
+}
+
+type PhotoUrl {
+  itemId: ID!
+  photoId: ID!
+  url: String!
 }
 
 type FormField {

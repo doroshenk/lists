@@ -4,7 +4,7 @@ import { applyEdit } from '@lists/shared';
 import { allow, isUuid } from './access';
 import { conditionFailed, type Db } from './db';
 import { UserError } from './errors';
-import { changeItem, forApp, only, stampFor, type Item } from './items';
+import { changeItem, forApp, only, readItems, stampFor, type Item } from './items';
 import { uploadsKey } from './keys';
 import { photoName, uploadName, type Photos, type UploadForm } from './photos';
 
@@ -48,6 +48,32 @@ async function countUpload(db: Db, userId: string): Promise<void> {
   } catch (error) {
     throw conditionFailed(error) ? new UserError('TOO_MANY_UPLOADS') : error;
   }
+}
+
+export interface PhotoUrl {
+  itemId: string;
+  photoId: string;
+  url: string;
+}
+
+/** Links to every photo on a list, which work for a short while. */
+export async function photoUrls(
+  db: Db,
+  photos: Photos,
+  userId: string,
+  listId: string,
+): Promise<PhotoUrl[]> {
+  await allow(db, userId, listId);
+  const items = await readItems(db, listId);
+  return Promise.all(
+    items.flatMap(({ id: itemId, fields }) => {
+      const photoId = fields.photo?.value;
+      if (!photoId) return [];
+      return photos
+        .viewUrl(photoName(listId, itemId, photoId))
+        .then((url) => ({ itemId, photoId, url }));
+    }),
+  );
 }
 
 export interface PhotoEdit {

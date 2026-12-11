@@ -25,6 +25,7 @@ const operations = {
     `mutation { addItem(${list}, id: "${randomUUID()}", name: "Eggs", at: ${now()}) { id } }`,
   editItem: () =>
     `mutation { editItem(${item}, changes: { name: "Oat milk", checked: true, starred: true }, at: ${now()}) { id } }`,
+  photoUrls: () => `{ photoUrls(${list}) { itemId } }`,
   startPhotoUpload: () => `mutation { startPhotoUpload(${list}) { id } }`,
   setItemPhoto: () => `mutation { setItemPhoto(${item}, at: ${now()}) { id } }`,
   clearChecked: () => `mutation { clearChecked(${list}, itemIds: ["${itemId}"]) }`,

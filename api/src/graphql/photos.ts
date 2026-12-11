@@ -5,9 +5,11 @@ import {
   type S3Client,
 } from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const UPLOAD_SECONDS = 5 * 60;
+const VIEW_SECONDS = 15 * 60;
 /** The app makes every photo a JPEG before it uploads it. */
 const TYPE = 'image/jpeg';
 /** How every JPEG starts. The upload form can only check the type the phone says it sends. */
@@ -23,6 +25,8 @@ export interface UploadForm {
 export interface Photos {
   /** Lets whoever has the form upload one photo, under this name, for five minutes. */
   startUpload(name: string): Promise<UploadForm>;
+  /** A link to a photo that works for 15 minutes, for whoever has it. */
+  viewUrl(name: string): Promise<string>;
   /** Whether there was a photo to copy: a JPEG, as the app uploads. */
   copy(from: string, to: string): Promise<boolean>;
   /** It is fine if some have already gone. */
@@ -46,6 +50,11 @@ export const s3Photos = (client: S3Client, bucket: string): Photos => ({
     });
     return { url, fields: Object.entries(fields).map(([key, value]) => ({ name: key, value })) };
   },
+
+  viewUrl: (name) =>
+    getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: name }), {
+      expiresIn: VIEW_SECONDS,
+    }),
 
   async copy(from, to) {
     try {

@@ -55,6 +55,18 @@ describe('starting an upload', () => {
   });
 });
 
+describe('viewing', () => {
+  it('gives a signed link to one photo, good for 15 minutes', async () => {
+    const url = new URL(await photos.viewUrl('photos/l/i/1'));
+
+    expect(url.origin + url.pathname).toBe(
+      'https://bucket.s3.us-east-2.amazonaws.com/photos/l/i/1',
+    );
+    expect(url.searchParams.get('X-Amz-Expires')).toBe('900');
+    expect(url.searchParams.get('X-Amz-Signature')).toBeTruthy();
+  });
+});
+
 describe('copying', () => {
   it('copies a photo within the bucket, once it has seen that it is a JPEG', async () => {
     const send = s3()

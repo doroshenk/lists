@@ -67,19 +67,20 @@ export interface ItemEdit {
 
 export async function listItems(db: Db, userId: string, listId: string): Promise<Item[]> {
   await allow(db, userId, listId);
+  return forApp(db, await readItems(db, listId));
+}
+
+/** What is on a list, whoever is asking: check first that they may. */
+export async function readItems(db: Db, listId: string): Promise<ItemState[]> {
   const rows = await queryAll(db, {
     KeyConditionExpression: 'pk = :list AND begins_with(sk, :item)',
     ExpressionAttributeValues: { ':list': listKey(listId).pk, ':item': 'ITEM#' },
     ConsistentRead: true,
   });
-  const items = rows
+  return rows
     .filter((row) => !hasExpired(row))
-    .map((row) => stateOf(row, String(row.sk).slice('ITEM#'.length)))
-    .filter((item) => item !== null);
-  return forApp(
-    db,
-    items.filter(({ deleted }) => !deleted),
-  );
+    .flatMap((row) => stateOf(row, String(row.sk).slice('ITEM#'.length)) ?? [])
+    .filter(({ deleted }) => !deleted);
 }
 
 export async function addItem(db: Db, userId: string, input: NewItem): Promise<Item> {

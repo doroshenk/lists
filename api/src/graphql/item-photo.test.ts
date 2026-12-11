@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeDb } from './fake-db';
 import { FakePhotos } from './fake-photos';
-import { setItemPhoto, startPhotoUpload } from './item-photo';
+import { photoUrls, setItemPhoto, startPhotoUpload } from './item-photo';
 import { addItem, deleteItem, listItems } from './items';
 import { byUser, itemKey, memberKey, uploadsKey } from './keys';
 import { createList } from './lists';
@@ -72,6 +72,44 @@ describe('startPhotoUpload', () => {
     db.fail = (command) => command.constructor.name === 'UpdateCommand';
 
     await expect(start()).rejects.toThrow('DynamoDB is down');
+  });
+});
+
+describe('photoUrls', () => {
+  const EGGS = '00000000-0000-4000-9000-000000000002';
+  const urls = (user = 'ann') => photoUrls(db, photos, user, LIST);
+  const view = (photoId: string) => ({
+    itemId: MILK,
+    photoId,
+    url: `https://bucket.test/${kept(photoId)}`,
+  });
+
+  it('are links to the photos on a list, for anyone on it', async () => {
+    await addItem(db, 'ann', { listId: LIST, id: EGGS, name: 'Eggs', at: NOW });
+    uploaded(P1);
+    await set(P1);
+
+    expect(await urls()).toEqual([view(P1)]);
+    expect(await urls('bob')).toEqual([view(P1)]);
+  });
+
+  it('are for nobody else', async () => {
+    uploaded(P1);
+    await set(P1);
+
+    await expect(urls('eve')).rejects.toThrow('LIST_NOT_FOUND');
+  });
+
+  it('leave out photos that were taken off, and items that have gone', async () => {
+    uploaded(P1);
+    await set(P1);
+    await set(null, NOW + 1);
+    expect(await urls()).toEqual([]);
+
+    uploaded(P2);
+    await set(P2, NOW + 2);
+    await deleteItem(db, 'ann', { listId: LIST, itemId: MILK });
+    expect(await urls()).toEqual([]);
   });
 });
 

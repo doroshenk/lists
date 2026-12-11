@@ -10,6 +10,10 @@ export class FakePhotos implements Photos {
     return Promise.resolve({ url: 'https://bucket.test/', fields: [{ name: 'key', value: name }] });
   }
 
+  viewUrl(name: string): Promise<string> {
+    return Promise.resolve(`https://bucket.test/${name}`);
+  }
+
   async copy(from: string, to: string): Promise<boolean> {
     await Promise.resolve();
     if (this.down) throw new Error('S3 is down');
