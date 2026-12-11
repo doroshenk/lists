@@ -81,6 +81,11 @@ async function testList() {
   };
 }
 
+/** Renames the test list. The name is new, as a change that changes nothing is not told to anyone. */
+async function changeTestList(): Promise<void> {
+  await ask(owner, `mutation { renameList(${list}, name: "Test ${randomUUID()}") { id } }`);
+}
+
 /** Makes an invite to the test list, and gives back its token. */
 async function inviteToTestList(): Promise<string> {
   const data = await ask(owner, operations.createInvite());
@@ -155,7 +160,7 @@ test('only someone on a list hears when it changes, and only that it did', async
 
   const subscription = await subscribe(member, listChanged);
   const { heard, close } = subscription;
-  await ask(owner, `mutation { renameList(${list}, name: "Test") { id } }`);
+  await changeTestList();
   await explained(
     expect
       .poll(() => heard, { timeout: 10_000 })
@@ -271,7 +276,7 @@ test('someone removed from a list is denied everything, and cannot let themselve
   const toMember = await subscribe(member, listChanged);
   const onlyMemberHears = expect(async () => {
     const before = { stranger: heard.length, member: toMember.heard.length };
-    await ask(owner, `mutation { renameList(${list}, name: "Test") { id } }`);
+    await changeTestList();
     await expect.poll(() => toMember.heard.length).toBeGreaterThan(before.member);
     expect(heard.length).toBe(before.stranger);
   }).toPass({ timeout: 20_000 });
@@ -286,7 +291,8 @@ test('a member can do everything but delete the list, remove people or give it a
   for (const query of [deleteList, removeMember, transferOwnership])
     expect(await problemWith(member, query()), query()).toBe('NOT_ALLOWED');
   const { list: kept, items } = await testList();
-  expect(kept).toMatchObject({ name: 'Test' });
+  // Still there, by any of the names other tests give it.
+  expect(kept).toMatchObject({ name: expect.stringMatching(/^Test/) });
   expect(items).toContainEqual(expect.objectContaining({ id: itemId }));
 
   for (const [name, query] of Object.entries(allowed))

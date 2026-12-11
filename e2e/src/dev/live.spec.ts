@@ -20,7 +20,8 @@ test('what one person changes shows on the other phone within 2 seconds', async 
   await guest.getByRole('checkbox', { name: 'Milk' }).click();
   await expect(page.getByRole('button', { name: 'Checked (1)' })).toBeVisible({ timeout: 2_000 });
 
-  // Who is on it shows too: the guest's list closes by itself.
+  // Who is on it shows too: once the owner takes the guest off, the list leaves the guest's My
+  // Lists.
   await guest.getByRole('link', { name: 'Back to My Lists' }).click();
   await expect(guest.getByRole('link', { name: new RegExp(name) })).toBeVisible();
   await page.getByRole('link', { name: 'List settings' }).click();

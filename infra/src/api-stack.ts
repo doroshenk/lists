@@ -19,7 +19,7 @@ import {
   Runtime,
   StartingPosition,
 } from 'aws-cdk-lib/aws-lambda';
-import { DynamoEventSource, SqsDlq } from 'aws-cdk-lib/aws-lambda-event-sources';
+import { DynamoEventSource, SqsDlq, SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import type { IBucket } from 'aws-cdk-lib/aws-s3';
@@ -29,6 +29,7 @@ import type { Construct } from 'constructs';
 import { E2E_ROLE_NAME, authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
 import { PHOTO_PREFIXES } from './photos-stack';
+import { PushKeys } from './push-keys';
 
 const repoPath = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 
@@ -76,6 +77,9 @@ const FIELDS = [
   ['Mutation', 'startPhotoUpload'],
   ['Mutation', 'setItemPhoto'],
   ['Query', 'photoUrls'],
+  ['Query', 'pushKey'],
+  ['Mutation', 'savePushSubscription'],
+  ['Mutation', 'removePushSubscription'],
   ['Subscription', 'myListsChanged'],
 ] as const;
 
@@ -120,6 +124,41 @@ export class ApiStack extends Stack {
       sortKey: { name: 'gsi1sk', type: AttributeType.STRING },
     });
 
+    const pushKeys = new PushKeys(this, 'PushKeys', { isProd });
+
+    // Each message is something to tell people; api/src/push/messages.ts has them.
+    const pushQueue = new Queue(this, 'PushQueue', {
+      enforceSSL: true,
+      visibilityTimeout: Duration.minutes(3),
+      deadLetterQueue: {
+        maxReceiveCount: 3,
+        queue: new Queue(this, 'PushFailures', {
+          retentionPeriod: Duration.days(14),
+          enforceSSL: true,
+        }),
+      },
+    });
+    const sender = new NodejsFunction(this, 'PushSender', {
+      entry: repoPath('api/src/push/sender-handler.ts'),
+      depsLockFilePath: repoPath('pnpm-lock.yaml'),
+      runtime: Runtime.NODEJS_22_X,
+      architecture: Architecture.ARM_64,
+      memorySize: 256,
+      timeout: Duration.seconds(30),
+      bundling: { minify: true, sourceMap: true },
+      environment: { TABLE_NAME: table.tableName, SECRET_ID: pushKeys.secret.secretArn },
+    });
+    table.grant(
+      sender,
+      'dynamodb:BatchGetItem',
+      'dynamodb:BatchWriteItem',
+      'dynamodb:DeleteItem',
+      'dynamodb:GetItem',
+      'dynamodb:Query',
+    );
+    pushKeys.secret.grantRead(sender);
+    sender.addEventSource(new SqsEventSource(pushQueue, { batchSize: 1 }));
+
     const resolver = new NodejsFunction(this, 'Resolver', {
       entry: repoPath('api/src/graphql/handler.ts'),
       depsLockFilePath: repoPath('pnpm-lock.yaml'),
@@ -129,7 +168,12 @@ export class ApiStack extends Stack {
       // As long as AppSync waits. Only deleting a big list needs more than a moment.
       timeout: Duration.seconds(30),
       bundling: { minify: true, sourceMap: true },
-      environment: { TABLE_NAME: table.tableName, PHOTO_BUCKET: photos.bucketName },
+      environment: {
+        TABLE_NAME: table.tableName,
+        PHOTO_BUCKET: photos.bucketName,
+        PUSH_KEY: pushKeys.publicKey,
+        PUSH_QUEUE_URL: pushQueue.queueUrl,
+      },
     });
     table.grant(
       resolver,
@@ -143,6 +187,7 @@ export class ApiStack extends Stack {
       'dynamodb:UpdateItem',
     );
 
+    pushQueue.grantSendMessages(resolver);
     const inBucket = Object.values(PHOTO_PREFIXES).map((name) => photos.arnForObjects(`${name}*`));
     for (const statement of [
       { actions: ['s3:PutObject', 's3:DeleteObject'], resources: inBucket },

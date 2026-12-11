@@ -1,6 +1,10 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { S3Client } from '@aws-sdk/client-s3';
+import { SQSClient } from '@aws-sdk/client-sqs';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { noteAdd } from '../push/adds';
+import { QUIET_SECONDS, type PushMessage } from '../push/messages';
+import { makeTell } from '../push/tell';
 import { allow } from './access';
 import type { Db } from './db';
 import { UserError } from './errors';
@@ -26,6 +30,7 @@ import { createList, deleteList, listMine, renameList, setListIcon, type NewList
 import { leaveList, removeMember, transferOwnership } from './members';
 import { s3Photos, type Photos } from './photos';
 import { getMe, updateDisplayName } from './profile';
+import { removePushSubscription, savePushSubscription, type PushSubscription } from './push';
 
 /** The parts of an AppSync request the resolvers use. */
 export interface GraphqlRequest {
@@ -34,7 +39,16 @@ export interface GraphqlRequest {
   identity: { sub?: string } | null;
 }
 
-type Resolver = (db: Db, userId: string, args: unknown, photos: Photos) => Promise<unknown>;
+/** What the API uses besides the table. */
+export interface Backend {
+  photos: Photos;
+  /** The public key push notifications are signed with. */
+  pushKey: string;
+  /** Has people sent push notifications, after a while if need be. */
+  tell: (message: PushMessage, afterSeconds?: number) => Promise<void>;
+}
+
+type Resolver = (db: Db, userId: string, args: unknown, backend: Backend) => Promise<unknown>;
 
 // AppSync has checked each request's arguments against api/schema.graphql before it gets here.
 const resolvers = new Map<string, Resolver>([
@@ -65,7 +79,20 @@ const resolvers = new Map<string, Resolver>([
     (db, userId, args) => deleteList(db, userId, (args as { listId: string }).listId),
   ],
   ['Query.items', (db, userId, args) => listItems(db, userId, (args as { listId: string }).listId)],
-  ['Mutation.addItem', (db, userId, args) => addItem(db, userId, args as NewItem)],
+  [
+    'Mutation.addItem',
+    (db, userId, args, { tell }) => {
+      const item = args as NewItem;
+      return addItem(db, userId, item, () =>
+        quietly(async () => {
+          const at = Date.now();
+          // First, because noting it makes the messages about earlier ones do nothing.
+          await tell({ kind: 'added', listId: item.listId, at }, QUIET_SECONDS);
+          await noteAdd(db, item.listId, userId, at);
+        }),
+      );
+    },
+  ],
   ['Mutation.editItem', (db, userId, args) => editItem(db, userId, args as ItemEdit)],
   [
     'Mutation.deleteItem',
@@ -77,17 +104,27 @@ const resolvers = new Map<string, Resolver>([
   ],
   [
     'Mutation.startPhotoUpload',
-    (db, userId, args, photos) =>
+    (db, userId, args, { photos }) =>
       startPhotoUpload(db, photos, userId, (args as { listId: string }).listId),
   ],
   [
     'Query.photoUrls',
-    (db, userId, args, photos) =>
+    (db, userId, args, { photos }) =>
       photoUrls(db, photos, userId, (args as { listId: string }).listId),
   ],
   [
     'Mutation.setItemPhoto',
-    (db, userId, args, photos) => setItemPhoto(db, photos, userId, args as PhotoEdit),
+    (db, userId, args, { photos }) => setItemPhoto(db, photos, userId, args as PhotoEdit),
+  ],
+  ['Query.pushKey', (_db, _userId, _args, { pushKey }) => Promise.resolve(pushKey)],
+  [
+    'Mutation.savePushSubscription',
+    (db, userId, args) => savePushSubscription(db, userId, args as PushSubscription),
+  ],
+  [
+    'Mutation.removePushSubscription',
+    (db, userId, args) =>
+      removePushSubscription(db, userId, (args as { endpoint: string }).endpoint),
   ],
   [
     'Query.invites',
@@ -100,7 +137,11 @@ const resolvers = new Map<string, Resolver>([
   ['Query.invite', (db, userId, args) => readInvite(db, userId, (args as { token: string }).token)],
   [
     'Mutation.acceptInvite',
-    (db, userId, args) => acceptInvite(db, userId, (args as { token: string }).token),
+    async (db, userId, args, { tell }) => {
+      const list = await acceptInvite(db, userId, (args as { token: string }).token);
+      await quietly(() => tell({ kind: 'joined', listId: list.id, userId }));
+      return list;
+    },
   ],
   [
     'Mutation.declineInvite',
@@ -139,16 +180,25 @@ const resolvers = new Map<string, Resolver>([
   ],
 ]);
 
+/** Does something that is not worth failing a request over. */
+async function quietly(work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    console.error('Could not ask for push notifications', error);
+  }
+}
+
 /** Answers every GraphQL field. The caller is whoever Cognito says is signed in. */
 export const makeHandler =
-  (db: Db, photos: Photos) =>
+  (db: Db, backend: Backend) =>
   async ({ info, arguments: args, identity }: GraphqlRequest): Promise<unknown> => {
     const field = `${info.parentTypeName}.${info.fieldName}`;
     try {
       if (!identity?.sub) throw new UserError('NOT_SIGNED_IN');
       const resolve = resolvers.get(field);
       if (!resolve) throw new Error('No resolver for this field');
-      return await resolve(db, identity.sub, args, photos);
+      return await resolve(db, identity.sub, args, backend);
     } catch (error) {
       if (error instanceof UserError) throw error;
       // The app sees the message of whatever is thrown, so keep the details in the log.
@@ -162,5 +212,9 @@ export const handler = makeHandler(
     tableName: process.env.TABLE_NAME ?? '',
     client: DynamoDBDocumentClient.from(new DynamoDBClient({})),
   },
-  s3Photos(new S3Client({}), process.env.PHOTO_BUCKET ?? ''),
+  {
+    photos: s3Photos(new S3Client({}), process.env.PHOTO_BUCKET ?? ''),
+    pushKey: process.env.PUSH_KEY ?? '',
+    tell: makeTell(new SQSClient({}), process.env.PUSH_QUEUE_URL ?? ''),
+  },
 );
