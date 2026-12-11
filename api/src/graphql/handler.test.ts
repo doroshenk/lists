@@ -44,6 +44,23 @@ describe('GraphQL handler', () => {
     expect(await send('Query', 'lists')).toEqual([]);
   });
 
+  it('adds, changes, shows, deletes and clears items', async () => {
+    const handler = makeHandler(new FakeDb());
+    const listId = '00000000-0000-4000-8000-000000000001';
+    const itemId = '00000000-0000-4000-8000-000000000002';
+    const send = (type: string, field: string, args = {}) => handler(request(type, field, args));
+
+    await send('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' });
+    await send('Mutation', 'addItem', { listId, id: itemId, name: 'Milk', at: 1 });
+    await send('Mutation', 'editItem', { listId, itemId, changes: { checked: true }, at: 2 });
+    expect(await send('Query', 'items', { listId })).toMatchObject([
+      { name: { value: 'Milk' }, checked: { value: true } },
+    ]);
+    expect(await send('Mutation', 'clearChecked', { listId, itemIds: [itemId] })).toEqual([itemId]);
+    expect(await send('Mutation', 'deleteItem', { listId, itemId })).toBe(itemId);
+    expect(await send('Query', 'items', { listId })).toEqual([]);
+  });
+
   it.each([
     ['nobody', null],
     ['an empty id', { sub: '' }],

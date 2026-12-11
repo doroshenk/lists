@@ -3,6 +3,8 @@ type Query {
   me: Me!
   "Every list the signed-in person is on, in the order they joined them."
   lists: [List!]!
+  "Everything on a list, in no particular order. Fails with LIST_NOT_FOUND."
+  items(listId: ID!): [Item!]!
 }
 
 type Mutation {
@@ -20,6 +22,27 @@ type Mutation {
   setListIcon(listId: ID!, icon: String!): List!
   "For the owner only: others get NOT_ALLOWED. Deletes everything on the list, for everyone. Gives back its id."
   deleteList(listId: ID!): ID!
+  """
+  Adds an item. The app makes the id, a random UUID, so it is safe to send the same item again
+  after no answer. `at` is when it was added, by the phone's clock (ms since 1970). Fails with
+  ITEM_NAME_REQUIRED, ITEM_NAME_TOO_LONG, ITEM_ID_INVALID, ITEM_DELETED, TOO_MANY_ITEMS,
+  TIME_INVALID or LIST_NOT_FOUND.
+  """
+  addItem(listId: ID!, id: ID!, name: String!, at: Float!): Item!
+  """
+  Edits an item, checks it off or stars it. `at` is when, by the phone's clock: an older edit
+  never replaces a newer one. Gives back the item as it is afterwards. Fails with ITEM_DELETED if
+  it has gone, and otherwise as addItem does, or with ITEM_QUANTITY_TOO_LONG or
+  ITEM_NOTE_TOO_LONG.
+  """
+  editItem(listId: ID!, itemId: ID!, changes: ItemChanges!, at: Float!): Item!
+  "Gives back the id, even if the item had already gone."
+  deleteItem(listId: ID!, itemId: ID!): ID!
+  """
+  Deletes those of these items, 500 at most, that are still checked off. Gives back the ids of
+  those now gone. Fails with TOO_MANY_ITEMS or LIST_NOT_FOUND.
+  """
+  clearChecked(listId: ID!, itemIds: [ID!]!): [ID!]!
 }
 
 type Me {
@@ -47,6 +70,46 @@ type Member {
   "Null for someone who has no name yet."
   displayName: String
   role: Role!
+}
+
+"What to change. Whatever is left out stays as it is."
+input ItemChanges {
+  name: String
+  quantity: String
+  note: String
+  starred: Boolean
+  checked: Boolean
+}
+
+type Item {
+  id: ID!
+  "Who added it, and when."
+  created: Stamp!
+  name: TextField
+  quantity: TextField
+  note: TextField
+  starred: FlagField
+  checked: FlagField
+  "Null for a former member."
+  addedByName: String
+  "Null if it is not checked off, or for a former member."
+  checkedByName: String
+}
+
+type TextField {
+  value: String!
+  stamp: Stamp!
+}
+
+type FlagField {
+  value: Boolean!
+  stamp: Stamp!
+}
+
+"When something was done (ms since 1970), and the id of who did it."
+type Stamp {
+  at: Float!
+  by: ID!
 }
 
 enum Role {
