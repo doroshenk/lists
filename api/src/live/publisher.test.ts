@@ -14,11 +14,17 @@ const change = (pk: string, sk: string, images: object = {}): DynamoDBRecord => 
   dynamodb: { Keys: { pk: { S: pk }, sk: { S: sk } }, ...images },
 });
 const event = (...Records: DynamoDBRecord[]): DynamoDBStreamEvent => ({ Records });
-/** The lists it said had changed. */
-const told = () =>
+const sent = () =>
   send.mock.calls.map(
-    ([body]) => (JSON.parse(body) as { variables: { listId: string } }).variables.listId,
+    ([body]) => JSON.parse(body) as { query: string; variables: Record<string, string> },
   );
+/** What it sent with one of its mutations. */
+const sentWith = (mutation: string) =>
+  sent()
+    .filter(({ query }) => query.includes(mutation))
+    .map(({ variables }) => variables);
+/** The lists it said had changed. */
+const told = () => sentWith('publishListChange').map(({ listId }) => listId);
 
 describe('publisher', () => {
   it.each(['META', 'MEMBER#ann', 'ITEM#milk'])(
@@ -53,6 +59,22 @@ describe('publisher', () => {
 
     expect(told()).toEqual(['l1', 'l2']);
   });
+
+  it('stops telling someone who is no longer on the list, once they know', async () => {
+    await publish(event({ ...change('LIST#l1', 'MEMBER#ann'), eventName: 'REMOVE' }));
+
+    expect(sentWith('publishRemoval')).toEqual([{ listId: 'l1', userId: 'ann' }]);
+    expect(sent()[0]?.query).toContain('publishListChange');
+  });
+
+  it.each(['INSERT', 'MODIFY'] as const)(
+    'goes on telling them otherwise (%s)',
+    async (eventName) => {
+      await publish(event({ ...change('LIST#l1', 'MEMBER#ann'), eventName }));
+
+      expect(sentWith('publishRemoval')).toEqual([]);
+    },
+  );
 
   it('says nothing about what is on the list', async () => {
     await publish(event(change('LIST#l1', 'ITEM#milk', { NewImage: { name: { S: 'A secret' } } })));
