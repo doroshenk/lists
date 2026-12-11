@@ -9,7 +9,10 @@ import type { PreSignUpTriggerEvent } from 'aws-lambda';
 import { describe, expect, it } from 'vitest';
 import { LINKED_RETRY, makePreSignUp } from './pre-signup';
 
-type Sent = { name: string; input: Record<string, unknown> };
+interface Sent {
+  name: string;
+  input: Record<string, unknown>;
+}
 
 /** A stand-in for Cognito that records each call and answers ListUsers with `existing`. */
 const fakeCognito = (existing: UserType[] = []) => {
@@ -33,17 +36,16 @@ const event = (
   triggerSource: PreSignUpTriggerEvent['triggerSource'],
   userName: string,
   attributes: Record<string, string>,
-): PreSignUpTriggerEvent =>
-  ({
-    version: '1',
-    region: 'us-east-2',
-    userPoolId: 'us-east-2_pool',
-    userName,
-    callerContext: { awsSdkVersion: '1', clientId: 'client' },
-    triggerSource,
-    request: { userAttributes: attributes },
-    response: { autoConfirmUser: false, autoVerifyEmail: false, autoVerifyPhone: false },
-  }) as PreSignUpTriggerEvent;
+): PreSignUpTriggerEvent => ({
+  version: '1',
+  region: 'us-east-2',
+  userPoolId: 'us-east-2_pool',
+  userName,
+  callerContext: { awsSdkVersion: '1', clientId: 'client' },
+  triggerSource,
+  request: { userAttributes: attributes },
+  response: { autoConfirmUser: false, autoVerifyEmail: false, autoVerifyPhone: false },
+});
 
 const google = (attributes: Record<string, string>) =>
   event('PreSignUp_ExternalProvider', 'google_1234567890', attributes);
@@ -157,5 +159,14 @@ describe('pre-signup', () => {
     const odd = event('PreSignUp_ExternalProvider', 'nounderscore', verified);
 
     await expect(makePreSignUp(client)(odd)).rejects.toThrow(/user name/);
+  });
+
+  it('stops if Cognito does not say which account it created', async () => {
+    const client = {
+      send: (command: object) =>
+        Promise.resolve(command instanceof ListUsersCommand ? { Users: [] } : { User: {} }),
+    };
+
+    await expect(makePreSignUp(client)(google(verified))).rejects.toThrow(/new user/);
   });
 });
