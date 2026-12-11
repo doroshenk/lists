@@ -1,5 +1,6 @@
 import {
   AdminCreateUserCommand,
+  AdminDeleteUserCommand,
   AdminLinkProviderForUserCommand,
   AdminSetUserPasswordCommand,
   ListUsersCommand,
@@ -51,6 +52,7 @@ const google = (attributes: Record<string, string>) =>
   event('PreSignUp_ExternalProvider', 'google_1234567890', attributes);
 
 const verified = { email: 'sam@example.com', email_verified: 'true' };
+const emailVerified = [{ Name: 'email_verified', Value: 'true' }];
 
 describe('pre-signup', () => {
   it('lets an email sign-up through untouched', async () => {
@@ -71,7 +73,7 @@ describe('pre-signup', () => {
 
   it('links Google to the existing email account with the same verified address', async () => {
     const { client, sent } = fakeCognito([
-      { Username: 'native-sam', UserStatus: 'CONFIRMED' },
+      { Username: 'native-sam', UserStatus: 'CONFIRMED', Attributes: emailVerified },
       { Username: 'google_999', UserStatus: 'EXTERNAL_PROVIDER' },
     ]);
 
@@ -169,4 +171,32 @@ describe('pre-signup', () => {
 
     await expect(makePreSignUp(client)(google(verified))).rejects.toThrow(/new user/);
   });
+
+  it.each([
+    ['UNCONFIRMED', emailVerified],
+    ['CONFIRMED', [{ Name: 'email_verified', Value: 'false' }]],
+    ['CONFIRMED', []],
+  ])(
+    'never links Google to an account that has not proved it owns the inbox (%s, %j)',
+    async (status, attributes) => {
+      // Anyone can start a sign-up for someone else's address and set a password on it. Linking
+      // Google to that account would let them in as the real owner once the owner signs in.
+      const { client, sent } = fakeCognito([
+        { Username: 'squatter', UserStatus: status, Attributes: attributes },
+      ]);
+
+      await expect(makePreSignUp(client)(google(verified))).rejects.toThrow(LINKED_RETRY);
+      expect(sent.map((s) => s.name)).toEqual([
+        ListUsersCommand.name,
+        AdminDeleteUserCommand.name,
+        AdminCreateUserCommand.name,
+        AdminSetUserPasswordCommand.name,
+        AdminLinkProviderForUserCommand.name,
+      ]);
+      expect(sent[1]?.input).toEqual({ UserPoolId: 'us-east-2_pool', Username: 'squatter' });
+      expect(sent[4]?.input).toMatchObject({
+        DestinationUser: { ProviderName: 'Cognito', ProviderAttributeValue: 'new-native-user' },
+      });
+    },
+  );
 });

@@ -51,21 +51,31 @@ describe.each(['dev', 'prod'] as const)('AuthStack (%s)', (stage) => {
     });
   });
 
-  it('runs the pre-signup Lambda, which may only manage users in this account', () => {
+  it('runs the pre-signup and post-confirmation Lambdas', () => {
     built.hasResourceProperties('AWS::Cognito::UserPool', {
-      LambdaConfig: { PreSignUp: Match.anyValue() },
+      LambdaConfig: { PreSignUp: Match.anyValue(), PostConfirmation: Match.anyValue() },
     });
+  });
+
+  it.each([
+    [
+      'pre-signup',
+      [
+        'cognito-idp:AdminCreateUser',
+        'cognito-idp:AdminDeleteUser',
+        'cognito-idp:AdminLinkProviderForUser',
+        'cognito-idp:AdminSetUserPassword',
+        'cognito-idp:ListUsers',
+      ],
+    ],
+    ['post-confirmation', 'cognito-idp:AdminSetUserPassword'],
+  ])('lets the %s Lambda make only its own calls, on this account', (_name, actions) => {
     built.hasResourceProperties('AWS::IAM::Policy', {
       PolicyDocument: {
         Statement: Match.arrayWith([
           {
             Effect: 'Allow',
-            Action: [
-              'cognito-idp:AdminCreateUser',
-              'cognito-idp:AdminLinkProviderForUser',
-              'cognito-idp:AdminSetUserPassword',
-              'cognito-idp:ListUsers',
-            ],
+            Action: actions,
             Resource: 'arn:aws:cognito-idp:us-east-2:111111111111:userpool/*',
           },
         ]),
