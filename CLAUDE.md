@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy, the web hosting stack (S3 and CloudFront), the SES sending domain for sign-in codes, the Cognito user pool (Google and emailed codes; its triggers are in `api/src/auth`) and the alert topic (`Lists-<stage>-Monitoring`; every Lambda function gets a log group kept 14 days), and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode) and photo compression (`web/src/photos`). The rest of the API is not built yet.
+The monorepo scaffold is in place. Code so far: list name validation, the permission rules (`can`) and the conflict merge rules (`mergeItem`, `applyEdit`) in `shared/`, in `infra/` a CDK app with the role GitHub Actions uses to deploy, the web hosting stack (S3 and CloudFront), the SES sending domain for sign-in codes, the Cognito user pool (Google and emailed codes; its triggers are in `api/src/auth`) and the alert topic (`Lists-<stage>-Monitoring`; every Lambda function gets a log group kept 14 days), and in `web/` the React app shell (routing, theme tokens from the mockups, light and dark mode), photo compression (`web/src/photos`) and the PWA basics (manifest, icons, and a service worker that stores the app shell so it opens offline). The rest of the API is not built yet.
 
 ## Commands
 
@@ -16,6 +16,7 @@ Run from the repo root (Node 22.12+ or 24, pnpm 10).
 - `pnpm coverage`: tests with the coverage gates (80% of lines overall, 100% in `shared/`).
 - `pnpm lint`, `pnpm typecheck`, `pnpm format:check` (`pnpm format` fixes).
 - Web app, from `web/`: `pnpm exec vite` (dev server) and `pnpm exec vite build`.
+- Playwright, from `e2e/`: `pnpm exec playwright test` (it builds and serves the web app itself; run `pnpm exec playwright install chromium` once first). CI does not run it yet (LST-017).
 - Web component tests run in jsdom: start the file with `// @vitest-environment jsdom`, import `@testing-library/jest-dom/vitest`, and call `afterEach(cleanup)` (Vitest globals are off).
 - CDK, from `infra/`: `pnpm exec cdk synth -c stage=dev` (or `deploy`, `diff`). Every command needs `-c stage=dev` or `-c stage=prod` and AWS credentials for that account through the environment, for example `AWS_PROFILE=lists-dev` (the app itself reads the account alias, so `--profile` alone is not enough). The app refuses to run unless the account's IAM alias is `doroshenk-lists-<stage>`. The account number comes from the credentials and is never written into the repo. Region: us-east-2, except the web stack (`Lists-<stage>-Web`), which is in us-east-1 because CloudFront takes certificates only from there. Build the web app (`pnpm exec vite build` in `web/`) before any CDK command: the app uploads `web/dist` and refuses to run without it.
 
@@ -35,7 +36,7 @@ pnpm workspaces, each with its code and tests in `src/`:
 - `web/`: the React PWA.
 - `api/`: Lambda and AppSync resolver code.
 - `infra/`: AWS CDK stacks.
-- `e2e/`: Playwright tests (Playwright is not set up yet).
+- `e2e/`: Playwright tests (`src/*.spec.ts`).
 
 Two TypeScript versions are installed on purpose. `tsc` is TypeScript 7 (the `typescript-7` alias). The package named `typescript` is TypeScript 6, kept only because typescript-eslint needs a programming API that 7.0 lacks. Drop the aliases once typescript-eslint supports TypeScript 7.
 
