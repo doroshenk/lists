@@ -30,8 +30,8 @@ export const test = base.extend<Options & { backend: undefined }>({
       );
       await page.route('/config.json', (route) => route.fulfill({ json: CONFIG }));
       await page.route('https://cognito-idp.us-east-2.amazonaws.com/', answerCognito);
-      const profile = { id: USER, displayName };
-      await page.route(CONFIG.graphqlUrl, (route) => answerApi(route, profile));
+      const api = pretendApi(displayName);
+      await page.route(CONFIG.graphqlUrl, (route) => answerApi(route, api));
       if (signedIn) await signIn(page);
 
       await use(undefined);
@@ -127,18 +127,67 @@ function answerCognito(route: Route): Promise<void> {
   }
 }
 
-function answerApi(
-  route: Route,
-  profile: { id: string; displayName: string | null },
-): Promise<void> {
+interface PretendList {
+  id: string;
+  name: string;
+  icon: string;
+  role: 'owner' | 'member';
+  activeCount: number;
+  starredCount: number;
+  members: { id: string; displayName: string | null; role: 'owner' | 'member' }[];
+}
+
+type Variables = Record<string, unknown>;
+/** Answers to each field, by its name. */
+type PretendApi = Record<string, (variables: Variables) => unknown>;
+
+/** The API, for someone with one list. */
+function pretendApi(displayName: string | null): PretendApi {
+  const profile = { id: USER, displayName };
+  const me = () => ({ ...profile, role: 'owner' as const });
+  const lists: PretendList[] = [
+    {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Groceries',
+      icon: '🛒',
+      role: 'owner',
+      activeCount: 6,
+      starredCount: 2,
+      members: [
+        me(),
+        { id: 'user-2', displayName: 'Sam Jones', role: 'member' },
+        { id: 'user-3', displayName: 'Mo', role: 'member' },
+      ],
+    },
+  ];
+
+  return {
+    me: () => profile,
+    updateDisplayName: (variables) => {
+      profile.displayName = variables.displayName as string;
+      return profile;
+    },
+    lists: () => lists,
+    createList: (variables) => {
+      const { id, name, icon } = variables as { id: string; name: string; icon: string };
+      const counts = { activeCount: 0, starredCount: 0 };
+      const list: PretendList = { id, name, icon, role: 'owner', ...counts, members: [me()] };
+      lists.push(list);
+      return list;
+    },
+  };
+}
+
+function answerApi(route: Route, api: PretendApi): Promise<void> {
   const request = route.request();
   if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
   const { query, variables } = request.postDataJSON() as {
     query: string;
-    variables: { displayName: string } | null;
+    variables: Variables | null;
   };
-  if (!query.includes('updateDisplayName'))
-    return route.fulfill({ headers: CORS, json: { data: { me: profile } } });
-  profile.displayName = variables?.displayName ?? null;
-  return route.fulfill({ headers: CORS, json: { data: { updateDisplayName: profile } } });
+  // Each of the app's requests asks for one field: the first name after the first brace.
+  const field = /\{\s*(\w+)/.exec(query)?.[1] ?? '';
+  const answer = api[field];
+  if (!answer) throw new Error(`The pretend API has no answer for ${field}`);
+  return route.fulfill({ headers: CORS, json: { data: { [field]: answer(variables ?? {}) } } });
 }
