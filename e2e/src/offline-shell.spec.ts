@@ -29,9 +29,7 @@ const openOnline = async (page: Page) => {
 const expectLogoDrawn = (page: Page) =>
   expect
     .poll(() =>
-      page
-        .getByRole('img', { name: 'Lists' })
-        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+      page.locator('img[src="/logo.svg"]').evaluate((img: HTMLImageElement) => img.naturalWidth),
     )
     .toBeGreaterThan(0);
 

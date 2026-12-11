@@ -1,0 +1,184 @@
+import { Amplify } from 'aws-amplify';
+import {
+  autoSignIn,
+  confirmSignIn,
+  confirmSignUp,
+  getCurrentUser,
+  resendSignUpCode,
+  signIn,
+  signInWithRedirect,
+  signUp,
+} from 'aws-amplify/auth';
+import 'aws-amplify/auth/enable-oauth-listener';
+import { Hub } from 'aws-amplify/utils';
+import {
+  AuthProblem,
+  type AuthClient,
+  type CodeSent,
+  type ProblemKind,
+  type StartResult,
+} from './client';
+import { loadConfig, type AuthConfig } from './config';
+
+const WITH_CODE = { authFlowType: 'USER_AUTH', preferredChallenge: 'EMAIL_OTP' } as const;
+
+/** What api/src/auth/pre-signup.ts fails with after linking a first Google sign-in. */
+const LINKED_RETRY = 'LINKED_RETRY';
+const GOOGLE_RETRIED_KEY = 'lists-google-retried';
+
+const PROBLEMS: Partial<Record<string, ProblemKind>> = {
+  CodeMismatchException: 'wrong-code',
+  ExpiredCodeException: 'expired',
+  NotAuthorizedException: 'expired',
+  // Amplify has lost track of the sign-in the code was for.
+  SignInException: 'expired',
+  LimitExceededException: 'too-many',
+  TooManyRequestsException: 'too-many',
+  TooManyFailedAttemptsException: 'too-many',
+  NetworkError: 'offline',
+};
+
+const nameOf = (error: unknown): string => (error instanceof Error ? error.name : '');
+
+/** Runs an Amplify call, turning whatever it throws into an AuthProblem. */
+async function explained<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof AuthProblem) throw error;
+    throw new AuthProblem(PROBLEMS[nameOf(error)] ?? 'unknown', { cause: error });
+  }
+}
+
+/** Sign-in through Cognito. Tokens are kept and renewed by Amplify. */
+export function createAmplifyAuth(load: () => Promise<AuthConfig> = loadConfig): AuthClient {
+  let starting: Promise<StartResult> | undefined;
+
+  return {
+    start() {
+      starting ??= start(load).catch((error: unknown) => {
+        starting = undefined;
+        throw error;
+      });
+      return starting;
+    },
+
+    signInWithGoogle: () => explained(() => signInWithRedirect({ provider: 'Google' })),
+
+    sendCode: (address) =>
+      explained(async () => {
+        // Accounts are kept under the lower-case address.
+        const email = address.trim().toLowerCase();
+        // Cognito pretends to email a code to an address it does not know, so that nobody can use
+        // it to look people up. The only way to tell is to try signing up first.
+        if (await startSignUp(email)) return { email, confirms: 'sign-up' };
+        return sendSignInCode(email);
+      }),
+
+    confirmCode: (sent, code) =>
+      explained(async () => {
+        if (sent.confirms === 'sign-up') return confirmNewAccount(sent.email, code);
+        const { isSignedIn } = await confirmSignIn({ challengeResponse: code });
+        if (!isSignedIn) throw new AuthProblem('wrong-code');
+        return 'signed-in';
+      }),
+  };
+}
+
+async function start(load: () => Promise<AuthConfig>): Promise<StartResult> {
+  const config = await load();
+  const appUrl = `${window.location.origin}/`;
+
+  // Configuring Amplify finishes a sign-in that is on its way back from Google, so listen first.
+  let googleError: string | undefined;
+  Hub.listen('auth', ({ payload }) => {
+    if (payload.event === 'signInWithRedirect_failure')
+      googleError = payload.data.error?.message ?? 'unknown';
+  });
+  Amplify.configure({
+    Auth: {
+      Cognito: {
+        userPoolId: config.userPoolId,
+        userPoolClientId: config.userPoolClientId,
+        loginWith: {
+          oauth: {
+            domain: config.authDomain,
+            scopes: ['openid', 'email', 'profile'],
+            redirectSignIn: [appUrl],
+            redirectSignOut: [appUrl],
+            responseType: 'code',
+          },
+        },
+      },
+    },
+  });
+
+  if (await hasSession()) {
+    sessionStorage.removeItem(GOOGLE_RETRIED_KEY);
+    return 'signed-in';
+  }
+  if (googleError === undefined || /access_denied|cancelled/i.test(googleError))
+    return 'signed-out';
+  if (googleError.includes(LINKED_RETRY) && !sessionStorage.getItem(GOOGLE_RETRIED_KEY)) {
+    sessionStorage.setItem(GOOGLE_RETRIED_KEY, 'yes');
+    await signInWithRedirect({ provider: 'Google' });
+    return 'redirecting';
+  }
+  return 'google-failed';
+}
+
+/** Waits for a sign-in coming back from Google, if there is one. */
+async function hasSession(): Promise<boolean> {
+  try {
+    await getCurrentUser();
+    return true;
+  } catch (error) {
+    // There is a session, but no signal to renew it with. The app works offline, so let them in.
+    return nameOf(error) === 'NetworkError';
+  }
+}
+
+/** Emails a code that finishes a sign-up. False if the address already has a finished account. */
+async function startSignUp(email: string): Promise<boolean> {
+  try {
+    await signUp({
+      username: email,
+      options: { userAttributes: { email }, autoSignIn: WITH_CODE },
+    });
+    return true;
+  } catch (error) {
+    if (nameOf(error) !== 'UsernameExistsException') throw error;
+  }
+
+  // Someone may have started signing up with this address, and set a password, without owning it.
+  // Confirming the sign-up replaces that password (api/src/auth/post-confirmation.ts). A sign-in
+  // code would confirm the account too, so finish the sign-up rather than risk keeping it.
+  try {
+    await resendSignUpCode({ username: email });
+    return true;
+  } catch (error) {
+    // Cognito's answer when the account is already confirmed.
+    if (nameOf(error) === 'InvalidParameterException') return false;
+    throw error;
+  }
+}
+
+async function sendSignInCode(email: string): Promise<CodeSent> {
+  const { nextStep } = await signIn({ username: email, options: WITH_CODE });
+  if (nextStep.signInStep !== 'CONFIRM_SIGN_IN_WITH_EMAIL_CODE')
+    throw new Error(`Unexpected sign-in step: ${nextStep.signInStep}`);
+  return { email, confirms: 'sign-in' };
+}
+
+async function confirmNewAccount(email: string, code: string): Promise<'signed-in' | CodeSent> {
+  const { nextStep } = await confirmSignUp({ username: email, confirmationCode: code });
+  if (nextStep.signUpStep === 'COMPLETE_AUTO_SIGN_IN') {
+    // Their code is used up by now, so if this fails a second one is the way in.
+    const signedIn = await autoSignIn().then(
+      (result) => result.isSignedIn,
+      () => false,
+    );
+    if (signedIn) return 'signed-in';
+  }
+  return sendSignInCode(email);
+}

@@ -1,0 +1,36 @@
+/** A code has been emailed, and entering it either finishes a sign-up or signs in. */
+export interface CodeSent {
+  email: string;
+  confirms: 'sign-up' | 'sign-in';
+}
+
+export type StartResult =
+  | 'signed-in'
+  | 'signed-out'
+  /** Back from Google without a session. */
+  | 'google-failed'
+  /** On the way to Google; this page is about to go away. */
+  | 'redirecting';
+
+/** What the app needs from sign-in. The screens use this, so their tests need no AWS. */
+export interface AuthClient {
+  start: () => Promise<StartResult>;
+  /** Leaves the app for Google, so it only comes back if that fails. */
+  signInWithGoogle: () => Promise<void>;
+  sendCode: (email: string) => Promise<CodeSent>;
+  /** Gives back a `CodeSent` when a second code is needed. */
+  confirmCode: (sent: CodeSent, code: string) => Promise<'signed-in' | CodeSent>;
+}
+
+export type ProblemKind = 'wrong-code' | 'expired' | 'too-many' | 'offline' | 'unknown';
+
+/** The one error auth clients throw once started; the screens have words for each kind. */
+export class AuthProblem extends Error {
+  constructor(
+    readonly kind: ProblemKind,
+    options?: ErrorOptions,
+  ) {
+    super(`Sign-in problem: ${kind}`, options);
+    this.name = 'AuthProblem';
+  }
+}

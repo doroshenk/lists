@@ -24,7 +24,7 @@ const named = (name: string, message = name) => Object.assign(new Error(message)
 const config = { userPoolId: 'pool', userPoolClientId: 'client', authDomain: 'auth.example.com' };
 const create = () => createAmplifyAuth(() => Promise.resolve(config));
 
-const codeSent = { isSignedIn: false, nextStep: { signInStep: 'CONFIRM_SIGN_IN_WITH_EMAIL_OTP' } };
+const codeSent = { isSignedIn: false, nextStep: { signInStep: 'CONFIRM_SIGN_IN_WITH_EMAIL_CODE' } };
 const done = { isSignedIn: true, nextStep: { signInStep: 'DONE' } };
 
 /** Makes the redirect back from Google fail while the app starts. */

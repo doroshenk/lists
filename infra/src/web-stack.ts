@@ -19,8 +19,14 @@ import {
 import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3';
 import { BucketDeployment, CacheControl, Source } from 'aws-cdk-lib/aws-s3-deployment';
+import {
+  AwsCustomResource,
+  AwsCustomResourcePolicy,
+  PhysicalResourceId,
+} from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 import { join } from 'node:path';
+import { WEB_CONFIG_PARAMETER, authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
 
 export const WEB_DOMAINS: Record<Stage, string> = {
@@ -29,20 +35,21 @@ export const WEB_DOMAINS: Record<Stage, string> = {
 };
 
 // Only the app's own files may run. Inline styles are allowed because the theme is a <style>
-// element React renders. Later tickets add the API and sign-in hosts to connect-src.
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "connect-src 'self'",
-  "manifest-src 'self'",
-  "worker-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
+// element React renders. Later tickets add the API host to connect-src.
+const contentSecurityPolicy = (signInHosts: string[]) =>
+  [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    `connect-src 'self' ${signInHosts.join(' ')}`,
+    "manifest-src 'self'",
+    "worker-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
 
 /**
  * Runs in CloudFront on each request. A path whose last part has no dot (`/`, `/lists/abc`) is a
@@ -60,6 +67,8 @@ export interface WebStackProps extends StackProps {
   stage: Stage;
   /** The built web app, `web/dist`. */
   assetPath: string;
+  /** Where this stage's auth stack is; it must be deployed first. */
+  authRegion: string;
 }
 
 /**
@@ -101,7 +110,13 @@ export class WebStack extends Stack {
           referrerPolicy: HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
           override: true,
         },
-        contentSecurityPolicy: { contentSecurityPolicy: CONTENT_SECURITY_POLICY, override: true },
+        contentSecurityPolicy: {
+          contentSecurityPolicy: contentSecurityPolicy([
+            `https://cognito-idp.${props.authRegion}.amazonaws.com`,
+            `https://${authDomain(props.stage, props.authRegion)}`,
+          ]),
+          override: true,
+        },
       },
     });
 
@@ -130,6 +145,26 @@ export class WebStack extends Stack {
       priceClass: PriceClass.PRICE_CLASS_100,
     });
 
+    // Which Cognito pool to sign in to, from the auth stack's region. The changing id makes every
+    // deploy read it again, so a replaced pool is picked up.
+    const readConfig = {
+      service: 'SSM',
+      action: 'getParameter',
+      parameters: { Name: WEB_CONFIG_PARAMETER },
+      region: props.authRegion,
+      physicalResourceId: PhysicalResourceId.of(Date.now().toString()),
+    };
+    const config = new AwsCustomResource(this, 'ReadWebConfig', {
+      onCreate: readConfig,
+      onUpdate: readConfig,
+      policy: AwsCustomResourcePolicy.fromSdkCalls({
+        resources: [
+          `arn:aws:ssm:${props.authRegion}:${this.account}:parameter${WEB_CONFIG_PARAMETER}`,
+        ],
+      }),
+      installLatestAwsSdk: false,
+    });
+
     // Vite puts its build files in assets/ with their content in their names, so they can be
     // cached for good. Old ones are kept, so a page still open on the last build can load them.
     const hashed = new BucketDeployment(this, 'HashedFiles', {
@@ -146,7 +181,10 @@ export class WebStack extends Stack {
     // Everything else (index.html, and later the service worker and manifest) keeps its name
     // between builds, so it is never cached. It goes up after the files it points at.
     const named = new BucketDeployment(this, 'NamedFiles', {
-      sources: [Source.asset(props.assetPath, { exclude: ['assets'] })],
+      sources: [
+        Source.asset(props.assetPath, { exclude: ['assets'] }),
+        Source.data('config.json', config.getResponseField('Parameter.Value')),
+      ],
       destinationBucket: bucket,
       exclude: ['assets/*'],
       cacheControl: [CacheControl.noCache()],
