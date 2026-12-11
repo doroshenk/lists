@@ -143,6 +143,19 @@ describe('a list that is open', () => {
   });
 });
 
+describe('everything at once', () => {
+  it('has every list, with what is on each and what is waiting', async () => {
+    await store.saveLists([GROCERIES, COSTCO]);
+    await store.saveItems('costco', [MILK]);
+    await add('costco', 'b');
+
+    expect(await store.all()).toEqual([
+      { list: GROCERIES, items: undefined, changes: [] },
+      { list: COSTCO, items: [MILK], changes: [expect.objectContaining({ itemId: 'b' })] },
+    ]);
+  });
+});
+
 describe('changes waiting to be sent', () => {
   it('stay in the order they were made', async () => {
     for (const id of ['a', 'b', 'c']) await add(L1, id);
