@@ -179,7 +179,6 @@ export function openStore(userId: string): Store {
 
 /** A copy of a row without the parts only the store needs. */
 function without<T extends object, K extends keyof T>(row: T, ...names: K[]): Omit<T, K> {
-  const copy = { ...row };
-  for (const name of names) delete copy[name];
-  return copy;
+  const kept = Object.entries(row).filter(([name]) => !(names as string[]).includes(name));
+  return Object.fromEntries(kept) as Omit<T, K>;
 }
