@@ -197,9 +197,20 @@ describe('GraphQL handler', () => {
 
     expect(await handler(request('Query', 'pushKey'))).toBe('the-public-key');
     await handler(request('Mutation', 'savePushSubscription', { endpoint, p256dh, auth }));
-    expect(db.rows.size).toBe(1);
+    expect(db.rows.size).toBe(2);
     await handler(request('Mutation', 'removePushSubscription', { endpoint }));
     expect(db.rows.size).toBe(0);
+  });
+
+  it("lets people hear about changes to their own lists, and nobody else's", async () => {
+    const handler = makeHandler(new FakeDb());
+
+    expect(
+      await handler(request('Subscription', 'myListsChanged', { userId: 'u1' }, 'u1')),
+    ).toBeNull();
+    await expect(
+      handler(request('Subscription', 'myListsChanged', { userId: 'u1' }, 'u2')),
+    ).rejects.toThrow('NOT_ALLOWED');
   });
 
   it('lets only people on a list hear about changes to it', async () => {
