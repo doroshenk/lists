@@ -49,7 +49,40 @@ describe('someone with a name', () => {
     cleanup();
 
     open({ load: offline });
-    expect(screen.getByText('the app')).toBeInTheDocument();
+    expect(await screen.findByText('the app')).toBeInTheDocument();
+  });
+
+  it('opens the app when there is no signal to check who they are', async () => {
+    open();
+    await screen.findByText('the app');
+    cleanup();
+
+    open({ load: offline, userId: () => Promise.resolve(undefined) });
+    expect(await screen.findByText('the app')).toBeInTheDocument();
+  });
+
+  it('is not taken for whoever used this phone before', async () => {
+    open();
+    await screen.findByText('the app');
+    cleanup();
+
+    open({ userId: () => Promise.resolve('u2'), load: offline });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check your connection');
+    expect(screen.queryByText('the app')).toBeNull();
+    cleanup();
+
+    open({
+      userId: () => Promise.resolve('u2'),
+      load: () => Promise.resolve({ id: 'u2', displayName: null }),
+    });
+    expect(await screen.findByLabelText('Display name')).toBeInTheDocument();
+  });
+
+  it('ignores a damaged memory of them', async () => {
+    localStorage.setItem('lists-profile', '{oops');
+    open();
+
+    expect(await screen.findByText('the app')).toBeInTheDocument();
   });
 
   it('is asked again if their name turns out to be missing', async () => {
@@ -200,6 +233,6 @@ describe('step 2, the home screen', () => {
     cleanup();
 
     open();
-    expect(screen.getByText('the app')).toBeInTheDocument();
+    expect(await screen.findByText('the app')).toBeInTheDocument();
   });
 });

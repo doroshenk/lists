@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { amplifyProfile } from './amplify-profile';
 
-const mocks = vi.hoisted(() => ({ graphql: vi.fn(), fetchAuthSession: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  graphql: vi.fn(),
+  fetchAuthSession: vi.fn(),
+  getCurrentUser: vi.fn(),
+}));
 vi.mock('../api/graphql', () => ({ graphql: mocks.graphql }));
-vi.mock('aws-amplify/auth', () => ({ fetchAuthSession: mocks.fetchAuthSession }));
+vi.mock('aws-amplify/auth', () => mocks);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -12,6 +16,18 @@ beforeEach(() => {
 const session = (payload: object) => ({ tokens: { idToken: { payload } } });
 
 describe('amplifyProfile', () => {
+  it('knows who is signed in', async () => {
+    mocks.getCurrentUser.mockResolvedValue({ userId: 'u1' });
+
+    expect(await amplifyProfile.userId()).toBe('u1');
+  });
+
+  it('does not know who is signed in when the session cannot be renewed', async () => {
+    mocks.getCurrentUser.mockRejectedValue(new Error('NetworkError'));
+
+    expect(await amplifyProfile.userId()).toBeUndefined();
+  });
+
   it('loads the profile', async () => {
     mocks.graphql.mockResolvedValue({ me: { id: 'u1', displayName: null } });
 

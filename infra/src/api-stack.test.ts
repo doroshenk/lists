@@ -1,7 +1,7 @@
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ApiStack, WEB_CONFIG_PARAMETER } from './api-stack';
+import { API_HOST_PARAMETER, ApiStack, WEB_CONFIG_PARAMETER } from './api-stack';
 import { AuthStack, authDomain } from './auth-stack';
 
 const synth = (stage: 'dev' | 'prod') => {
@@ -87,10 +87,11 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
   });
 
   it('writes down the settings the web app needs, for the web stack to publish', () => {
-    const [parameter] = Object.values(built.findResources('AWS::SSM::Parameter')) as {
-      Properties: { Name: string; Value: { 'Fn::Join': [string, unknown[]] } };
-    }[];
-    expect(parameter?.Properties.Name).toBe(WEB_CONFIG_PARAMETER);
+    const parameter = (
+      Object.values(built.findResources('AWS::SSM::Parameter')) as {
+        Properties: { Name: string; Value: { 'Fn::Join': [string, unknown[]] } };
+      }[]
+    ).find(({ Properties }) => Properties.Name === WEB_CONFIG_PARAMETER);
 
     // Put each value CloudFormation fills in later in as text, to read the JSON around them.
     const parts = parameter?.Properties.Value['Fn::Join'][1] ?? [];
@@ -100,6 +101,18 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
       userPoolClientId: 'VALUE',
       authDomain: authDomain(stage, 'us-east-2'),
       graphqlUrl: 'VALUE',
+    });
+  });
+
+  it("writes down the API's host, for the web app's content security policy", () => {
+    built.hasResourceProperties('AWS::SSM::Parameter', {
+      Name: API_HOST_PARAMETER,
+      Value: {
+        'Fn::Select': [
+          2,
+          { 'Fn::Split': ['/', { 'Fn::GetAtt': [Match.anyValue(), 'GraphQLUrl'] }] },
+        ],
+      },
     });
   });
 

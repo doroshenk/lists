@@ -53,6 +53,14 @@ describe('loadConfig', () => {
     await expect(loadConfig(offline())).rejects.toThrow('Failed to fetch');
   });
 
+  it('gets by with a copy an older version saved, with no signal', async () => {
+    const { graphqlUrl: _, ...older } = config;
+    localStorage.setItem('lists-config', JSON.stringify(older));
+
+    expect(await loadConfig(offline())).toEqual({ ...older, graphqlUrl: '' });
+    expect(await loadConfig(answering(config))).toEqual(config);
+  });
+
   it('ignores a damaged saved copy', async () => {
     localStorage.setItem('lists-config', '{oops');
 
