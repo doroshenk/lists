@@ -18,5 +18,8 @@ export const GROCERIES: List = {
 export const fakeLists = (parts: Partial<ListsClient> = {}): ListsClient => ({
   load: vi.fn(() => Promise.resolve([GROCERIES])),
   create: vi.fn((list) => Promise.resolve({ ...GROCERIES, ...list, members: [] })),
+  rename: vi.fn((id, name) => Promise.resolve({ ...GROCERIES, id, name })),
+  setIcon: vi.fn((id, icon) => Promise.resolve({ ...GROCERIES, id, icon })),
+  remove: vi.fn(() => Promise.resolve()),
   ...parts,
 });

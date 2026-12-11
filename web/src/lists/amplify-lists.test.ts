@@ -23,4 +23,31 @@ describe('amplifyLists', () => {
     expect(await amplifyLists.create(list)).toEqual(GROCERIES);
     expect(graphql).toHaveBeenCalledWith(expect.stringContaining('createList'), list);
   });
+
+  it('renames a list', async () => {
+    graphql.mockResolvedValue({ renameList: GROCERIES });
+
+    expect(await amplifyLists.rename('l1', 'Groceries')).toEqual(GROCERIES);
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('renameList('), {
+      listId: 'l1',
+      name: 'Groceries',
+    });
+  });
+
+  it("changes a list's icon", async () => {
+    graphql.mockResolvedValue({ setListIcon: GROCERIES });
+
+    expect(await amplifyLists.setIcon('l1', '🛒')).toEqual(GROCERIES);
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('setListIcon('), {
+      listId: 'l1',
+      icon: '🛒',
+    });
+  });
+
+  it('deletes a list', async () => {
+    graphql.mockResolvedValue({ deleteList: 'l1' });
+    await amplifyLists.remove('l1');
+
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('deleteList('), { listId: 'l1' });
+  });
 });
