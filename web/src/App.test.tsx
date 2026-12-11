@@ -6,13 +6,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import indexHtml from '../index.html?raw';
 import { AppRoutes } from './App';
 import { fakeAuth } from './auth/fake-client';
+import { fakeProfile } from './first-run/fake-profile';
 
 afterEach(cleanup);
 
 const renderAt = async (path: string) => {
   render(
     <MemoryRouter initialEntries={[path]}>
-      <AppRoutes auth={fakeAuth({ start: () => Promise.resolve('signed-in') })} />
+      <AppRoutes
+        auth={fakeAuth({ start: () => Promise.resolve('signed-in') })}
+        profile={fakeProfile()}
+      />
     </MemoryRouter>,
   );
   await screen.findByRole('heading', { level: 1 });

@@ -6,6 +6,7 @@ const config = {
   userPoolId: 'us-east-2_example',
   userPoolClientId: 'client',
   authDomain: 'auth.example.com',
+  graphqlUrl: 'https://api.example.com/graphql',
 };
 
 const answering = (body: unknown, init?: ResponseInit) =>

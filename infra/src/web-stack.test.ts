@@ -242,13 +242,13 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
     expect(second).not.toBe(first);
   }, 60_000);
 
-  it('lets the app talk to Cognito, and to nothing else', () => {
+  it('lets the app talk to Cognito and the API, and to nothing else', () => {
     built.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
       ResponseHeadersPolicyConfig: Match.objectLike({
         SecurityHeadersConfig: Match.objectLike({
           ContentSecurityPolicy: Match.objectLike({
             ContentSecurityPolicy: Match.stringLikeRegexp(
-              `connect-src 'self' https://cognito-idp\\.us-east-2\\.amazonaws\\.com https://doroshenk-lists-${stage}\\.auth\\.us-east-2\\.amazoncognito\\.com;`,
+              `connect-src 'self' https://cognito-idp\\.us-east-2\\.amazonaws\\.com https://doroshenk-lists-${stage}\\.auth\\.us-east-2\\.amazoncognito\\.com https://\\*\\.appsync-api\\.us-east-2\\.amazonaws\\.com;`,
             ),
           }),
         }),

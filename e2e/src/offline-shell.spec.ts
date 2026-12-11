@@ -14,6 +14,7 @@ const stubConfig = (page: Page) =>
         userPoolId: 'us-east-2_example',
         userPoolClientId: 'example',
         authDomain: 'auth.example.com',
+        graphqlUrl: 'https://api.example.com/graphql',
       },
     }),
   );

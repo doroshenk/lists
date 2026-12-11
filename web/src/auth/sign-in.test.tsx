@@ -11,8 +11,13 @@ afterEach(cleanup);
 
 const open = (parts: Partial<AuthClient> = {}) => {
   const auth = fakeAuth(parts);
-  render(<AuthGate auth={auth}>the app</AuthGate>);
-  return auth;
+  const onSignedOut = vi.fn();
+  render(
+    <AuthGate auth={auth} onSignedOut={onSignedOut}>
+      the app
+    </AuthGate>,
+  );
+  return { ...auth, onSignedOut };
 };
 const button = (name: string) => screen.findByRole('button', { name });
 const askForCode = async (email = 'alex@example.com') => {
@@ -44,6 +49,17 @@ describe('opening the app', () => {
     expect(await screen.findByRole('heading', { name: 'Lists' })).toBeInTheDocument();
     expect(screen.queryByText('the app')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['signed-out', true],
+    ['google-failed', true],
+    ['signed-in', false],
+  ] as const)('when %s, says nobody is signed in: %s', async (result, told) => {
+    const { onSignedOut } = open({ start: () => Promise.resolve(result) });
+    await screen.findByText(result === 'signed-in' ? 'the app' : 'or');
+
+    expect(onSignedOut).toHaveBeenCalledTimes(told ? 1 : 0);
   });
 
   it('shows nothing while going back to Google', async () => {

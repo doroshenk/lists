@@ -99,6 +99,9 @@ importers:
 
   web:
     dependencies:
+      '@lists/shared':
+        specifier: workspace:*
+        version: link:../shared
       aws-amplify:
         specifier: ^6.22.2
         version: 6.22.2

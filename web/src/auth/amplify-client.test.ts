@@ -21,7 +21,12 @@ vi.mock('aws-amplify/auth', () => amplify);
 vi.mock('aws-amplify/auth/enable-oauth-listener', () => ({}));
 
 const named = (name: string, message = name) => Object.assign(new Error(message), { name });
-const config = { userPoolId: 'pool', userPoolClientId: 'client', authDomain: 'auth.example.com' };
+const config = {
+  userPoolId: 'pool',
+  userPoolClientId: 'client',
+  authDomain: 'auth.example.com',
+  graphqlUrl: 'https://api.example.com/graphql',
+};
 const create = () => createAmplifyAuth(() => Promise.resolve(config));
 
 const codeSent = { isSignedIn: false, nextStep: { signInStep: 'CONFIRM_SIGN_IN_WITH_EMAIL_CODE' } };
@@ -67,6 +72,9 @@ describe('start', () => {
             },
           },
         },
+      },
+      API: {
+        GraphQL: { endpoint: 'https://api.example.com/graphql', defaultAuthMode: 'userPool' },
       },
     });
   });
