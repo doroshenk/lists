@@ -7,7 +7,8 @@ test('someone makes a list', async ({ page }) => {
   await page.getByRole('radio', { name: 'Box' }).check();
   await page.getByRole('button', { name: 'Create list' }).click();
 
-  await expect(page.getByRole('heading', { name: 'My Lists' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Costco' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to My Lists' }).click();
   const costco = page.getByRole('listitem').filter({ hasText: 'Costco' });
   await expect(costco).toContainText('📦');
   await expect(costco).toContainText('No items');
