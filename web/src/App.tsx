@@ -21,6 +21,7 @@ import { MyListsScreen } from './lists/MyListsScreen';
 import { NewListScreen } from './lists/NewListScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
 import { eraseMarked, markForErasing } from './store/erase';
+import { useSync } from './sync/sync-context';
 import { SyncGate } from './sync/SyncGate';
 import { themeCss } from './theme/tokens';
 import { PageHeader } from './ui/PageHeader';
@@ -206,25 +207,29 @@ export function AppRoutes({
       <AuthGate auth={auth} onSignedOut={forgetProfile} onSigningOut={forgetPerson} onReturn={goTo}>
         <FirstRunGate profile={profile}>
           <SyncGate lists={lists} items={items}>
-            <Routes>
-              <Route path="/" element={<MyListsScreen lists={lists} live={live} />} />
-              <Route path="/new" element={<NewListScreen lists={lists} />} />
-              <Route path={LIST_PATH} element={<ListScreen live={live} />} />
-              <Route
-                path="/lists/:listId/settings"
-                element={<ListSettingsScreen lists={lists} invites={invites} />}
-              />
-              <Route
-                path={INVITE_PATH}
-                element={<InviteScreen invites={invites} lists={lists} />}
-              />
-              <Route path="/settings" element={<SettingsScreen />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+            <Screens invites={invites} live={live} />
           </SyncGate>
         </FirstRunGate>
       </AuthGate>
     </>
+  );
+}
+
+function Screens({ invites, live }: { invites: InvitesClient; live: LiveClient }) {
+  const { lists } = useSync();
+  return (
+    <Routes>
+      <Route path="/" element={<MyListsScreen live={live} />} />
+      <Route path="/new" element={<NewListScreen lists={lists} />} />
+      <Route path={LIST_PATH} element={<ListScreen live={live} />} />
+      <Route
+        path="/lists/:listId/settings"
+        element={<ListSettingsScreen lists={lists} invites={invites} />}
+      />
+      <Route path={INVITE_PATH} element={<InviteScreen invites={invites} lists={lists} />} />
+      <Route path="/settings" element={<SettingsScreen />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
   );
 }
 

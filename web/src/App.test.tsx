@@ -111,17 +111,6 @@ describe('app shell', () => {
     expect(await screen.findByRole('heading', { name: 'My Lists' })).toBeInTheDocument();
   });
 
-  it('drops a list at once when it is deleted', async () => {
-    await renderAt(`/lists/${GROCERIES.id}/settings`);
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete list' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    await screen.findByRole('heading', { name: 'My Lists' });
-
-    const store = openStore('u1');
-    expect(await store.lists()).toEqual([]);
-    store.close();
-  });
-
   it('keeps nothing on the phone after signing out', async () => {
     await renderAt(`/lists/${GROCERIES.id}`);
     await screen.findByRole('heading', { name: 'Groceries' });

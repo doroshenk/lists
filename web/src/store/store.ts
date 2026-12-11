@@ -52,6 +52,8 @@ export interface Store {
 
   /** A list and everything to do with it, all read at one moment. */
   open: (listId: string) => Promise<OpenList | undefined>;
+  /** Likewise, for every list. */
+  all: () => Promise<OpenList[]>;
 
   /** Changes the API has not heard about, oldest first. */
   changes: () => Promise<QueuedChange[]>;
@@ -99,6 +101,9 @@ export function openStore(userId: string): Store {
   const together = (work: () => Promise<void>): Promise<void> =>
     db.transaction('rw', db.tables, work);
 
+  /** Reads everything as it is at one moment. */
+  const atOnce = <T>(read: () => Promise<T>): Promise<T> => db.transaction('r', db.tables, read);
+
   const putList = async ({ members, ...list }: List, position: number) => {
     const hasItems = (await db.lists.get(list.id))?.hasItems ?? false;
     await db.lists.put({ ...list, position, hasItems });
@@ -129,6 +134,16 @@ export function openStore(userId: string): Store {
   const readItems = async (listId: string): Promise<Item[]> => {
     const rows = await db.items.where({ listId }).toArray();
     return rows.map((row) => without(row, 'listId'));
+  };
+
+  const readOpen = async (list: List): Promise<OpenList> => {
+    const row = await db.lists.get(list.id);
+    const changes = await db.outbox.where({ listId: list.id }).sortBy('seq');
+    return {
+      list,
+      items: row?.hasItems ? await readItems(list.id) : undefined,
+      changes: changes as QueuedChange[],
+    };
   };
 
   return {
@@ -163,16 +178,16 @@ export function openStore(userId: string): Store {
       }),
 
     open: (listId) =>
-      db.transaction('r', db.tables, async () => {
-        const row = await db.lists.get(listId);
+      atOnce(async () => {
         const list = (await readLists()).find(({ id }) => id === listId);
-        if (!row || !list) return undefined;
-        const changes = await db.outbox.where({ listId }).sortBy('seq');
-        return {
-          list,
-          items: row.hasItems ? await readItems(listId) : undefined,
-          changes: changes as QueuedChange[],
-        };
+        return list && readOpen(list);
+      }),
+
+    all: () =>
+      atOnce(async () => {
+        const all: OpenList[] = [];
+        for (const list of await readLists()) all.push(await readOpen(list));
+        return all;
       }),
 
     async changes() {
