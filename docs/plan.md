@@ -21,7 +21,7 @@ Every member is a full editor of items; only the owner can remove people or dele
 
 ### Accounts and sign-in
 
-- Sign in with **Google** or an **emailed 6-digit one-time code** (Cognito passwordless). No passwords stored.
+- Sign in with **Google** or an **emailed 8-digit one-time code** (Cognito passwordless). No passwords stored.
 - Same verified email across both methods = **one account**.
 - Session lasts **30 days, rolling** (renewed on each open). Manual sign-out available.
 
