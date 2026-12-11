@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useProfile } from '../first-run/profile-context';
 import { Avatars } from '../lists/Avatars';
 import type { ListsClient } from '../lists/lists';
+import type { LiveClient } from '../live/live';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TopBar } from '../ui/TopBar';
 import { AddItem } from './AddItem';
@@ -16,6 +17,7 @@ import { useItems } from './use-items';
 interface ListScreenProps {
   lists: ListsClient;
   items: ItemsClient;
+  live: LiveClient;
 }
 
 /** A list, and an item on it. One route, so what is on the list stays loaded between them. */
@@ -28,7 +30,7 @@ export function ListScreen(props: ListScreenProps) {
   return <OpenList key={listId} listId={listId} {...props} />;
 }
 
-function OpenList({ listId, lists, items: client }: ListScreenProps & { listId: string }) {
+function OpenList({ listId, lists, items: client, live }: ListScreenProps & { listId: string }) {
   const { displayName } = useProfile();
   const { itemId } = useParams();
   const navigate = useNavigate();
@@ -38,6 +40,7 @@ function OpenList({ listId, lists, items: client }: ListScreenProps & { listId: 
     listId,
     lists,
     items: client,
+    live,
     displayName,
   });
   const { loaded, items } = open;

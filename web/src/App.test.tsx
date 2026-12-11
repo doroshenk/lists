@@ -10,6 +10,7 @@ import type { AuthClient } from './auth/client';
 import { fakeAuth } from './auth/fake-client';
 import { fakeProfile } from './first-run/fake-profile';
 import { fakeInvites } from './invites/fake-invites';
+import { fakeLive } from './live/fake-live';
 import { fakeItems } from './items/fake-items';
 import { fakeLists, GROCERIES } from './lists/fake-lists';
 
@@ -25,6 +26,7 @@ const renderAt = async (path: string, parts: Partial<AuthClient> = {}) => {
         lists={fakeLists()}
         items={fakeItems()}
         invites={fakeInvites()}
+        live={fakeLive()}
       />
     </MemoryRouter>,
   );

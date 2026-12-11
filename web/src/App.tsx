@@ -12,6 +12,8 @@ import { InviteScreen } from './invites/InviteScreen';
 import { amplifyItems } from './items/amplify-items';
 import type { ItemsClient } from './items/items';
 import { LIST_PATH, ListScreen } from './items/ListScreen';
+import { createAmplifyLive } from './live/amplify-live';
+import type { LiveClient } from './live/live';
 import { amplifyLists } from './lists/amplify-lists';
 import type { ListsClient } from './lists/lists';
 import { ListSettingsScreen } from './lists/ListSettingsScreen';
@@ -163,12 +165,14 @@ export function AppRoutes({
   lists,
   items,
   invites,
+  live,
 }: {
   auth: AuthClient;
   profile: ProfileClient;
   lists: ListsClient;
   items: ItemsClient;
   invites: InvitesClient;
+  live: LiveClient;
 }) {
   const navigate = useNavigate();
   const goTo = useCallback(
@@ -186,7 +190,10 @@ export function AppRoutes({
           <Routes>
             <Route path="/" element={<MyListsScreen lists={lists} />} />
             <Route path="/new" element={<NewListScreen lists={lists} />} />
-            <Route path={LIST_PATH} element={<ListScreen lists={lists} items={items} />} />
+            <Route
+              path={LIST_PATH}
+              element={<ListScreen lists={lists} items={items} live={live} />}
+            />
             <Route
               path="/lists/:listId/settings"
               element={<ListSettingsScreen lists={lists} invites={invites} />}
@@ -202,6 +209,7 @@ export function AppRoutes({
 }
 
 const auth = createAmplifyAuth();
+const live = createAmplifyLive();
 
 export function App() {
   return (
@@ -212,6 +220,7 @@ export function App() {
         lists={amplifyLists}
         items={amplifyItems}
         invites={amplifyInvites}
+        live={live}
       />
     </BrowserRouter>
   );

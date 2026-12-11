@@ -256,7 +256,7 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
 
   it('lets the app talk to Cognito and the API, and to nothing else', () => {
     expect(contentSecurityPolicy(built)).toContain(
-      `connect-src 'self' https://cognito-idp.us-east-2.amazonaws.com https://doroshenk-lists-${stage}.auth.us-east-2.amazoncognito.com https://VALUE;`,
+      `connect-src 'self' https://cognito-idp.us-east-2.amazonaws.com https://doroshenk-lists-${stage}.auth.us-east-2.amazoncognito.com https://VALUE wss://VALUE;`,
     );
   });
 
