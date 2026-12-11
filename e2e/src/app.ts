@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, expect, type Page, type Route } from '@playwright/test';
+import { test as base, expect, type Page, type Route, type WebSocketRoute } from '@playwright/test';
 
 /** The code the pretend Cognito emails. */
 export const CODE = '123456';
@@ -22,7 +22,8 @@ export const test = base.extend<Options & { backend: undefined }>({
     async ({ page, signedIn, displayName }, use) => {
       const strays: string[] = [];
       await page.route(
-        (url) => url.hostname !== 'localhost',
+        // A blob is something the page made itself.
+        (url) => url.hostname !== 'localhost' && url.protocol !== 'blob:',
         (route) => {
           strays.push(route.request().url());
           return route.abort();
@@ -30,8 +31,17 @@ export const test = base.extend<Options & { backend: undefined }>({
       );
       await page.route('/config.json', (route) => route.fulfill({ json: CONFIG }));
       await page.route('https://cognito-idp.us-east-2.amazonaws.com/', answerCognito);
+      await page.routeWebSocket(
+        (url) => url.hostname !== 'localhost',
+        (socket) => {
+          if (socket.url().startsWith(CONFIG.graphqlUrl.replace('https:', 'wss:')))
+            pretendLive(socket);
+          else strays.push(socket.url());
+        },
+      );
       const api = pretendApi(displayName);
       await page.route(CONFIG.graphqlUrl, (route) => answerApi(route, api));
+      await page.route(`${PHOTO_URL}*`, answerPhotos);
       if (signedIn) await signIn(page);
 
       await use(undefined);
@@ -54,6 +64,19 @@ export async function expectAccessible(page: Page): Promise<void> {
   expect(found).toEqual([]);
 }
 
+/** Takes the page's signal away, as going into a tunnel would. Gives back a way to find it again. */
+export async function loseSignal(page: Page): Promise<() => Promise<void>> {
+  // Playwright still answers the requests it pretends to when it is offline, so refuse those too.
+  const refuse = (route: Route) => route.abort('internetdisconnected');
+  const pretend = [CONFIG.graphqlUrl, `${PHOTO_URL}*`];
+  for (const url of pretend) await page.route(url, refuse);
+  await page.context().setOffline(true);
+  return async () => {
+    for (const url of pretend) await page.unroute(url, refuse);
+    await page.context().setOffline(false);
+  };
+}
+
 const USER = 'user-1';
 const CONFIG = {
   userPoolId: 'us-east-2_example',
@@ -61,6 +84,12 @@ const CONFIG = {
   authDomain: 'auth.example.com',
   graphqlUrl: 'https://api.example.com/graphql',
 };
+
+/** Where the pretend photo bucket is. */
+const PHOTO_URL = 'https://photos.example.com/';
+/** The picture in it, whatever was uploaded: one blue dot. */
+const PICTURE =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#2563eb"/></svg>';
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
@@ -150,6 +179,7 @@ interface PretendItem {
   note: PretendField | null;
   starred: PretendField | null;
   checked: PretendField | null;
+  photo: PretendField | null;
   addedByName: string;
   checkedByName: string | null;
 }
@@ -178,8 +208,8 @@ function pretendApi(displayName: string | null): PretendApi {
       name: 'Groceries',
       icon: '🛒',
       role: 'owner',
-      activeCount: 6,
-      starredCount: 2,
+      activeCount: 1,
+      starredCount: 0,
       members: [
         me(),
         { id: 'user-2', displayName: 'Sam Jones', role: 'member', joinedAt: Date.UTC(2030, 10, 2) },
@@ -206,7 +236,7 @@ function pretendApi(displayName: string | null): PretendApi {
 
   const newItem = (id: string, name: string, at: number): PretendItem => {
     const stamp = { at, by: USER };
-    const empty = { quantity: null, note: null, starred: null, checked: null };
+    const empty = { quantity: null, note: null, starred: null, checked: null, photo: null };
     const names = { addedByName: displayName ?? '', checkedByName: null };
     return { id, created: stamp, name: { value: name, stamp }, ...empty, ...names };
   };
@@ -243,6 +273,20 @@ function pretendApi(displayName: string | null): PretendApi {
       items.set(itemId, item);
       return item;
     },
+    startPhotoUpload: () => ({ id: crypto.randomUUID(), url: PHOTO_URL, fields: [] }),
+    setItemPhoto: (variables) => {
+      const { itemId, photoId, at } = variables as { itemId: string; photoId: unknown; at: number };
+      const before = items.get(itemId);
+      if (!before) throw new Error(`The pretend API has no item ${itemId}`);
+      const item = { ...before, photo: { value: photoId, stamp: { at, by: USER } } };
+      items.set(itemId, item);
+      return item;
+    },
+    photoUrls: () =>
+      [...items.values()].flatMap(({ photo }) => {
+        const photoId = photo?.value as string | null | undefined;
+        return photoId ? [{ photoId, url: `${PHOTO_URL}${photoId}` }] : [];
+      }),
     deleteItem: (variables) => {
       items.delete(variables.itemId as string);
       return variables.itemId;
@@ -326,6 +370,24 @@ function pretendApi(displayName: string | null): PretendApi {
       return list;
     },
   };
+}
+
+/** The bucket photos are in. */
+function answerPhotos(route: Route): Promise<void> {
+  if (route.request().method() === 'POST') return route.fulfill({ status: 204, headers: CORS });
+  return route.fulfill({ contentType: 'image/svg+xml', body: PICTURE });
+}
+
+/** Live updates, on which nothing ever happens. */
+function pretendLive(socket: WebSocketRoute): void {
+  socket.onMessage((text) => {
+    const { type, id } = JSON.parse(String(text)) as { type: string; id?: string };
+    if (type === 'connection_init')
+      socket.send(
+        JSON.stringify({ type: 'connection_ack', payload: { connectionTimeoutMs: 300_000 } }),
+      );
+    if (type === 'start') socket.send(JSON.stringify({ type: 'start_ack', id }));
+  });
 }
 
 function answerApi(route: Route, api: PretendApi): Promise<void> {

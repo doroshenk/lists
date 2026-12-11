@@ -7,8 +7,10 @@ import {
   validateItemQuantity,
 } from '@lists/shared';
 import { useState } from 'react';
+import { PhotoField } from '../photos/PhotoField';
+import type { PhotoLinks } from '../photos/use-photo-links';
 import { whenText } from './arrange';
-import type { Item, ItemChanges } from './items';
+import { photoOf, type Item, type ItemChanges } from './items';
 
 const SOMEONE_GONE = 'a former member';
 
@@ -22,16 +24,15 @@ type TextField = (typeof TEXTS)[number]['field'];
 
 interface ItemDetailProps {
   item: Item;
-  /** Gives back whether it was saved. */
-  onSave: (changes: ItemChanges) => Promise<boolean>;
-  /** What went wrong the last time it was saved. */
-  problem: string | undefined;
+  links: PhotoLinks;
+  /** Called only if something changed. A photo of null takes off the one there was. */
+  onSave: (changes: ItemChanges, photo?: Blob | null) => void;
   onDelete: () => void;
   onClose: () => void;
 }
 
 /** Everything about one item (design/5-item-detail.png). */
-export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDetailProps) {
+export function ItemDetail({ item, links, onSave, onDelete, onClose }: ItemDetailProps) {
   // As it was when it was opened, to tell what this person changed from what others did meanwhile.
   const [before] = useState(() => ({
     name: item.name?.value ?? '',
@@ -40,11 +41,13 @@ export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDet
     starred: item.starred?.value ?? false,
   }));
   const [draft, setDraft] = useState(before);
+  /** The photo they have chosen, null to take off the one there was, or undefined for neither. */
+  const [photo, setPhoto] = useState<Blob | null>();
+  const [preparing, setPreparing] = useState(false);
+  const [photoProblem, setPhotoProblem] = useState<string>();
   const [bad, setBad] = useState<{ field: TextField; text: string }>();
-  const [saving, setSaving] = useState<'no' | 'now' | 'failed'>('no');
-  const alert = bad?.text ?? (saving === 'failed' ? problem : undefined);
 
-  const save = async () => {
+  const save = () => {
     const changes: ItemChanges = {};
     for (const { field, check, max } of TEXTS) {
       const result = check(draft[field]);
@@ -58,19 +61,13 @@ export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDet
     }
     if (draft.starred !== before.starred) changes.starred = draft.starred;
     setBad(undefined);
-    if (Object.keys(changes).length === 0) {
-      onClose();
-      return;
-    }
-    setSaving('now');
-    if (await onSave(changes)) onClose();
-    else setSaving('failed');
+    if (Object.keys(changes).length === 0 && photo === undefined) onClose();
+    else onSave(changes, photo);
   };
 
   const textProps = (field: TextField) => ({
     id: `item-${field}`,
     value: draft[field],
-    readOnly: saving === 'now',
     'aria-invalid': bad?.field === field,
     'aria-describedby': 'item-problem',
     onChange: (event: { target: { value: string } }) => {
@@ -84,7 +81,7 @@ export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDet
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (saving !== 'now') void save();
+        save();
       }}
     >
       <header>
@@ -92,14 +89,14 @@ export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDet
           Cancel
         </button>
         <h1>Item</h1>
-        <button type="submit" className="done" disabled={saving === 'now'}>
+        <button type="submit" className="done" disabled={preparing}>
           Done
         </button>
       </header>
-      <main aria-busy={saving === 'now'}>
-        {alert && (
+      <main aria-busy={false}>
+        {bad && (
           <p id="item-problem" role="alert" className="problem">
-            {alert}
+            {bad.text}
           </p>
         )}
         <label htmlFor="item-name">Name</label>
@@ -123,6 +120,23 @@ export function ItemDetail({ item, onSave, problem, onDelete, onClose }: ItemDet
         </div>
         <label htmlFor="item-note">Note</label>
         <textarea {...textProps('note')} rows={3} />
+        <PhotoField
+          photo={photo === undefined ? photoOf(item) : photo}
+          links={links}
+          itemName={before.name}
+          preparing={preparing}
+          onPreparing={setPreparing}
+          onChange={(chosen) => {
+            // Taking off a photo that was only just chosen leaves it as it was.
+            setPhoto(chosen === null && photoOf(item) === null ? undefined : chosen);
+          }}
+          onProblem={setPhotoProblem}
+        />
+        {photoProblem !== undefined && (
+          <p role="alert" className="problem">
+            {photoProblem}
+          </p>
+        )}
         <p className="history">
           Added by {item.addedByName ?? SOMEONE_GONE} · {whenText(item.created.at)}
         </p>

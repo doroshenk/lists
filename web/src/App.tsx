@@ -1,23 +1,31 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router';
 import { createAmplifyAuth } from './auth/amplify-client';
 import { AuthGate } from './auth/AuthGate';
 import type { AuthClient } from './auth/client';
 import { amplifyProfile } from './first-run/amplify-profile';
 import { FirstRunGate } from './first-run/FirstRunGate';
-import { forgetProfile, type ProfileClient } from './first-run/profile';
+import { forgetProfile, recallProfile, type ProfileClient } from './first-run/profile';
+import { InstallScreen } from './install/InstallScreen';
 import { amplifyInvites } from './invites/amplify-invites';
 import { INVITE_PATH, type InvitesClient } from './invites/invites';
 import { InviteScreen } from './invites/InviteScreen';
 import { amplifyItems } from './items/amplify-items';
 import type { ItemsClient } from './items/items';
 import { LIST_PATH, ListScreen } from './items/ListScreen';
+import { createAmplifyLive } from './live/amplify-live';
+import type { LiveClient } from './live/live';
 import { amplifyLists } from './lists/amplify-lists';
 import type { ListsClient } from './lists/lists';
 import { ListSettingsScreen } from './lists/ListSettingsScreen';
 import { MyListsScreen } from './lists/MyListsScreen';
 import { NewListScreen } from './lists/NewListScreen';
+import { amplifyPhotos } from './photos/amplify-photos';
+import type { PhotosClient } from './photos/photos';
 import { SettingsScreen } from './settings/SettingsScreen';
+import { eraseMarked, markForErasing } from './store/erase';
+import { useSync } from './sync/sync-context';
+import { SyncGate } from './sync/SyncGate';
 import { themeCss } from './theme/tokens';
 import { PageHeader } from './ui/PageHeader';
 
@@ -95,6 +103,35 @@ a {
 .avatars span:nth-child(3) {
   background: var(--color-avatar-third);
 }
+.status-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+.status-pill svg {
+  flex: none;
+}
+.top-bar .under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 2px;
+}
+.my-lists .status-pill {
+  margin-bottom: 8px;
+}
+.top-bar .status-pill {
+  align-self: center;
+  background: var(--color-surface-muted);
+}
 .confirm {
   box-sizing: border-box;
   width: calc(100% - 48px);
@@ -157,18 +194,33 @@ function NotFoundPage() {
   );
 }
 
+/** Forgets whoever is signing out. Gives back a way to undo that. */
+function forgetPerson(): () => void {
+  const id = recallProfile(undefined)?.id;
+  const keep = id === undefined ? undefined : markForErasing(id);
+  const remember = forgetProfile();
+  return () => {
+    keep?.();
+    remember();
+  };
+}
+
 export function AppRoutes({
   auth,
   profile,
   lists,
   items,
+  photos,
   invites,
+  live,
 }: {
   auth: AuthClient;
   profile: ProfileClient;
   lists: ListsClient;
   items: ItemsClient;
+  photos: PhotosClient;
   invites: InvitesClient;
+  live: LiveClient;
 }) {
   const navigate = useNavigate();
   const goTo = useCallback(
@@ -178,30 +230,46 @@ export function AppRoutes({
     [navigate],
   );
 
+  // Whatever there was no time for when they signed out.
+  useEffect(() => {
+    void eraseMarked();
+  }, []);
+
   return (
     <>
       <style data-theme>{themeCss() + baseCss}</style>
-      <AuthGate auth={auth} onSignedOut={forgetProfile} onReturn={goTo}>
+      <AuthGate auth={auth} onSignedOut={forgetProfile} onSigningOut={forgetPerson} onReturn={goTo}>
         <FirstRunGate profile={profile}>
-          <Routes>
-            <Route path="/" element={<MyListsScreen lists={lists} />} />
-            <Route path="/new" element={<NewListScreen lists={lists} />} />
-            <Route path={LIST_PATH} element={<ListScreen lists={lists} items={items} />} />
-            <Route
-              path="/lists/:listId/settings"
-              element={<ListSettingsScreen lists={lists} invites={invites} />}
-            />
-            <Route path={INVITE_PATH} element={<InviteScreen invites={invites} lists={lists} />} />
-            <Route path="/settings" element={<SettingsScreen />} />
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
+          <SyncGate lists={lists} items={items} photos={photos}>
+            <Screens invites={invites} live={live} />
+          </SyncGate>
         </FirstRunGate>
       </AuthGate>
     </>
   );
 }
 
+function Screens({ invites, live }: { invites: InvitesClient; live: LiveClient }) {
+  const { lists } = useSync();
+  return (
+    <Routes>
+      <Route path="/" element={<MyListsScreen live={live} />} />
+      <Route path="/new" element={<NewListScreen lists={lists} />} />
+      <Route path={LIST_PATH} element={<ListScreen live={live} />} />
+      <Route
+        path="/lists/:listId/settings"
+        element={<ListSettingsScreen lists={lists} invites={invites} />}
+      />
+      <Route path={INVITE_PATH} element={<InviteScreen invites={invites} lists={lists} />} />
+      <Route path="/settings" element={<SettingsScreen />} />
+      <Route path="/install" element={<InstallScreen />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  );
+}
+
 const auth = createAmplifyAuth();
+const live = createAmplifyLive();
 
 export function App() {
   return (
@@ -211,7 +279,9 @@ export function App() {
         profile={amplifyProfile}
         lists={amplifyLists}
         items={amplifyItems}
+        photos={amplifyPhotos}
         invites={amplifyInvites}
+        live={live}
       />
     </BrowserRouter>
   );

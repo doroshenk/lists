@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import 'fake-indexeddb/auto';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProblem } from '../api/graphql';
-import { ProfileContext } from '../first-run/profile-context';
 import { fakeLists, GROCERIES } from '../lists/fake-lists';
 import type { ListsClient } from '../lists/lists';
+import { fakeLive } from '../live/fake-live';
+import { emptyPhone, WithSync } from '../sync/with-sync';
 import { fakeItem, fakeItems } from './fake-items';
 import type { Item, ItemsClient } from './items';
 import { ListScreen } from './ListScreen';
@@ -18,8 +20,12 @@ beforeEach(() => {
     this.open = true;
   };
 });
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await emptyPhone();
+});
 
+let live: ReturnType<typeof fakeLive>;
 const open = async (
   items: Item[],
   parts: Partial<ItemsClient> = {},
@@ -27,14 +33,15 @@ const open = async (
 ) => {
   const client = fakeItems(items, parts);
   const lists = fakeLists(listParts);
+  live = fakeLive();
   render(
     <MemoryRouter initialEntries={[`/lists/${GROCERIES.id}`]}>
-      <ProfileContext value={{ id: 'u1', displayName: 'John', save: () => Promise.resolve() }}>
+      <WithSync lists={lists} items={client}>
         <Routes>
           <Route path="/" element={<p>My Lists</p>} />
-          <Route path="/lists/:listId" element={<ListScreen lists={lists} items={client} />} />
+          <Route path="/lists/:listId" element={<ListScreen live={live} />} />
         </Routes>
-      </ProfileContext>
+      </WithSync>
     </MemoryRouter>,
   );
   await waitFor(() => {
@@ -52,6 +59,11 @@ const inSection = (name: string) => {
         .map((box) => box.getAttribute('aria-label'))
     : [];
 };
+/** Waits until these, and only these, are in a section. */
+const sectionHas = (name: string, items: string[]) =>
+  waitFor(() => {
+    expect(inSection(name)).toEqual(items);
+  });
 const box = () => screen.getByLabelText('Add an item');
 const add = (name: string) => userEvent.type(box(), `${name}{Enter}`);
 const check = (name: string) => userEvent.click(screen.getByRole('checkbox', { name }));
@@ -67,6 +79,7 @@ describe('a list', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Groceries' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Shared by John, Alex' })).toBeInTheDocument();
+    expect(await screen.findByText('Synced')).toBeInTheDocument();
   });
 
   it('puts starred items above the rest', async () => {
@@ -129,14 +142,33 @@ describe('adding', () => {
     const client = await open([fakeItem('Milk')], { add: vi.fn(never) });
     await add(' Eggs ');
 
-    expect(inSection('Items')).toEqual(['Eggs', 'Milk']);
-    expect(screen.getByText('Added by John · just now')).toBeInTheDocument();
+    await sectionHas('Items', ['Eggs', 'Milk']);
+    expect(screen.getByText('Added by you · not synced yet')).toBeInTheDocument();
     expect(box()).toHaveValue('');
     expect(client.add).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, {
       id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
       name: 'Eggs',
       at: expect.any(Number) as unknown,
     });
+  });
+
+  it('says who added it once the API knows', async () => {
+    await open([]);
+    await add('Eggs');
+
+    expect(await screen.findByText('Added by John · just now')).toBeInTheDocument();
+  });
+
+  it('works with no signal, and waits for one', async () => {
+    await open([], { add: fails('OFFLINE') });
+    await add('Eggs');
+    await add('Milk');
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Added by you · not synced yet')).toHaveLength(2);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(box()).toHaveValue('');
   });
 
   it('does nothing with an empty box', async () => {
@@ -162,54 +194,19 @@ describe('adding', () => {
     expect(screen.getByText('Milk is already on the list')).toBeInTheDocument();
     await userEvent.keyboard('{Enter}');
 
+    await sectionHas('Items', ['milk', 'Milk']);
     expect(client.add).toHaveBeenCalledOnce();
-    expect(inSection('Items')).toEqual(['milk', 'Milk']);
   });
 
   it.each([
-    ['OFFLINE', 'No connection'],
-    ['TOO_MANY_ITEMS', '500 items'],
-    ['SOMETHING_WENT_WRONG', 'Something went wrong'],
-  ])('takes the item away and explains when it fails (%s)', async (code, text) => {
+    ['TOO_MANY_ITEMS', 'Eggs was not added: the list already has 500 items to get'],
+    ['SOMETHING_WENT_WRONG_ELSEWHERE', 'Eggs could not be saved'],
+  ])('takes the item away and explains when the API refuses (%s)', async (code, text) => {
     await open([], { add: fails(code) });
     await add('Eggs');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
-    expect(inSection('Items')).toEqual([]);
-    expect(box()).toHaveValue('Eggs');
-  });
-
-  it('does not put a failed name over one being typed', async () => {
-    let fail: (error: Error) => void = () => undefined;
-    await open([], {
-      add: () =>
-        new Promise((_, reject) => {
-          fail = reject;
-        }),
-    });
-    await add('Eggs');
-    await userEvent.type(box(), 'Mi');
-    act(() => {
-      fail(new ApiProblem('OFFLINE'));
-    });
-
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect(box()).toHaveValue('Mi');
-  });
-
-  it('sends a failed item again as the same one, in case it did arrive', async () => {
-    const send = vi
-      .fn<ItemsClient['add']>()
-      .mockRejectedValueOnce(new ApiProblem('OFFLINE'))
-      .mockImplementation(never);
-    await open([], { add: send });
-    await add('Eggs');
-    await screen.findByRole('alert');
-    await add('');
-
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
-    expect(inSection('Items')).toEqual(['Eggs']);
+    await sectionHas('Items', []);
   });
 });
 
@@ -218,7 +215,7 @@ describe('checking off', () => {
     const client = await open([fakeItem('Eggs')], { edit: vi.fn(never) });
     await check('Eggs');
 
-    expect(inSection('Items')).toEqual([]);
+    await sectionHas('Items', []);
     expect(screen.getByRole('button', { name: 'Checked (1)' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -239,7 +236,7 @@ describe('checking off', () => {
     expect(screen.getByRole('checkbox', { name: 'Eggs' })).toBeChecked();
     await check('Eggs');
 
-    expect(inSection('Items')).toEqual(['Eggs']);
+    await sectionHas('Items', ['Eggs']);
     expect(screen.queryByRole('button', { name: /^Checked/ })).toBeNull();
   });
 
@@ -253,20 +250,31 @@ describe('checking off', () => {
     expect(vibrate).toHaveBeenCalledOnce();
   });
 
-  it('is put back when it fails', async () => {
+  it('is put back when the API refuses', async () => {
+    await open([fakeItem('Eggs')], { edit: fails('TIME_INVALID') });
+    await check('Eggs');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Eggs could not be saved');
+    await sectionHas('Items', ['Eggs']);
+  });
+
+  it('works with no signal', async () => {
     await open([fakeItem('Eggs')], { edit: fails('OFFLINE') });
     await check('Eggs');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
-    expect(inSection('Items')).toEqual(['Eggs']);
+    await sectionHas('Items', []);
+    expect(screen.getByRole('button', { name: 'Checked (1)' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('takes away an item someone else has deleted', async () => {
     await open([fakeItem('Eggs')], { edit: fails('ITEM_DELETED') });
     await check('Eggs');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('deleted');
-    expect(screen.queryByRole('button', { name: /^Checked/ })).toBeNull();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone has deleted Eggs');
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /^Checked/ })).toBeNull();
+    });
   });
 
   it('closes a list they have been taken off', async () => {
@@ -279,16 +287,20 @@ describe('checking off', () => {
   it('waits for the item to be added first', async () => {
     let added: (item: Item) => void = () => undefined;
     const client = await open([], {
-      add: () =>
-        new Promise((resolve) => {
-          added = resolve;
-        }),
+      add: vi.fn(
+        () =>
+          new Promise<Item>((resolve) => {
+            added = resolve;
+          }),
+      ),
     });
     await add('Eggs');
+    await sectionHas('Items', ['Eggs']);
     await check('Eggs');
+    await sectionHas('Items', []);
     expect(client.edit).not.toHaveBeenCalled();
     act(() => {
-      added(fakeItem('Eggs'));
+      added({ ...fakeItem('Eggs'), id: vi.mocked(client.add).mock.calls[0]?.[1].id ?? '' });
     });
 
     await waitFor(() => {
@@ -301,14 +313,14 @@ describe('starring', () => {
   it('pins the item, and unstarring lets it go', async () => {
     await open([fakeItem('Eggs')]);
     await star('Eggs');
-    expect(inSection('Starred')).toEqual(['Eggs']);
+    await sectionHas('Starred', ['Eggs']);
     expect(screen.getByRole('button', { name: 'Star Eggs' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
 
     await star('Eggs');
-    expect(inSection('Items')).toEqual(['Eggs']);
+    await sectionHas('Items', ['Eggs']);
   });
 
   it('is not undone by the late answer to an earlier tap', async () => {
@@ -320,7 +332,9 @@ describe('starring', () => {
         }),
     });
     await star('Eggs');
+    await sectionHas('Starred', ['Eggs']);
     await star('Eggs');
+    await sectionHas('Items', ['Eggs']);
     // What the API had made of the first tap.
     act(() => {
       answers[0]?.(fakeItem('Eggs', { starred: 1 }));
@@ -346,18 +360,34 @@ describe('deleting', () => {
     const client = await open([fakeItem('Eggs')], { remove: vi.fn(never) });
     await userEvent.click(screen.getByRole('button', { name: 'Delete Eggs' }));
 
-    expect(screen.queryByText('Eggs')).toBeNull();
     await waitFor(() => {
+      expect(screen.queryByText('Eggs')).toBeNull();
       expect(client.remove).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, 'id-Eggs');
     });
   });
 
-  it('puts it back when it fails', async () => {
-    await open([fakeItem('Eggs')], { remove: fails('OFFLINE') });
+  it('puts it back when the API refuses', async () => {
+    await open([fakeItem('Eggs')], { remove: fails('REFUSED') });
     await userEvent.click(screen.getByRole('button', { name: 'Delete Eggs' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
-    expect(inSection('Items')).toEqual(['Eggs']);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Eggs could not be deleted');
+    await sectionHas('Items', ['Eggs']);
+  });
+
+  it('says nothing when someone else deleted it first', async () => {
+    let there = [fakeItem('Eggs')];
+    const remove = vi.fn(() => {
+      there = [];
+      return fails('ITEM_DELETED')();
+    });
+    await open(there, { remove, load: () => Promise.resolve(there) });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Eggs' }));
+
+    await waitFor(() => {
+      expect(remove).toHaveBeenCalled();
+      expect(screen.queryByText('Eggs')).toBeNull();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 
@@ -384,20 +414,22 @@ describe('clearing checked items', () => {
     await clear();
     await confirm();
 
-    expect(client.clearChecked).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, [
-      'id-Eggs',
-      'id-Milk',
-    ]);
+    await waitFor(() => {
+      expect(client.clearChecked).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, [
+        'id-Eggs',
+        'id-Milk',
+      ]);
+    });
     expect(await screen.findByRole('button', { name: 'Checked (1)' })).toBeInTheDocument();
   });
 
   it('explains when it fails', async () => {
-    await open(checked(), { clearChecked: fails('OFFLINE') });
+    await open(checked(), { clearChecked: fails('REFUSED') });
     await clear();
     await confirm();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
-    expect(screen.getByRole('button', { name: 'Checked (2)' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be deleted');
+    expect(await screen.findByRole('button', { name: 'Checked (2)' })).toBeInTheDocument();
   });
 
   it('sends as many at a time as the API takes, and takes away those that went', async () => {
@@ -407,19 +439,197 @@ describe('clearing checked items', () => {
     const clearChecked = vi
       .fn<ItemsClient['clearChecked']>()
       .mockImplementationOnce((_, ids) => Promise.resolve(ids))
-      .mockRejectedValueOnce(new ApiProblem('OFFLINE'));
+      .mockRejectedValueOnce(new ApiProblem('REFUSED'));
     await open(many, { clearChecked });
     await clear();
     await confirm();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be deleted');
     expect(clearChecked.mock.calls.map(([, ids]) => ids.length)).toEqual([500, 1]);
-    expect(screen.getByRole('button', { name: 'Checked (1)' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Checked (1)' })).toBeInTheDocument();
   });
 
   it('is not offered with nothing checked', async () => {
     await open([fakeItem('Eggs')]);
 
     expect(screen.queryByRole('button', { name: 'Clear checked items' })).toBeNull();
+  });
+});
+
+describe('a list kept on the phone', () => {
+  /** Opens it with a signal, then again without. */
+  const reopen = async (parts: Partial<ItemsClient> = {}) => {
+    await open([fakeItem('Eggs')]);
+    cleanup();
+    await open([], { load: fails('OFFLINE'), ...parts }, { load: fails('OFFLINE') });
+  };
+
+  it('opens with no signal', async () => {
+    await reopen();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Groceries' })).toBeInTheDocument();
+    expect(inSection('Items')).toEqual(['Eggs']);
+  });
+
+  it('opens at once when the API is slow', async () => {
+    await open([fakeItem('Eggs')]);
+    cleanup();
+    await open([], { load: never }, { load: never });
+
+    expect(inSection('Items')).toEqual(['Eggs']);
+  });
+
+  it('still has what was done to it with no signal', async () => {
+    await reopen({ add: fails('OFFLINE') });
+    await add('Milk');
+    await sectionHas('Items', ['Milk', 'Eggs']);
+    cleanup();
+    await open([], { load: fails('OFFLINE'), add: fails('OFFLINE') }, { load: fails('OFFLINE') });
+
+    expect(inSection('Items')).toEqual(['Milk', 'Eggs']);
+  });
+
+  it('is sent what was done to it when the app opens again', async () => {
+    await open([], { add: fails('OFFLINE') });
+    await add('Milk');
+    await sectionHas('Items', ['Milk']);
+    cleanup();
+    const client = await open([]);
+
+    await waitFor(() => {
+      expect(client.add).toHaveBeenCalledOnce();
+    });
+    expect(await screen.findByText(/^Added by John/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['there is a signal again', () => window.dispatchEvent(new Event('online'))],
+    ['the app is looked at again', () => document.dispatchEvent(new Event('visibilitychange'))],
+  ])('is sent what was done to it when %s', async (_, happens) => {
+    const send = vi.fn<ItemsClient['add']>().mockRejectedValueOnce(new ApiProblem('OFFLINE'));
+    send.mockResolvedValue(fakeItem('Milk'));
+    await open([], { add: send });
+    await add('Milk');
+    await waitFor(() => {
+      expect(send).toHaveBeenCalledOnce();
+    });
+    await sectionHas('Items', ['Milk']);
+    act(() => {
+      happens();
+    });
+
+    await waitFor(() => {
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
+describe('live updates', () => {
+  const change = () => {
+    act(() => {
+      live.change(GROCERIES.id);
+    });
+  };
+  /** Gives back what the list has on it, which a test can change. */
+  const openLive = async (items: Item[], parts: Partial<ItemsClient> = {}) => {
+    const there = { items };
+    const load = vi.fn(() => Promise.resolve(there.items));
+    const client = await open(items, { load, ...parts });
+    return { there, load, client };
+  };
+
+  it('shows what someone else has changed', async () => {
+    const { there } = await openLive([fakeItem('Eggs'), fakeItem('Milk')]);
+    there.items = [fakeItem('Milk', { starred: 1 }), fakeItem('Bread')];
+    change();
+
+    await waitFor(() => {
+      expect(inSection('Starred')).toEqual(['Milk']);
+    });
+    expect(inSection('Items')).toEqual(['Bread']);
+  });
+
+  it('shows a new name for the list', async () => {
+    const load = vi
+      .fn<ListsClient['load']>()
+      .mockResolvedValueOnce([GROCERIES])
+      .mockResolvedValue([{ ...GROCERIES, name: 'Party' }]);
+    await open([], {}, { load });
+    change();
+
+    expect(await screen.findByRole('heading', { name: 'Party' })).toBeInTheDocument();
+  });
+
+  it('keeps what is shown while it loads, and when it does not', async () => {
+    const { load } = await openLive([fakeItem('Eggs')]);
+    load.mockImplementationOnce(never);
+    change();
+    expect(inSection('Items')).toEqual(['Eggs']);
+
+    cleanup();
+    await emptyPhone();
+    const again = await openLive([fakeItem('Eggs')]);
+    again.load.mockImplementationOnce(fails('OFFLINE'));
+    change();
+    await waitFor(() => {
+      expect(again.load).toHaveBeenCalledTimes(2);
+    });
+    expect(inSection('Items')).toEqual(['Eggs']);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('closes a list they have been taken off', async () => {
+    const { load } = await openLive([fakeItem('Eggs')]);
+    load.mockImplementation(fails('LIST_NOT_FOUND'));
+    change();
+
+    expect(await screen.findByText(/not on this list any more/)).toBeInTheDocument();
+  });
+
+  it('never loses a change that is still being sent', async () => {
+    let finish: (item: Item) => void = () => undefined;
+    const add = vi.fn<ItemsClient['add']>(
+      () =>
+        new Promise<Item>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { there, load } = await openLive([], { add });
+    await userEvent.type(box(), 'Eggs{Enter}');
+    await waitFor(() => {
+      expect(add).toHaveBeenCalled();
+    });
+    change();
+    await sectionHas('Items', ['Eggs']);
+    expect(load).toHaveBeenCalledOnce();
+
+    const eggs = { ...fakeItem('Eggs'), id: add.mock.calls[0]?.[1].id ?? '' };
+    there.items = [eggs];
+    finish(eggs);
+    await waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+    expect(inSection('Items')).toEqual(['Eggs']);
+  });
+
+  it('catches up once however many changes come at once', async () => {
+    const { load } = await openLive([]);
+    change();
+    change();
+    change();
+    await waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(3);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops when the list is closed', async () => {
+    await open([]);
+    expect(live.count()).toBe(1);
+    await userEvent.click(screen.getByRole('link', { name: 'Back to My Lists' }));
+
+    expect(live.count()).toBe(0);
   });
 });

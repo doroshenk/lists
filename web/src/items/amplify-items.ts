@@ -2,7 +2,8 @@ import { graphql } from '../api/graphql';
 import type { Item, ItemsClient } from './items';
 
 const STAMP = 'stamp { at by }';
-const ITEM_FIELDS = `
+/** What to ask for about an item. */
+export const ITEM_FIELDS = `
   id
   created { at by }
   name { value ${STAMP} }
@@ -10,6 +11,7 @@ const ITEM_FIELDS = `
   note { value ${STAMP} }
   starred { value ${STAMP} }
   checked { value ${STAMP} }
+  photo { value ${STAMP} }
   addedByName
   checkedByName
 `;

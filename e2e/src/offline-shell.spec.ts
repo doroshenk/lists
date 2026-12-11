@@ -47,6 +47,23 @@ test.describe('with no signal, after one visit', () => {
   });
 });
 
+test.describe('signed in, with no signal', () => {
+  test.use({ signedIn: true });
+
+  test('the app opens with the lists and items it had', async ({ page, context }) => {
+    await page.goto('/');
+    await expect(page.getByText('Synced')).toBeVisible();
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.unrouteAll();
+    await context.setOffline(true);
+    await page.reload();
+
+    await expect(page.getByText('Offline')).toBeVisible();
+    await page.getByRole('link', { name: /Groceries/ }).click();
+    await expect(page.getByText('Bananas')).toBeVisible();
+  });
+});
+
 test('the manifest icons exist at the sizes it gives', async ({ page }) => {
   await page.goto('/');
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');

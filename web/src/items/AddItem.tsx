@@ -8,33 +8,23 @@ interface AddItemProps {
   /** What went wrong last, if anything did. */
   problem: string | undefined;
   onProblem: (problem: string | undefined) => void;
-  /** Gives back whether the item was added. */
-  onAdd: (item: NewItem) => Promise<boolean>;
+  onAdd: (item: NewItem) => void;
 }
 
 /** The bar at the bottom of a list for adding to it. */
 export function AddItem({ items, problem, onProblem, onAdd }: AddItemProps) {
   const [name, setName] = useState('');
-  // An item that was sent but not answered. Sending the same one again cannot add it twice.
-  const [unanswered, setUnanswered] = useState<NewItem>();
   const same = findActive(items, name);
 
-  const add = async () => {
+  const add = () => {
     const result = validateItemName(name);
     if (!result.ok) {
       if (result.error === 'too-long')
         onProblem(`Use ${String(ITEM_NAME_MAX_LENGTH)} characters or fewer.`);
       return;
     }
-    const item =
-      unanswered?.name === result.name
-        ? unanswered
-        : { id: crypto.randomUUID(), name: result.name, at: Date.now() };
-    setUnanswered(undefined);
     setName('');
-    if (await onAdd(item)) return;
-    setUnanswered(item);
-    setName((typed) => (typed === '' ? item.name : typed));
+    onAdd({ id: crypto.randomUUID(), name: result.name, at: Date.now() });
   };
 
   return (
@@ -43,7 +33,7 @@ export function AddItem({ items, problem, onProblem, onAdd }: AddItemProps) {
       aria-label="New item"
       onSubmit={(event) => {
         event.preventDefault();
-        void add();
+        add();
       }}
     >
       {problem && (

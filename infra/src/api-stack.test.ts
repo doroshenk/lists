@@ -77,6 +77,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Mutation', 'savePushSubscription'],
     ['Mutation', 'removePushSubscription'],
     ['Subscription', 'listChanged'],
+    ['Subscription', 'myListsChanged'],
   ])('answers %s.%s', (TypeName, FieldName) => {
     built.hasResourceProperties('AWS::AppSync::Resolver', { TypeName, FieldName });
     built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {
@@ -188,6 +189,11 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {
       Definition: Match.stringLikeRegexp('publishListChange\\(listId: ID!\\): ListChange @aws_iam'),
     });
+    built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {
+      Definition: Match.stringLikeRegexp(
+        'publishMyListsChange\\(userId: ID!\\): MyListsChange @aws_iam',
+      ),
+    });
     const allowed = Object.entries(built.findResources('AWS::IAM::Policy'))
       .flatMap(([id, policy]) =>
         (
@@ -202,6 +208,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     const fields = JSON.stringify(allowed[0]?.Resource).match(/types\/[\w/]+/g);
     expect(fields).toEqual([
       'types/Mutation/fields/publishListChange',
+      'types/Mutation/fields/publishMyListsChange',
       'types/Mutation/fields/publishRemoval',
     ]);
   });

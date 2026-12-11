@@ -10,11 +10,21 @@ export interface Item {
   note: Field<string> | null;
   starred: Field<boolean> | null;
   checked: Field<boolean> | null;
+  /** The photo's id, or no value if it was taken off. */
+  photo: Field<string | null> | null;
   /** Null for a former member. */
   addedByName: string | null;
   /** Null if it is not checked off, or for a former member. */
   checkedByName: string | null;
+  /** Set if it was added on this phone, and the API has not heard of it yet. */
+  unsynced?: true;
+  /** Set if its photo was changed on this phone, and the API has not heard of it yet. */
+  localPhoto?: Blob | null;
 }
+
+/** An item's photo: the id of one the API has, or one it has not heard of yet. */
+export const photoOf = ({ photo, localPhoto }: Item): string | Blob | null =>
+  localPhoto === undefined ? (photo?.value ?? null) : localPhoto;
 
 export interface NewItem {
   id: string;

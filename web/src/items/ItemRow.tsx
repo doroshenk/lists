@@ -1,6 +1,8 @@
 import { Link } from 'react-router';
+import { PhotoButton } from '../photos/Photo';
+import type { PhotoLinks } from '../photos/use-photo-links';
 import { age } from './arrange';
-import type { Item, ItemChanges } from './items';
+import { photoOf, type Item, type ItemChanges } from './items';
 
 /** Goes with a link to an item, so that closing the item can go back to the list. */
 export const FROM_LIST = { fromList: true };
@@ -13,12 +15,14 @@ interface ItemRowProps {
   onDelete: () => void;
   /** The address of the screen with everything about it. */
   detailPath: string;
+  links: PhotoLinks;
 }
 
 /** An item. The row scrolls sideways, so swiping it left uncovers Delete. */
-export function ItemRow({ item, onChange, onDelete, detailPath }: ItemRowProps) {
+export function ItemRow({ item, onChange, onDelete, detailPath, links }: ItemRowProps) {
   const name = item.name?.value ?? '';
   const checked = item.checked?.value ?? false;
+  const photo = photoOf(item);
   const starred = item.starred?.value ?? false;
 
   return (
@@ -44,6 +48,7 @@ export function ItemRow({ item, onChange, onDelete, detailPath }: ItemRowProps) 
           <p className="name">{name}</p>
           <p className="details">{checked ? checkedText(item) : detailsText(item)}</p>
         </Link>
+        {photo !== null && <PhotoButton photo={photo} links={links} itemName={name} />}
         {!checked && (
           <button
             type="button"
@@ -67,12 +72,12 @@ export function ItemRow({ item, onChange, onDelete, detailPath }: ItemRowProps) 
   );
 }
 
-const detailsText = ({ quantity, note, addedByName, created }: Item): string =>
+const detailsText = ({ quantity, note, addedByName, created, unsynced }: Item): string =>
   [
     quantity?.value,
     note?.value,
-    `Added by ${addedByName ?? SOMEONE_GONE}`,
-    age(created.at, Date.now()),
+    `Added by ${unsynced ? 'you' : (addedByName ?? SOMEONE_GONE)}`,
+    unsynced ? 'not synced yet' : age(created.at, Date.now()),
   ]
     .filter((part) => part)
     .join(' · ');

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { PHOTO_HOST_PARAMETER } from './photos-stack';
 import { APP_ROUTE_FUNCTION, WEB_DOMAINS, WebStack } from './web-stack';
 
 const fakeBuild = () => {
@@ -254,10 +255,12 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
     expect(second).not.toBe(first);
   }, 60_000);
 
-  it('lets the app talk to Cognito and the API, and to nothing else', () => {
+  it('lets the app talk to Cognito, the API and the photo bucket, and to nothing else', () => {
     expect(contentSecurityPolicy(built)).toContain(
-      `connect-src 'self' https://cognito-idp.us-east-2.amazonaws.com https://doroshenk-lists-${stage}.auth.us-east-2.amazoncognito.com https://VALUE;`,
+      `connect-src 'self' https://cognito-idp.us-east-2.amazonaws.com https://doroshenk-lists-${stage}.auth.us-east-2.amazoncognito.com https://VALUE wss://VALUE https://VALUE;`,
     );
+    expect(contentSecurityPolicy(built)).toContain("img-src 'self' data: blob: https://VALUE;");
+    expect(readerOf(built, PHOTO_HOST_PARAMETER)).toBeDefined();
   });
 
   it('reports the CloudFront hostname, for the DNS record that points at it', () => {

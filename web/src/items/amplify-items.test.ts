@@ -16,7 +16,9 @@ describe('amplifyItems', () => {
     graphql.mockResolvedValue({ items: [eggs] });
 
     expect(await amplifyItems.load('l1')).toEqual([eggs]);
-    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('items('), { listId: 'l1' });
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('photo { value'), {
+      listId: 'l1',
+    });
   });
 
   it('adds an item', async () => {

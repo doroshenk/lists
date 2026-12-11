@@ -25,6 +25,8 @@ const sentWith = (mutation: string) =>
     .map(({ variables }) => variables);
 /** The lists it said had changed. */
 const told = () => sentWith('publishListChange').map(({ listId }) => listId);
+/** Whose lists it said had changed. */
+const toldPeople = () => sentWith('publishMyListsChange').map(({ userId }) => userId);
 
 describe('publisher', () => {
   it.each(['META', 'MEMBER#ann', 'ITEM#milk'])(
@@ -58,6 +60,20 @@ describe('publisher', () => {
     );
 
     expect(told()).toEqual(['l1', 'l2']);
+  });
+
+  it('tells someone who joins or leaves a list that theirs have changed', async () => {
+    await publish(
+      event(
+        change('LIST#l1', 'MEMBER#ann'),
+        change('LIST#l2', 'MEMBER#ann'),
+        change('LIST#l2', 'MEMBER#bob'),
+        change('LIST#l2', 'ITEM#milk'),
+      ),
+    );
+
+    expect(told()).toEqual(['l1', 'l2']);
+    expect(toldPeople()).toEqual(['ann', 'bob']);
   });
 
   it('stops telling someone who is no longer on the list, once they know', async () => {
