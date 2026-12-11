@@ -1,4 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './app';
+
+test.use({ signedIn: false, serviceWorkers: 'allow' });
 
 interface Manifest {
   icons: { src: string; sizes: string }[];
@@ -6,22 +9,8 @@ interface Manifest {
 
 const signIn = (page: Page) => page.getByRole('heading', { level: 1, name: 'Lists' });
 
-/** Stands in for the settings the deploy adds, so tests do not reach AWS. */
-const stubConfig = (page: Page) =>
-  page.route('/config.json', (route) =>
-    route.fulfill({
-      json: {
-        userPoolId: 'us-east-2_example',
-        userPoolClientId: 'example',
-        authDomain: 'auth.example.com',
-        graphqlUrl: 'https://api.example.com/graphql',
-      },
-    }),
-  );
-
 /** Opens the app once online and waits until its service worker has stored the shell. */
 const openOnline = async (page: Page) => {
-  await stubConfig(page);
   await page.goto('/');
   await expect(signIn(page)).toBeVisible();
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -59,7 +48,6 @@ test.describe('with no signal, after one visit', () => {
 });
 
 test('the manifest icons exist at the sizes it gives', async ({ page }) => {
-  await stubConfig(page);
   await page.goto('/');
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');
   const manifest = (await (await page.request.get(href ?? '')).json()) as Manifest;
