@@ -16,17 +16,32 @@ main {
 }
 h1 {
   font-size: var(--font-size-title);
-  margin: 0 0 16px;
+  margin: 0;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 a {
   color: var(--color-accent);
 }
 `;
 
+function PageHeader({ title }: { title: string }) {
+  return (
+    <header>
+      <img src="/logo.svg" alt="Lists" width={44} height={44} />
+      <h1>{title}</h1>
+    </header>
+  );
+}
+
 function MyListsPage() {
   return (
     <main>
-      <h1>My Lists</h1>
+      <PageHeader title="My Lists" />
     </main>
   );
 }
@@ -34,7 +49,7 @@ function MyListsPage() {
 function NotFoundPage() {
   return (
     <main>
-      <h1>Page not found</h1>
+      <PageHeader title="Page not found" />
       <Link to="/">Back to My Lists</Link>
     </main>
   );

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Lists">
+  <rect width="120" height="120" rx="30" fill="#1E3A5F"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M27 36.5 L33 42.5 L44 31.5"/>
+    <path d="M27 60.5 L33 66.5 L44 55.5"/>
+    <path d="M27 84.5 L33 90.5 L44 79.5"/>
+    <path d="M58 37 H93 M58 61 H93 M58 85 H93"/>
+  </g>
+</svg>
