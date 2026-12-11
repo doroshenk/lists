@@ -30,11 +30,11 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     built = synth(stage);
   }, 120_000);
 
-  it('lets in only people signed in through the user pool', () => {
+  it('lets in only people signed in through the user pool, and its own functions', () => {
     built.hasResourceProperties('AWS::AppSync::GraphQLApi', {
       AuthenticationType: 'AMAZON_COGNITO_USER_POOLS',
       UserPoolConfig: Match.objectLike({ DefaultAction: 'ALLOW' }),
-      AdditionalAuthenticationProviders: Match.absent(),
+      AdditionalAuthenticationProviders: [{ AuthenticationType: 'AWS_IAM' }],
     });
     built.resourceCountIs('AWS::AppSync::ApiKey', 0);
   });
@@ -68,6 +68,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Mutation', 'removeMember'],
     ['Mutation', 'leaveList'],
     ['Mutation', 'transferOwnership'],
+    ['Subscription', 'listChanged'],
   ])('answers %s.%s', (TypeName, FieldName) => {
     built.hasResourceProperties('AWS::AppSync::Resolver', { TypeName, FieldName });
     built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {
@@ -139,6 +140,41 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     );
     const table = { 'Fn::GetAtt': [expect.stringMatching(/^Table/) as unknown, 'Arn'] };
     expect(statements[0]?.Resource).toEqual([table, { 'Fn::Join': ['', [table, '/index/*']] }]);
+  });
+
+  it('lets only its own function say that a list has changed', () => {
+    built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {
+      Definition: Match.stringLikeRegexp('publishListChange\\(listId: ID!\\): ListChange @aws_iam'),
+    });
+    const allowed = Object.entries(built.findResources('AWS::IAM::Policy'))
+      .flatMap(([id, policy]) =>
+        (
+          policy as { Properties: { PolicyDocument: { Statement: Statement[] } } }
+        ).Properties.PolicyDocument.Statement.map((statement) => ({ id, ...statement })),
+      )
+      .filter(({ Action }) => JSON.stringify(Action).includes('appsync:'));
+
+    expect(allowed).toHaveLength(1);
+    expect(allowed[0]?.id).toMatch(/^Publisher/);
+    expect(allowed[0]?.Action).toBe('appsync:GraphQL');
+    expect(JSON.stringify(allowed[0]?.Resource)).toContain(
+      '/types/Mutation/fields/publishListChange',
+    );
+  });
+
+  it("gives that function each change to the table, but not the table's contents", () => {
+    built.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+      FunctionName: { Ref: Match.stringLikeRegexp('^Publisher') },
+      StartingPosition: 'LATEST',
+      // Old news is no use: the app catches up when it next loads the list.
+      MaximumRecordAgeInSeconds: 60,
+    });
+    const actions = Object.entries(built.findResources('AWS::IAM::Policy'))
+      .filter(([id]) => id.startsWith('Publisher'))
+      .map(([, policy]) => JSON.stringify(policy))
+      .join();
+    expect(actions).toContain('dynamodb:GetRecords');
+    expect(actions).not.toMatch(/dynamodb:(GetItem|Query|Scan|PutItem|UpdateItem|DeleteItem)/);
   });
 
   it('tells the function which table to use', () => {
