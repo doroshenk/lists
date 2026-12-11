@@ -157,9 +157,25 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     expect(allowed).toHaveLength(1);
     expect(allowed[0]?.id).toMatch(/^Publisher/);
     expect(allowed[0]?.Action).toBe('appsync:GraphQL');
-    expect(JSON.stringify(allowed[0]?.Resource)).toContain(
-      '/types/Mutation/fields/publishListChange',
-    );
+    const fields = JSON.stringify(allowed[0]?.Resource).match(/types\/[\w/]+/g);
+    expect(fields).toEqual([
+      'types/Mutation/fields/publishListChange',
+      'types/Mutation/fields/publishRemoval',
+    ]);
+  });
+
+  it('ends the subscription of someone who is taken off a list', () => {
+    built.hasResourceProperties('AWS::AppSync::Resolver', {
+      FieldName: 'listChanged',
+      Code: Match.stringLikeRegexp('setSubscriptionInvalidationFilter'),
+    });
+    built.hasResourceProperties('AWS::AppSync::Resolver', {
+      FieldName: 'publishRemoval',
+      Code: Match.stringLikeRegexp('invalidateSubscriptions'),
+    });
+    built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {
+      Definition: Match.stringLikeRegexp('publishRemoval\\([^)]*\\): Removal @aws_iam'),
+    });
   });
 
   it("gives that function each change to the table, but not the table's contents", () => {
