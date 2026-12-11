@@ -1,6 +1,7 @@
 import type { ListAccountAliasesCommandOutput } from '@aws-sdk/client-iam';
 import { IAMClient, ListAccountAliasesCommand } from '@aws-sdk/client-iam';
 import { App } from 'aws-cdk-lib';
+import { EmailStack } from './email-stack';
 import { GitHubDeployStack, type Stage } from './github-deploy-stack';
 
 export const REGION = 'us-east-2';
@@ -41,5 +42,6 @@ export function buildApp(
     stage,
     env: { account, region: REGION },
   });
+  new EmailStack(app, `Lists-${stage}-Email`, { stage, env: { account, region: REGION } });
   return app;
 }
