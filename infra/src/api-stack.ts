@@ -12,14 +12,24 @@ import {
 import type { IUserPool, IUserPoolClient } from 'aws-cdk-lib/aws-cognito';
 import { AttributeType, BillingMode, StreamViewType, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
-import { Architecture, Runtime, StartingPosition } from 'aws-cdk-lib/aws-lambda';
-import { DynamoEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
+import {
+  Architecture,
+  FilterCriteria,
+  FilterRule,
+  Runtime,
+  StartingPosition,
+} from 'aws-cdk-lib/aws-lambda';
+import { DynamoEventSource, SqsDlq, SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import type { IBucket } from 'aws-cdk-lib/aws-s3';
+import { Queue } from 'aws-cdk-lib/aws-sqs';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import { E2E_ROLE_NAME, authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
+import { PHOTO_PREFIXES } from './photos-stack';
+import { PushKeys } from './push-keys';
 
 const repoPath = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 
@@ -64,6 +74,12 @@ const FIELDS = [
   ['Mutation', 'removeMember'],
   ['Mutation', 'leaveList'],
   ['Mutation', 'transferOwnership'],
+  ['Mutation', 'startPhotoUpload'],
+  ['Mutation', 'setItemPhoto'],
+  ['Query', 'photoUrls'],
+  ['Query', 'pushKey'],
+  ['Mutation', 'savePushSubscription'],
+  ['Mutation', 'removePushSubscription'],
   ['Subscription', 'myListsChanged'],
 ] as const;
 
@@ -74,6 +90,8 @@ export interface ApiStackProps extends StackProps {
   stage: Stage;
   userPool: IUserPool;
   userPoolClient: IUserPoolClient;
+  /** Where photos are kept. */
+  photos: IBucket;
 }
 
 /**
@@ -83,7 +101,7 @@ export interface ApiStackProps extends StackProps {
 export class ApiStack extends Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
-    const { stage, userPool, userPoolClient } = props;
+    const { stage, userPool, userPoolClient, photos } = props;
     const isProd = stage === 'prod';
 
     // docs/data-model.md explains what is in it.
@@ -106,6 +124,41 @@ export class ApiStack extends Stack {
       sortKey: { name: 'gsi1sk', type: AttributeType.STRING },
     });
 
+    const pushKeys = new PushKeys(this, 'PushKeys', { isProd });
+
+    // Each message is something to tell people; api/src/push/messages.ts has them.
+    const pushQueue = new Queue(this, 'PushQueue', {
+      enforceSSL: true,
+      visibilityTimeout: Duration.minutes(3),
+      deadLetterQueue: {
+        maxReceiveCount: 3,
+        queue: new Queue(this, 'PushFailures', {
+          retentionPeriod: Duration.days(14),
+          enforceSSL: true,
+        }),
+      },
+    });
+    const sender = new NodejsFunction(this, 'PushSender', {
+      entry: repoPath('api/src/push/sender-handler.ts'),
+      depsLockFilePath: repoPath('pnpm-lock.yaml'),
+      runtime: Runtime.NODEJS_22_X,
+      architecture: Architecture.ARM_64,
+      memorySize: 256,
+      timeout: Duration.seconds(30),
+      bundling: { minify: true, sourceMap: true },
+      environment: { TABLE_NAME: table.tableName, SECRET_ID: pushKeys.secret.secretArn },
+    });
+    table.grant(
+      sender,
+      'dynamodb:BatchGetItem',
+      'dynamodb:BatchWriteItem',
+      'dynamodb:DeleteItem',
+      'dynamodb:GetItem',
+      'dynamodb:Query',
+    );
+    pushKeys.secret.grantRead(sender);
+    sender.addEventSource(new SqsEventSource(pushQueue, { batchSize: 1 }));
+
     const resolver = new NodejsFunction(this, 'Resolver', {
       entry: repoPath('api/src/graphql/handler.ts'),
       depsLockFilePath: repoPath('pnpm-lock.yaml'),
@@ -115,7 +168,12 @@ export class ApiStack extends Stack {
       // As long as AppSync waits. Only deleting a big list needs more than a moment.
       timeout: Duration.seconds(30),
       bundling: { minify: true, sourceMap: true },
-      environment: { TABLE_NAME: table.tableName },
+      environment: {
+        TABLE_NAME: table.tableName,
+        PHOTO_BUCKET: photos.bucketName,
+        PUSH_KEY: pushKeys.publicKey,
+        PUSH_QUEUE_URL: pushQueue.queueUrl,
+      },
     });
     table.grant(
       resolver,
@@ -127,6 +185,54 @@ export class ApiStack extends Stack {
       'dynamodb:PutItem',
       'dynamodb:Query',
       'dynamodb:UpdateItem',
+    );
+
+    pushQueue.grantSendMessages(resolver);
+    const inBucket = Object.values(PHOTO_PREFIXES).map((name) => photos.arnForObjects(`${name}*`));
+    for (const statement of [
+      { actions: ['s3:PutObject', 's3:DeleteObject'], resources: inBucket },
+      { actions: ['s3:GetObject'], resources: inBucket },
+      // Without this, S3 says "denied" when a photo is not there.
+      { actions: ['s3:ListBucket'], resources: [photos.bucketArn] },
+    ])
+      resolver.addToRolePolicy(new PolicyStatement(statement));
+
+    const cleaner = new NodejsFunction(this, 'PhotoCleaner', {
+      entry: repoPath('api/src/photos/handler.ts'),
+      depsLockFilePath: repoPath('pnpm-lock.yaml'),
+      runtime: Runtime.NODEJS_22_X,
+      architecture: Architecture.ARM_64,
+      memorySize: 256,
+      timeout: Duration.seconds(30),
+      bundling: { minify: true, sourceMap: true },
+      environment: { PHOTO_BUCKET: photos.bucketName },
+    });
+    cleaner.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['s3:DeleteObject'],
+        resources: [photos.arnForObjects(`${PHOTO_PREFIXES.photos}*`)],
+      }),
+    );
+    // Says which changes to the table it failed on, for a fortnight.
+    const failures = new Queue(this, 'PhotoCleanerFailures', {
+      retentionPeriod: Duration.days(14),
+      enforceSSL: true,
+    });
+    cleaner.addEventSource(
+      new DynamoEventSource(table, {
+        startingPosition: StartingPosition.LATEST,
+        // Only items that have, or had, a photo.
+        filters: [
+          FilterCriteria.filter({
+            dynamodb: {
+              OldImage: { fields: { M: { photo: { M: { value: { S: FilterRule.exists() } } } } } },
+            },
+          }),
+        ],
+        bisectBatchOnError: true,
+        retryAttempts: 10,
+        onFailure: new SqsDlq(failures),
+      }),
     );
 
     const api = new GraphqlApi(this, 'GraphqlApi', {

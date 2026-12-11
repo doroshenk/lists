@@ -19,7 +19,7 @@ export interface ItemValues {
   name: string;
   quantity: string;
   note: string;
-  /** Key of the item's one photo, or null once removed. */
+  /** Id of the item's one photo, or null once removed. */
   photo: string | null;
   starred: boolean;
   checked: boolean;

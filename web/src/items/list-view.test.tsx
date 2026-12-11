@@ -199,7 +199,7 @@ describe('adding', () => {
 
   it.each([
     ['TOO_MANY_ITEMS', 'Eggs was not added: the list already has 500 items to get'],
-    ['SOMETHING_WENT_WRONG_ELSEWHERE', 'Eggs could not be saved'],
+    ['NOT_ALLOWED', 'Eggs could not be saved'],
   ])('takes the item away and explains when the API refuses (%s)', async (code, text) => {
     await open([], { add: fails(code) });
     await add('Eggs');
@@ -366,7 +366,7 @@ describe('deleting', () => {
   });
 
   it('puts it back when the API refuses', async () => {
-    await open([fakeItem('Eggs')], { remove: fails('REFUSED') });
+    await open([fakeItem('Eggs')], { remove: fails('NOT_ALLOWED') });
     await userEvent.click(screen.getByRole('button', { name: 'Delete Eggs' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Eggs could not be deleted');
@@ -423,7 +423,7 @@ describe('clearing checked items', () => {
   });
 
   it('explains when it fails', async () => {
-    await open(checked(), { clearChecked: fails('REFUSED') });
+    await open(checked(), { clearChecked: fails('NOT_ALLOWED') });
     await clear();
     await confirm();
 
@@ -438,7 +438,7 @@ describe('clearing checked items', () => {
     const clearChecked = vi
       .fn<ItemsClient['clearChecked']>()
       .mockImplementationOnce((_, ids) => Promise.resolve(ids))
-      .mockRejectedValueOnce(new ApiProblem('REFUSED'));
+      .mockRejectedValueOnce(new ApiProblem('NOT_ALLOWED'));
     await open(many, { clearChecked });
     await clear();
     await confirm();

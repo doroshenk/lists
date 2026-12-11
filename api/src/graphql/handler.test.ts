@@ -1,6 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from './db';
 import { FakeDb } from './fake-db';
-import { makeHandler } from './handler';
+import { FakePhotos } from './fake-photos';
+import { makeHandler as makeRealHandler, type Backend } from './handler';
+import type { PhotoUpload } from './item-photo';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -15,6 +18,13 @@ const request = (parentTypeName: string, fieldName: string, args: object = {}, s
   arguments: args,
   identity: { sub },
 });
+
+const tell = vi.fn<Backend['tell']>();
+beforeEach(() => {
+  tell.mockReset().mockResolvedValue();
+});
+const makeHandler = (db: Db, photos = new FakePhotos()) =>
+  makeRealHandler(db, { photos, pushKey: 'the-public-key', tell });
 
 describe('GraphQL handler', () => {
   it('answers me for the signed-in person', async () => {
@@ -107,6 +117,89 @@ describe('GraphQL handler', () => {
     });
     expect(await send('removeMember', { listId, memberId: 'u3' }, 'u2')).toBe('u3');
     expect(await send('leaveList', { listId }, 'u1')).toBe(listId);
+  });
+
+  it('puts photos on items', async () => {
+    const photos = new FakePhotos();
+    const handler = makeHandler(new FakeDb(), photos);
+    const listId = '00000000-0000-4000-8000-000000000001';
+    const itemId = '00000000-0000-4000-8000-000000000002';
+    const at = 1;
+    await handler(request('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' }));
+    await handler(request('Mutation', 'addItem', { listId, id: itemId, name: 'Milk', at }));
+
+    const { id, fields } = (await handler(
+      request('Mutation', 'startPhotoUpload', { listId }),
+    )) as PhotoUpload;
+    photos.names.add(fields[0]?.value ?? '');
+    expect(
+      await handler(request('Mutation', 'setItemPhoto', { listId, itemId, photoId: id, at })),
+    ).toMatchObject({ photo: { value: id } });
+    expect(await handler(request('Query', 'photoUrls', { listId }))).toMatchObject([
+      { itemId, photoId: id },
+    ]);
+    expect(
+      await handler(request('Mutation', 'setItemPhoto', { listId, itemId, at: 2 })),
+    ).toMatchObject({ photo: { value: null } });
+  });
+
+  describe('push notifications', () => {
+    const listId = '00000000-0000-4000-8000-000000000001';
+    const id = '00000000-0000-4000-8000-000000000002';
+    const addItem = request('Mutation', 'addItem', { listId, id, name: 'Milk', at: 1 });
+    const open = async (db = new FakeDb()) => {
+      const handler = makeHandler(db);
+      await handler(request('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' }));
+      return handler;
+    };
+
+    it('are asked for when someone joins a list', async () => {
+      const handler = await open();
+      const { token } = (await handler(request('Mutation', 'createInvite', { listId }))) as {
+        token: string;
+      };
+      expect(tell).not.toHaveBeenCalled();
+      await handler(request('Mutation', 'acceptInvite', { token }, 'u2'));
+
+      expect(tell).toHaveBeenCalledExactlyOnceWith({ kind: 'joined', listId, userId: 'u2' });
+    });
+
+    it('are asked for after five quiet minutes when an item is added, once', async () => {
+      const handler = await open();
+      await handler(addItem);
+      await handler(addItem);
+
+      expect(tell).toHaveBeenCalledExactlyOnceWith(
+        { kind: 'added', listId, at: expect.any(Number) as number },
+        300,
+      );
+    });
+
+    it('do not stop anything if they cannot be asked for', async () => {
+      const log = vi.spyOn(console, 'error').mockReturnValue();
+      const db = new FakeDb();
+      const handler = await open(db);
+      tell.mockRejectedValue(new Error('SQS is down'));
+
+      expect(await handler(addItem)).toMatchObject({ id });
+      expect(log).toHaveBeenCalled();
+      // Otherwise people would not hear about those added just before, either.
+      expect(db.keys().filter((key) => key.endsWith('ADDS'))).toEqual([]);
+    });
+  });
+
+  it('lets phones ask for push notifications, and stop', async () => {
+    const db = new FakeDb();
+    const handler = makeHandler(db);
+    const endpoint = 'https://web.push.apple.com/abc';
+    const p256dh = Buffer.alloc(65).toString('base64url');
+    const auth = Buffer.alloc(16).toString('base64url');
+
+    expect(await handler(request('Query', 'pushKey'))).toBe('the-public-key');
+    await handler(request('Mutation', 'savePushSubscription', { endpoint, p256dh, auth }));
+    expect(db.rows.size).toBe(2);
+    await handler(request('Mutation', 'removePushSubscription', { endpoint }));
+    expect(db.rows.size).toBe(0);
   });
 
   it("lets people hear about changes to their own lists, and nobody else's", async () => {

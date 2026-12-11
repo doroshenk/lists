@@ -5,6 +5,10 @@ type Query {
   lists: [List!]!
   "Everything on a list, in no particular order. Fails with LIST_NOT_FOUND."
   items(listId: ID!): [Item!]!
+  "The public key that push notifications are signed with, for a phone to ask for them with."
+  pushKey: String!
+  "Links to every photo on a list, which work for 15 minutes. Fails with LIST_NOT_FOUND."
+  photoUrls(listId: ID!): [PhotoUrl!]!
   "A list's invites that nobody has answered yet, oldest first. Fails with LIST_NOT_FOUND."
   invites(listId: ID!): [Invite!]!
   """
@@ -45,6 +49,25 @@ type Mutation {
   editItem(listId: ID!, itemId: ID!, changes: ItemChanges!, at: Float!): Item!
   "Gives back the id, even if the item had already gone."
   deleteItem(listId: ID!, itemId: ID!): ID!
+  """
+  Lets the signed-in person upload one photo, a JPEG of 2 MB at most, in the next five minutes. It
+  is on no item until setItemPhoto. Fails with TOO_MANY_UPLOADS after 30 in an hour, or
+  LIST_NOT_FOUND.
+  """
+  startPhotoUpload(listId: ID!): PhotoUpload!
+  """
+  Puts a photo the signed-in person has uploaded on an item, or with no photoId takes its photo
+  off. The photo that was there is deleted. `at` is when, as for editItem. Fails with
+  PHOTO_NOT_FOUND if it was not uploaded, ITEM_DELETED, TIME_INVALID or LIST_NOT_FOUND.
+  """
+  setItemPhoto(listId: ID!, itemId: ID!, photoId: ID, at: Float!): Item!
+  """
+  Sends the signed-in person's push notifications to this phone, which its browser has described.
+  They stop going to anyone else who was signed in on it. Fails with PUSH_INVALID.
+  """
+  savePushSubscription(endpoint: String!, p256dh: String!, auth: String!): Boolean!
+  "Stops sending them to this phone. It is fine if none were being sent."
+  removePushSubscription(endpoint: String!): Boolean!
   """
   Deletes those of these items, 500 at most, that are still checked off. Gives back the ids of
   those now gone. Fails with TOO_MANY_ITEMS or LIST_NOT_FOUND.
@@ -160,6 +183,7 @@ type Item {
   note: TextField
   starred: FlagField
   checked: FlagField
+  photo: PhotoField
   "Null for a former member."
   addedByName: String
   "Null if it is not checked off, or for a former member."
@@ -174,6 +198,30 @@ type TextField {
 type FlagField {
   value: Boolean!
   stamp: Stamp!
+}
+
+type PhotoField {
+  "The photo's id. Null if it was taken off."
+  value: ID
+  stamp: Stamp!
+}
+
+"Send the photo to the url as a form: these fields, then the photo itself as `file`."
+type PhotoUpload {
+  id: ID!
+  url: String!
+  fields: [FormField!]!
+}
+
+type PhotoUrl {
+  itemId: ID!
+  photoId: ID!
+  url: String!
+}
+
+type FormField {
+  name: String!
+  value: String!
 }
 
 type Invite {

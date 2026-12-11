@@ -239,17 +239,32 @@ describe('a change the API refuses', () => {
     expect(refused).toEqual([]);
   });
 
-  it('is given up on when the API goes wrong every time', async () => {
+  it('is kept and tried again however often the API goes wrong', async () => {
     const { client } = await start({ edit: vi.fn(fails('SOMETHING_WENT_WRONG')) });
     await sync.change(edit);
     for (let i = 0; i < 10; i += 1) await later(60_000);
 
-    expect(client.edit).toHaveBeenCalledTimes(5);
-    expect(refused.map(({ code }) => code)).toEqual(['SOMETHING_WENT_WRONG']);
+    expect(vi.mocked(client.edit).mock.calls.length).toBeGreaterThan(5);
+    expect(refused).toEqual([]);
+    expect(await waiting()).toEqual(['edit']);
+  });
+
+  it.each([
+    'NOT_ALLOWED',
+    'ITEM_ID_INVALID',
+    'TIME_INVALID',
+    'ITEM_NAME_TOO_LONG',
+    'NOTE_REQUIRED',
+  ])('is dropped when the API refuses it for good (%s)', async (code) => {
+    await start({ edit: fails(code) });
+    await sync.change(edit);
+    await later(60_000);
+
+    expect(refused.map((refusal) => refusal.code)).toEqual([code]);
     expect(await waiting()).toEqual([]);
   });
 
-  it.each(['UNKNOWN', 'Execution timed out.'])(
+  it.each(['UNKNOWN', 'Execution timed out.', 'NOT_SIGNED_IN', 'A_CODE_FROM_A_NEWER_API'])(
     'is kept when that says nothing about the change (%s)',
     async (code) => {
       await start({ edit: fails(code) });
