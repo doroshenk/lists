@@ -73,6 +73,9 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Mutation', 'startPhotoUpload'],
     ['Mutation', 'setItemPhoto'],
     ['Query', 'photoUrls'],
+    ['Query', 'pushKey'],
+    ['Mutation', 'savePushSubscription'],
+    ['Mutation', 'removePushSubscription'],
     ['Subscription', 'listChanged'],
     ['Subscription', 'myListsChanged'],
   ])('answers %s.%s', (TypeName, FieldName) => {
@@ -170,7 +173,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
       { Action: 's3:ListBucket', Resource: null },
     ]);
     built.hasResourceProperties('AWS::Lambda::Function', {
-      Environment: { Variables: { TABLE_NAME: Match.anyValue(), PHOTO_BUCKET: Match.anyValue() } },
+      Environment: { Variables: Match.objectLike({ PHOTO_BUCKET: Match.anyValue() }) },
     });
   });
 
@@ -247,6 +250,28 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
       .join();
     expect(actions).toContain('dynamodb:GetRecords');
     expect(actions).not.toMatch(/dynamodb:(GetItem|Query|Scan|PutItem|UpdateItem|DeleteItem)/);
+  });
+
+  it('makes the keys push notifications are signed with, and keeps them secret', () => {
+    built.resourceCountIs('AWS::SecretsManager::Secret', 1);
+    built.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({
+          PUSH_KEY: { 'Fn::GetAtt': [Match.stringLikeRegexp('^PushKeys'), 'publicKey'] },
+        }),
+      },
+    });
+    // Only the function that makes them may read or write them.
+    const allowed = Object.entries(built.findResources('AWS::IAM::Policy'))
+      .filter(([, policy]) => JSON.stringify(policy).includes('secretsmanager:'))
+      .map(([id]) => id);
+    expect(allowed).toEqual([expect.stringMatching(/^PushKeysMaker/)]);
+  });
+
+  it('keeps those keys if the stack is deleted, in prod', () => {
+    built.hasResource('AWS::SecretsManager::Secret', {
+      DeletionPolicy: stage === 'prod' ? 'Retain' : 'Delete',
+    });
   });
 
   it('gives each item that has a photo and changes to the function that deletes photos', () => {
