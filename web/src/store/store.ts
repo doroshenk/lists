@@ -20,26 +20,44 @@ export interface PendingPhoto {
   photo: Blob;
 }
 
+/** What the API made of a change: an item as it is now, or some that are gone. */
+export interface Answer {
+  saved?: Item;
+  gone?: string[];
+}
+
+export interface OpenList {
+  list: List;
+  /** Undefined if they have never loaded. */
+  items: Item[] | undefined;
+  /** Those to this list, oldest first. */
+  changes: QueuedChange[];
+}
+
 /** What is kept on this phone for one person, so the app works with no signal. */
 export interface Store {
   /** In the order they were saved. */
   lists: () => Promise<List[]>;
-  /** Replaces every list. Everything to do with one that is gone goes too. */
-  saveLists: (lists: List[]) => Promise<void>;
+  /**
+   * Replaces these lists, by default all of them. Everything to do with one that is gone goes too.
+   */
+  saveLists: (lists: List[], before?: string[]) => Promise<void>;
   saveList: (list: List) => Promise<void>;
   /** Drops a list, and everything to do with it. */
   forgetList: (listId: string) => Promise<void>;
 
   items: (listId: string) => Promise<Item[]>;
-  /** Replaces everything on a list. */
+  /** Replaces everything on a list, if the list is here. */
   saveItems: (listId: string, items: Item[]) => Promise<void>;
-  saveItem: (listId: string, item: Item) => Promise<void>;
-  forgetItems: (listId: string, itemIds: string[]) => Promise<void>;
+
+  /** A list and everything to do with it, all read at one moment. */
+  open: (listId: string) => Promise<OpenList | undefined>;
 
   /** Changes the API has not heard about, oldest first. */
   changes: () => Promise<QueuedChange[]>;
   queue: (change: Change) => Promise<void>;
-  sent: (seq: number) => Promise<void>;
+  /** Drops a change, and keeps what the API made of it. */
+  sent: (seq: number, answer?: Answer) => Promise<void>;
 
   photos: () => Promise<PendingPhoto[]>;
   savePhoto: (photo: PendingPhoto) => Promise<void>;
@@ -53,7 +71,7 @@ export interface Store {
 }
 
 class Tables extends Dexie {
-  lists!: EntityTable<Omit<List, 'members'> & { position: number }, 'id'>;
+  lists!: EntityTable<Omit<List, 'members'> & { position: number; hasItems: boolean }, 'id'>;
   members!: Table<Member & { listId: string; position: number }, [string, string]>;
   items!: Table<Item & { listId: string }, [string, string]>;
   // TypeScript loses track of a union's parts here, so `changes` puts them back.
@@ -82,7 +100,8 @@ export function openStore(userId: string): Store {
     db.transaction('rw', db.tables, work);
 
   const putList = async ({ members, ...list }: List, position: number) => {
-    await db.lists.put({ ...list, position });
+    const hasItems = (await db.lists.get(list.id))?.hasItems ?? false;
+    await db.lists.put({ ...list, position, hasItems });
     await db.members.where({ listId: list.id }).delete();
     await db.members.bulkPut(
       members.map((member, i) => ({ ...member, listId: list.id, position: i })),
@@ -94,25 +113,31 @@ export function openStore(userId: string): Store {
       await table.where({ listId }).delete();
   };
 
-  return {
-    async lists() {
-      const [lists, members] = await Promise.all([
-        db.lists.orderBy('position').toArray(),
-        db.members.toArray(),
-      ]);
-      members.sort((a, b) => a.position - b.position);
-      return lists.map((list) => ({
-        ...without(list, 'position'),
-        members: members
-          .filter(({ listId }) => listId === list.id)
-          .map((member) => without(member, 'listId', 'position')),
-      }));
-    },
+  const readLists = async (): Promise<List[]> => {
+    const [lists, members] = await Promise.all([
+      db.lists.orderBy('position').toArray(),
+      db.members.toArray(),
+    ]);
+    members.sort((a, b) => a.position - b.position);
+    return lists.map((list) => ({
+      ...without(list, 'position', 'hasItems'),
+      members: members
+        .filter(({ listId }) => listId === list.id)
+        .map((member) => without(member, 'listId', 'position')),
+    }));
+  };
+  const readItems = async (listId: string): Promise<Item[]> => {
+    const rows = await db.items.where({ listId }).toArray();
+    return rows.map((row) => without(row, 'listId'));
+  };
 
-    saveLists: (lists) =>
+  return {
+    lists: readLists,
+
+    saveLists: (lists, before) =>
       together(async () => {
         const kept = new Set(lists.map(({ id }) => id));
-        for (const id of await db.lists.toCollection().primaryKeys())
+        for (const id of before ?? (await db.lists.toCollection().primaryKeys()))
           if (!kept.has(id)) await dropList(id);
         for (const [position, list] of lists.entries()) await putList(list, position);
       }),
@@ -126,33 +151,48 @@ export function openStore(userId: string): Store {
 
     forgetList: (listId) => together(() => dropList(listId)),
 
-    async items(listId) {
-      const rows = await db.items.where({ listId }).toArray();
-      return rows.map((row) => without(row, 'listId'));
-    },
+    items: readItems,
 
     saveItems: (listId, items) =>
       together(async () => {
+        const list = await db.lists.get(listId);
+        if (!list) return;
+        await db.lists.put({ ...list, hasItems: true });
         await db.items.where({ listId }).delete();
         await db.items.bulkPut(items.map((item) => ({ ...item, listId })));
       }),
 
-    async saveItem(listId, item) {
-      await db.items.put({ ...item, listId });
-    },
-
-    forgetItems: (listId, itemIds) =>
-      db.items.bulkDelete(itemIds.map((id): [string, string] => [listId, id])),
+    open: (listId) =>
+      db.transaction('r', db.tables, async () => {
+        const row = await db.lists.get(listId);
+        const list = (await readLists()).find(({ id }) => id === listId);
+        if (!row || !list) return undefined;
+        const changes = await db.outbox.where({ listId }).sortBy('seq');
+        return {
+          list,
+          items: row.hasItems ? await readItems(listId) : undefined,
+          changes: changes as QueuedChange[],
+        };
+      }),
 
     async changes() {
       return (await db.outbox.orderBy('seq').toArray()) as QueuedChange[];
     },
 
     async queue(change) {
-      await db.outbox.add(change);
+      // A copy, because Dexie writes the new number on what it is given.
+      await db.outbox.add({ ...change });
     },
 
-    sent: (seq) => db.outbox.delete(seq),
+    sent: (seq, { saved, gone = [] } = {}) =>
+      together(async () => {
+        const change = await db.outbox.get(seq);
+        if (!change) return;
+        const { listId } = change;
+        await db.outbox.delete(seq);
+        await db.items.bulkDelete(gone.map((id): [string, string] => [listId, id]));
+        if (saved) await db.items.put({ ...saved, listId });
+      }),
 
     photos: () => db.photos.toArray(),
 
