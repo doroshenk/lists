@@ -1,0 +1,73 @@
+# Data model
+
+Everything is kept in one DynamoDB table, `Lists-<stage>-Api`'s `Table`. The keys are built in
+`api/src/graphql/keys.ts`, and the table is defined in `infra/src/api-stack.ts`.
+
+A table is grouped by its partition key, `pk`, and sorted within a group by `sk`. One query reads
+one group, or a run of neighbours within it, so things that are read together share a `pk`.
+
+## Rows
+
+| Row | `pk` | `sk` | `gsi1pk` | `gsi1sk` | Holds | Expires |
+| --- | --- | --- | --- | --- | --- | --- |
+| Profile | `USER#<user>` | `PROFILE` | | | `displayName`, `listCount` | |
+| Phone for push | `USER#<user>` | `PUSH#<phone>` | | | push subscription | |
+| Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
+| List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `memberCount`, `activeCount`, `starredCount` | |
+| Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
+| Item | `LIST#<list>` | `ITEM#<item>` | | | `created`, `fields`, `deleted`, `checkedBy` | see below |
+| Invite | `INVITE#<token hash>` | `INVITE` | `LIST#<list>` | `INVITE#<token hash>` | `sentBy`, `createdAt` | 7 days |
+
+- `<user>` is the person's Cognito id (`sub`). `<list>` and `<item>` are random ids. The app makes
+  item ids itself, so it can add items with no signal.
+- An item's `created` and `fields` are `ItemState` from `shared/src/merge.ts`: each field keeps
+  when it was last changed and by whom.
+- Nobody's email is in the table.
+
+## The index
+
+`gsi1` is the table looked up the other way round. Only member and invite rows are in it. It is
+updated a moment after the table, so it is used only for finding things. Whether someone may do
+something is always checked against the table itself.
+
+## Expiry
+
+DynamoDB deletes a row some time after the moment in `expiresAt` (seconds since 1970), usually
+within two days. Until it does, reads must treat an expired invite as gone; a checked item may
+stay visible (docs/plan.md accepts this).
+
+- **Checked items:** 48 hours after being checked off. Unchecking removes `expiresAt`.
+- **Deleted items:** the row stays for 30 days, holding only its id, `created` and `deleted`, so
+  that a phone that was offline cannot bring the item back.
+
+## Stream
+
+The stream carries each row as it was and as it became. LST-080 uses it to delete the photo of an
+item that has gone.
+
+## What is read and written, and how
+
+| To do this | Do this |
+| --- | --- |
+| Check someone's role on a list | Get the member row, strongly consistent. Every list operation does this first |
+| Show My Lists | Query `gsi1` for `USER#<user>`; then for each list (50 at most) query `sk` from `MEMBER#` to `META`, which reads the members and the list together; then batch get the members' profiles |
+| Show a list | Query `LIST#<list>` |
+| Open an invite link | Get the invite by the hash of its token |
+| Show a list's pending invites | Query `gsi1` for `LIST#<list>`, `sk` beginning `INVITE#` |
+| Find someone's invites, when deleting their account | As above, for each list they are on, keeping the ones they sent |
+| Name who added an item | Get their profile. If there is none, they are a "Former member" |
+| Delete a list | Delete its `META` row first, which stops new items, members and invites; then query and delete everything in `LIST#<list>`, and its invites |
+
+## Limits
+
+Counts are kept on the rows themselves, and changed in the same transaction as what they count,
+on condition that the limit is not passed. Two people adding at once cannot get past one.
+
+| Limit | Count |
+| --- | --- |
+| 50 lists per person | `listCount` on the profile |
+| 20 members per list | `memberCount` on the list |
+| 500 active items per list | `activeCount` on the list. Checked items do not count, so expiry never changes it |
+| 30 photo uploads per hour | `count` on that hour's row |
+
+`starredCount` is the active items that are starred, for My Lists.
