@@ -244,11 +244,36 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
         }),
       },
     });
-    // Only the function that makes them may read or write them.
+    // Only the function that makes them, and the one that signs with them, may read them.
     const allowed = Object.entries(built.findResources('AWS::IAM::Policy'))
       .filter(([, policy]) => JSON.stringify(policy).includes('secretsmanager:'))
       .map(([id]) => id);
-    expect(allowed).toEqual([expect.stringMatching(/^PushKeysMaker/)]);
+    expect(allowed).toEqual([
+      expect.stringMatching(/^PushKeysMaker/),
+      expect.stringMatching(/^PushSender/),
+    ]);
+  });
+
+  it('sends push notifications apart from the API, and keeps note of any it could not', () => {
+    built.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+      FunctionName: { Ref: Match.stringLikeRegexp('^PushSender') },
+      EventSourceArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^PushQueue'), 'Arn'] },
+      BatchSize: 1,
+    });
+    built.hasResourceProperties('AWS::SQS::Queue', {
+      RedrivePolicy: {
+        deadLetterTargetArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^PushFailures'), 'Arn'] },
+        maxReceiveCount: 3,
+      },
+    });
+    built.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({
+          PUSH_KEY: Match.anyValue(),
+          PUSH_QUEUE_URL: { Ref: Match.stringLikeRegexp('^PushQueue') },
+        }),
+      },
+    });
   });
 
   it('keeps those keys if the stack is deleted, in prod', () => {
