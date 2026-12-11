@@ -370,6 +370,14 @@ describe('problems', () => {
     ).rejects.toMatchObject({ kind: 'expired' });
   });
 
+  it('reports asking for too many codes, which the pre-authentication trigger refuses', async () => {
+    amplify.signIn.mockRejectedValue(
+      named('UserLambdaValidationException', 'PreAuthentication failed with error TOO_MANY_CODES.'),
+    );
+
+    await expect(create().sendCode('a@example.com')).rejects.toMatchObject({ kind: 'too-many' });
+  });
+
   it('reports a failed start of Google sign-in', async () => {
     amplify.signInWithRedirect.mockRejectedValue(named('NetworkError'));
 
