@@ -19,6 +19,8 @@ const itemNames = async (listId = L1) =>
   (await store.items(listId)).map(({ name }) => name?.value).sort();
 const add = (listId: string, itemId: string) =>
   store.queue({ kind: 'add', listId, itemId, name: 'Eggs', at: 1 });
+const queued = async () =>
+  (await store.changes()).map((change) => ('itemId' in change ? change.itemId : ''));
 const photo = (listId: string, itemId: string) => ({ itemId, listId, photo: new Blob(['photo']) });
 
 describe('lists', () => {
@@ -110,7 +112,7 @@ describe('changes waiting to be sent', () => {
   it('stay in the order they were made', async () => {
     for (const id of ['a', 'b', 'c']) await add(L1, id);
 
-    expect((await store.changes()).map(({ itemId }) => itemId)).toEqual(['a', 'b', 'c']);
+    expect(await queued()).toEqual(['a', 'b', 'c']);
   });
 
   it('are done with one at a time', async () => {
@@ -118,7 +120,7 @@ describe('changes waiting to be sent', () => {
     const [first] = await store.changes();
     await store.sent(first?.seq ?? 0);
 
-    expect((await store.changes()).map(({ itemId }) => itemId)).toEqual(['b']);
+    expect(await queued()).toEqual(['b']);
   });
 
   it('never share a number, even after the last one is sent', async () => {
