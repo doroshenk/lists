@@ -11,13 +11,18 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Row | `pk` | `sk` | `gsi1pk` | `gsi1sk` | Holds | Expires |
 | --- | --- | --- | --- | --- | --- | --- |
 | Profile | `USER#<user>` | `PROFILE` | | | `displayName`, `listCount` | |
-| Phone for push | `USER#<user>` | `PUSH#<phone>` | | | push subscription | |
+| Phone for push | `USER#<user>` | `PUSH#<phone>` | `PUSH#<phone>` | `USER#<user>` | `endpoint`, `p256dh`, `auth`, `savedAt` | |
+| Who is signed in on a phone | `PHONE#<phone>` | `OWNER` | | | `userId` | |
 | Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
 | List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
 | Item | `LIST#<list>` | `ITEM#<item>` | | | `created`, `fields`, `deleted`, `version` | see below |
+| Items added that people have not been told about | `LIST#<list>` | `ADDS` | | | `lastAt`, and a count for each person, `by#<user>` | after a day |
 | Invite | `INVITE#<token hash>` | `INVITE` | `LIST#<list>` | `INVITE#<token hash>` | `sentBy`, `createdAt` | 7 days |
 
+- `<phone>` is the hash of the address push notifications are sent to. Whoever signs in on a phone
+  takes it over from anyone who did not sign out of it. The owner row says who that was at once;
+  the index, a moment behind, also finds phones saved before there were owner rows.
 - `<user>` is the person's Cognito id (`sub`). `<list>` and `<item>` are random ids. The app makes
   them itself, so it can add things with no signal, and send them again if no answer came.
 - An item's `created` and `fields` are `ItemState` from `shared/src/merge.ts`: each field keeps
@@ -27,7 +32,7 @@ one group, or a run of neighbours within it, so things that are read together sh
 
 ## The index
 
-`gsi1` is the table looked up the other way round. Only member and invite rows are in it. It is
+`gsi1` is the table looked up the other way round. Only member, invite and push rows are in it. It is
 updated a moment after the table, so it is used only for finding things. Whether someone may do
 something is always checked against the table itself.
 
@@ -53,8 +58,8 @@ An expired item leaves nothing behind, so the server tells adding and changing a
 ## Stream
 
 The stream carries each row as it was and as it became. `api/src/live` uses it to tell
-whoever has a list open that it has changed. LST-080 uses it to delete the photo of an item that
-has gone.
+whoever has a list open that it has changed, and `api/src/photos` to delete each photo that its
+item no longer has.
 
 ## What is read and written, and how
 

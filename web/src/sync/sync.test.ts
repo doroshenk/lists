@@ -239,17 +239,32 @@ describe('a change the API refuses', () => {
     expect(refused).toEqual([]);
   });
 
-  it('is given up on when the API goes wrong every time', async () => {
+  it('is kept and tried again however often the API goes wrong', async () => {
     const { client } = await start({ edit: vi.fn(fails('SOMETHING_WENT_WRONG')) });
     await sync.change(edit);
     for (let i = 0; i < 10; i += 1) await later(60_000);
 
-    expect(client.edit).toHaveBeenCalledTimes(5);
-    expect(refused.map(({ code }) => code)).toEqual(['SOMETHING_WENT_WRONG']);
+    expect(vi.mocked(client.edit).mock.calls.length).toBeGreaterThan(5);
+    expect(refused).toEqual([]);
+    expect(await waiting()).toEqual(['edit']);
+  });
+
+  it.each([
+    'NOT_ALLOWED',
+    'ITEM_ID_INVALID',
+    'TIME_INVALID',
+    'ITEM_NAME_TOO_LONG',
+    'NOTE_REQUIRED',
+  ])('is dropped when the API refuses it for good (%s)', async (code) => {
+    await start({ edit: fails(code) });
+    await sync.change(edit);
+    await later(60_000);
+
+    expect(refused.map((refusal) => refusal.code)).toEqual([code]);
     expect(await waiting()).toEqual([]);
   });
 
-  it.each(['UNKNOWN', 'Execution timed out.'])(
+  it.each(['UNKNOWN', 'Execution timed out.', 'NOT_SIGNED_IN', 'A_CODE_FROM_A_NEWER_API'])(
     'is kept when that says nothing about the change (%s)',
     async (code) => {
       await start({ edit: fails(code) });
@@ -386,6 +401,17 @@ describe('being back after a while', () => {
     expect(await names('costco')).toEqual(['Eggs']);
     expect(load).toHaveBeenCalledTimes(2);
     expect(lists.load).toHaveBeenCalledOnce();
+  });
+
+  it('brings the others up to date even if one keeps failing', async () => {
+    const load = vi.fn<ItemsClient['load']>((id) =>
+      id === L1 ? fails('SOMETHING_WENT_WRONG')() : Promise.resolve([EGGS]),
+    );
+    await start({ load }, { load: vi.fn(() => Promise.resolve([GROCERIES, COSTCO])) });
+    sync.wake();
+    for (let i = 0; i < 5; i += 1) await later(60_000);
+
+    expect(await names('costco')).toEqual(['Eggs']);
   });
 
   it('takes away lists and items that have gone, and changes to them', async () => {

@@ -46,8 +46,6 @@ const FIRST_WAIT = 5_000;
 const LONGEST_WAIT = 60_000;
 /** How long the API has to answer. Everything is safe to send again. */
 const PATIENCE = 30_000;
-/** How often the API may go wrong with one change, so it cannot hold up the rest forever. */
-const MOST_TRIES = 5;
 
 /**
  * Everything happens in one loop: changes made here are sent in order, then what was asked for is
@@ -71,8 +69,6 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
   let stopped = false;
   let failures = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  /** The change being tried, and how often the API has gone wrong with it. */
-  let trying = { seq: 0, tries: 0 };
 
   const become = (next: SyncStatus) => {
     if (status === next) return;
@@ -120,7 +116,13 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
     const here = new Set((await store.lists()).map(({ id }) => id));
     const [next] = listIds.size > 0 || askedAgain ? [] : backlog;
     for (const id of next === undefined ? listIds : [next]) {
-      if (here.has(id)) await loadItems(id);
+      try {
+        if (here.has(id)) await loadItems(id);
+      } catch (error) {
+        // To the back of the backlog, so that one list failing cannot hold up the others.
+        if (backlog.delete(id)) backlog.add(id);
+        throw error;
+      }
       backlog.delete(id);
     }
   };
@@ -161,10 +163,7 @@ export function createSync({ store, lists, items }: SyncOptions): Sync {
       await store.forgetList(change.listId);
       return;
     }
-    if (code === 'SOMETHING_WENT_WRONG') {
-      trying = { seq: change.seq, tries: trying.seq === change.seq ? trying.tries + 1 : 1 };
-      if (trying.tries < MOST_TRIES) throw error;
-    } else if (!isRefusal(code)) throw error;
+    if (!isRefusal(code)) throw error;
 
     if (change.kind === 'add')
       for (const later of await store.changes())
@@ -260,6 +259,18 @@ async function answerTo<T>(request: Promise<T>): Promise<T> {
 
 const codeOf = (error: unknown): string => (error instanceof ApiProblem ? error.code : 'UNKNOWN');
 
-/** Whether a problem is the API's answer, rather than a sign that it never gave one. */
+/**
+ * Whether the API refused the change for good. Anything else, such as no answer, a lapsed sign-in,
+ * the API going wrong or a code this app does not know, keeps the change to try again, however long
+ * that lasts: dropping it would lose someone's work, and the alarms say when the API keeps failing.
+ */
+const REFUSALS = new Set([
+  'LIST_NOT_FOUND',
+  'ITEM_DELETED',
+  'ITEM_ID_INVALID',
+  'NOT_ALLOWED',
+  'TIME_INVALID',
+  'TOO_MANY_ITEMS',
+]);
 const isRefusal = (code: string): boolean =>
-  /^[A-Z_]+$/.test(code) && code !== 'OFFLINE' && code !== 'UNKNOWN';
+  REFUSALS.has(code) || /^[A-Z_]+_(REQUIRED|TOO_LONG)$/.test(code);

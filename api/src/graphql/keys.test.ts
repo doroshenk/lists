@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { byUser, inviteKey, itemKey, listInvites, listKey, memberKey, profileKey } from './keys';
+import {
+  byUser,
+  inviteKey,
+  itemKey,
+  listInvites,
+  listKey,
+  memberKey,
+  profileKey,
+  uploadsKey,
+} from './keys';
 
 describe('table keys', () => {
   it('match docs/data-model.md', () => {
@@ -38,6 +47,7 @@ describe('table keys', () => {
       () => inviteKey(id),
       () => byUser(id, 'l1'),
       () => listInvites(id, 'h1'),
+      () => uploadsKey(id, 1),
     ])
       expect(make).toThrow('id');
   });
