@@ -24,7 +24,6 @@ export interface PendingPhoto {
 export interface Store {
   /** In the order they were saved. */
   lists: () => Promise<List[]>;
-  /** Replaces every list. Everything to do with one that is gone goes too. */
   /**
    * Keeps the lists the API has, in its order, and drops the rest with everything to do with them:
    * changes to a list the person is no longer on would only be refused. Lists are made through the
