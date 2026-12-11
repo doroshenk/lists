@@ -198,6 +198,15 @@ describe('deleting the list', () => {
     expect(screen.getByRole('button', { name: 'Delete list' })).toBeEnabled();
   });
 
+  it('asks about the list by its new name', async () => {
+    await open();
+    await rename('Party');
+    await screen.findByText('Saved');
+    await press('Delete list');
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('Delete Party?');
+  });
+
   it('is not for members who do not own it', async () => {
     await withList({ role: 'member' });
 
