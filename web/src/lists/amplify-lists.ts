@@ -33,4 +33,32 @@ export const amplifyLists: ListsClient = {
     );
     return createList;
   },
+
+  async rename(listId, name) {
+    const { renameList } = await graphql<{ renameList: List }>(
+      `
+        mutation RenameList($listId: ID!, $name: String!) {
+          renameList(listId: $listId, name: $name) { ${LIST_FIELDS} }
+        }
+      `,
+      { listId, name },
+    );
+    return renameList;
+  },
+
+  async setIcon(listId, icon) {
+    const { setListIcon } = await graphql<{ setListIcon: List }>(
+      `
+        mutation SetListIcon($listId: ID!, $icon: String!) {
+          setListIcon(listId: $listId, icon: $icon) { ${LIST_FIELDS} }
+        }
+      `,
+      { listId, icon },
+    );
+    return setListIcon;
+  },
+
+  async remove(listId) {
+    await graphql('mutation DeleteList($listId: ID!) { deleteList(listId: $listId) }', { listId });
+  },
 };

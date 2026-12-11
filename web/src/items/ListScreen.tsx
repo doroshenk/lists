@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useProfile } from '../first-run/profile-context';
 import { Avatars } from '../lists/Avatars';
 import type { ListsClient } from '../lists/lists';
@@ -106,6 +106,23 @@ function OpenList({ listId, lists, items: client }: ListScreenProps & { listId: 
         title={loaded.is === 'ready' ? loaded.list.name : 'List'}
         backTo="/"
         backLabel="Back to My Lists"
+        action={
+          loaded.is === 'ready' && (
+            <Link to={`${listPath}/settings`} aria-label="List settings">
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <circle cx="5" cy="12" r="2" />
+                <circle cx="12" cy="12" r="2" />
+                <circle cx="19" cy="12" r="2" />
+              </svg>
+            </Link>
+          )
+        }
       >
         {loaded.is === 'ready' && <Avatars members={loaded.list.members} />}
       </TopBar>
