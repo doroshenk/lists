@@ -54,7 +54,11 @@ describe('loadConfig', () => {
   });
 
   it('gets by with a copy an older version saved, with no signal', async () => {
-    const { graphqlUrl: _, ...older } = config;
+    const older = {
+      userPoolId: config.userPoolId,
+      userPoolClientId: config.userPoolClientId,
+      authDomain: config.authDomain,
+    };
     localStorage.setItem('lists-config', JSON.stringify(older));
 
     expect(await loadConfig(offline())).toEqual({ ...older, graphqlUrl: '' });

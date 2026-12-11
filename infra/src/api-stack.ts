@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Fn, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import {
   AuthorizationType,
   Definition,
@@ -23,6 +23,9 @@ const repoPath = (path: string): string => fileURLToPath(new URL(`../../${path}`
  * another region, so it reads them from here.
  */
 export const WEB_CONFIG_PARAMETER = '/lists/web-config';
+
+/** SSM parameter holding the API's host, for the web app's content security policy. */
+export const API_HOST_PARAMETER = '/lists/api-host';
 
 /** Every field api/src/graphql/handler.ts answers. */
 const FIELDS = [
@@ -90,6 +93,11 @@ export class ApiStack extends Stack {
         authDomain: authDomain(stage, this.region),
         graphqlUrl: api.graphqlUrl,
       }),
+    });
+
+    new StringParameter(this, 'ApiHost', {
+      parameterName: API_HOST_PARAMETER,
+      stringValue: Fn.select(2, Fn.split('/', api.graphqlUrl)),
     });
 
     new CfnOutput(this, 'GraphqlUrl', { value: api.graphqlUrl });

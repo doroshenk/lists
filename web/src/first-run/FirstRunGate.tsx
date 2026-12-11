@@ -3,12 +3,7 @@ import { entryCss } from '../entry-css';
 import { HomeScreenStep } from './HomeScreenStep';
 import { NameStep } from './NameStep';
 import { isInstalled } from './phone';
-import {
-  forgetProfile,
-  hasRememberedProfile,
-  rememberProfile,
-  type ProfileClient,
-} from './profile';
+import { forgetProfile, rememberProfile, remembers, type ProfileClient } from './profile';
 
 type State =
   { step: 'loading' | 'failed' | 'home-screen' | 'ready' } | { step: 'name'; suggestion: string };
@@ -21,19 +16,19 @@ export function FirstRunGate({
   profile: ProfileClient;
   children: ReactNode;
 }) {
-  const [state, setState] = useState<State>(() => ({
-    step: hasRememberedProfile() ? 'ready' : 'loading',
-  }));
+  const [state, setState] = useState<State>({ step: 'loading' });
   const [attempt, setAttempt] = useState(1);
   const installed = isInstalled();
 
-  // Checks even when the profile is remembered, in case someone else has signed in since.
   useEffect(() => {
     let gone = false;
     const show = (next: State) => {
       if (!gone) setState(next);
     };
     const check = async () => {
+      const remembered = remembers(await profile.userId());
+      if (remembered) show({ step: 'ready' });
+      // Check even so, in case the name has gone.
       try {
         const loaded = await profile.load();
         if (gone) return;
@@ -45,7 +40,7 @@ export function FirstRunGate({
         forgetProfile();
         show({ step: 'name', suggestion: await profile.suggestedName() });
       } catch {
-        if (!hasRememberedProfile()) show({ step: 'failed' });
+        if (!remembered) show({ step: 'failed' });
       }
     };
     void check();

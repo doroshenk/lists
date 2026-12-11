@@ -1,10 +1,18 @@
 import { DISPLAY_NAME_MAX_LENGTH } from '@lists/shared';
-import { fetchAuthSession } from 'aws-amplify/auth';
+import { fetchAuthSession, getCurrentUser } from 'aws-amplify/auth';
 import { graphql } from '../api/graphql';
 import type { Profile, ProfileClient } from './profile';
 
 /** The signed-in person's profile, from the API. */
 export const amplifyProfile: ProfileClient = {
+  async userId() {
+    try {
+      return (await getCurrentUser()).userId;
+    } catch {
+      return undefined;
+    }
+  },
+
   async load() {
     const { me } = await graphql<{ me: Profile }>('query Me { me { id displayName } }');
     return me;
