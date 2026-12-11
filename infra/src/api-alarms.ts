@@ -66,8 +66,8 @@ export const addApiAlarms = (stack: Stack, props: ApiAlarmsProps): void => {
   // Math expressions name their metrics m0, m1 and so on.
   const sumOf = (metrics: IMetric[], period: Duration, label: string) =>
     new MathExpression({
-      expression: metrics.map((_, i) => `m${i}`).join(' + '),
-      usingMetrics: Object.fromEntries(metrics.map((metric, i) => [`m${i}`, metric])),
+      expression: metrics.map((_, i) => `m${String(i)}`).join(' + '),
+      usingMetrics: Object.fromEntries(metrics.map((metric, i) => [`m${String(i)}`, metric])),
       period,
       label,
     });

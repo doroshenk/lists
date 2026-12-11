@@ -83,7 +83,7 @@ describe('reporting errors', () => {
     };
     fail(at('f'));
     fail(at('f'));
-    for (let i = 0; i < 10; i += 1) fail(at(`g${i}`));
+    for (let i = 0; i < 10; i += 1) fail(at(`g${String(i)}`));
 
     expect(send).toHaveBeenCalledTimes(5);
   });
@@ -104,7 +104,8 @@ describe('reporting errors', () => {
 
   it('stops', () => {
     stop();
-    fail(new Error('a'));
+    // Vitest itself fails a test on an error event nobody listens to.
+    reject(new Error('a'));
 
     expect(send).not.toHaveBeenCalled();
   });
