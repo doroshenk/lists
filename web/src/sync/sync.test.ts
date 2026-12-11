@@ -125,7 +125,7 @@ describe('a photo', () => {
     kind: 'photo',
     listId: L1,
     itemId: EGGS.id,
-    photo: new Blob(['a photo']),
+    photo: new TextEncoder().encode('a photo').buffer,
     at: 9,
   };
   const stamp = { at: 9, by: 'u1' };
@@ -145,7 +145,9 @@ describe('a photo', () => {
     await sync.change(put);
     await settle();
 
-    expect(photos.upload).toHaveBeenCalledExactlyOnceWith(L1, expect.anything());
+    expect(photos.upload).toHaveBeenCalledExactlyOnceWith(L1, expect.any(Blob));
+    const sent = vi.mocked(photos.upload).mock.calls[0]?.[1];
+    expect(await sent?.text()).toBe('a photo');
     expect(photos.set).toHaveBeenCalledExactlyOnceWith(L1, EGGS.id, 'p1', 9);
     expect(await photoOnEggs()).toBe('p1');
     expect(await waiting()).toEqual([]);

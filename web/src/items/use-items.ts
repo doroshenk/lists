@@ -89,8 +89,9 @@ export function useItems(listId: string, live: LiveClient) {
       queue({ kind: 'edit', listId, itemId, changes, at: Date.now() });
     },
 
-    setPhoto({ id: itemId }: Item, photo: Blob | null) {
-      queue({ kind: 'photo', listId, itemId, photo, at: Date.now() });
+    async setPhoto({ id: itemId }: Item, photo: Blob | null) {
+      const at = Date.now();
+      queue({ kind: 'photo', listId, itemId, photo: photo && (await photo.arrayBuffer()), at });
     },
 
     remove({ id: itemId }: Item) {

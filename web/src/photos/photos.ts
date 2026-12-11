@@ -1,5 +1,8 @@
 import type { Item } from '../items/items';
 
+/** A photo from its bytes, which are how the phone keeps it. */
+export const jpeg = (bytes: ArrayBuffer): Blob => new Blob([bytes], { type: 'image/jpeg' });
+
 /** The photos on people's lists. */
 export interface PhotosClient {
   /**

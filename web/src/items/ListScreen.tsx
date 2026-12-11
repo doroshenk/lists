@@ -55,7 +55,7 @@ function OpenList({ listId, live }: ListScreenProps & { listId: string }) {
           links={links}
           onSave={(changes, photo) => {
             if (Object.keys(changes).length > 0) open.change(item, changes);
-            if (photo !== undefined) open.setPhoto(item, photo);
+            if (photo !== undefined) void open.setPhoto(item, photo);
             close();
           }}
           onDelete={() => {

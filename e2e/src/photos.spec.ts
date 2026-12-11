@@ -23,7 +23,7 @@ const openList = async (page: Page) => {
 const addPhoto = async (page: Page, label: string) => {
   await page.getByRole('link', { name: /Bananas/ }).click();
   await page.getByLabel(label).setInputFiles(await pictureFrom(page));
-  await expect(thumbnail(page).getByRole('img', { includeHidden: true })).toBeVisible();
+  await expect(thumbnail(page).locator('img')).toBeVisible();
   await page.getByRole('button', { name: 'Done' }).click();
 };
 

@@ -22,7 +22,8 @@ export const test = base.extend<Options & { backend: undefined }>({
     async ({ page, signedIn, displayName }, use) => {
       const strays: string[] = [];
       await page.route(
-        (url) => url.hostname !== 'localhost',
+        // A blob is something the page made itself.
+        (url) => url.hostname !== 'localhost' && url.protocol !== 'blob:',
         (route) => {
           strays.push(route.request().url());
           return route.abort();

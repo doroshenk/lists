@@ -49,8 +49,8 @@ describe('what is shown while changes wait to be sent', () => {
   });
 
   describe('when it is a photo', () => {
-    const photo = new Blob(['a photo']);
-    const put = (photo: Blob | null, at = NOW): Change => ({
+    const photo = new TextEncoder().encode('a photo').buffer;
+    const put = (photo: ArrayBuffer | null, at = NOW): Change => ({
       kind: 'photo',
       listId: 'l1',
       itemId: EGGS.id,
@@ -59,10 +59,12 @@ describe('what is shown while changes wait to be sent', () => {
     });
     const old = { ...EGGS, photo: { value: 'p1', stamp: { at: NOW, by: 'u2' } } };
 
-    it('has the photo, or that there is none now', () => {
-      expect(photoOf(after([EGGS], put(photo))[0] ?? EGGS)).toBe(photo);
+    it('has the photo, or that there is none now', async () => {
+      const shown = photoOf(after([EGGS], put(photo))[0] ?? EGGS) as Blob;
+      expect(await shown.text()).toBe('a photo');
+      expect(shown.type).toBe('image/jpeg');
       expect(photoOf(after([old], put(null))[0] ?? old)).toBeNull();
-      expect(photoOf(after([old], put(null), put(photo))[0] ?? old)).toBe(photo);
+      expect(photoOf(after([old], put(null), put(photo))[0] ?? old)).toEqual(shown);
     });
 
     it('has the one that was there, if that was put there later', () => {

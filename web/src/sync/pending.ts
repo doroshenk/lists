@@ -1,5 +1,6 @@
 import type { Field } from '@lists/shared';
 import type { Item, ItemChanges } from '../items/items';
+import { jpeg } from '../photos/photos';
 import type { Change } from '../store/store';
 
 interface Me {
@@ -24,7 +25,7 @@ export function withPending(items: Item[], changes: Change[], me: Me): Item[] {
       case 'photo':
         return shown.map((item) =>
           item.id === change.itemId && isLater(item.photo, change.at)
-            ? { ...item, localPhoto: change.photo }
+            ? { ...item, localPhoto: change.photo && jpeg(change.photo) }
             : item,
         );
       case 'remove':

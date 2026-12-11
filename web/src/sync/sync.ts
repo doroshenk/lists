@@ -1,7 +1,7 @@
 import { ApiProblem } from '../api/graphql';
 import type { ItemsClient } from '../items/items';
 import type { ListsClient } from '../lists/lists';
-import type { PhotosClient } from '../photos/photos';
+import { jpeg, type PhotosClient } from '../photos/photos';
 import type { Answer, Change, QueuedChange, Store } from '../store/store';
 
 /** A change the API said no to. */
@@ -154,7 +154,7 @@ export function createSync({ store, lists, items, photos }: SyncOptions): Sync {
         return { saved: await items.edit(listId, change.itemId, change.changes, change.at) };
       case 'photo': {
         const { itemId, photo, at } = change;
-        const photoId = photo && (await photos.upload(listId, photo));
+        const photoId = photo && (await photos.upload(listId, jpeg(photo)));
         return { saved: await photos.set(listId, itemId, photoId, at) };
       }
       case 'remove':

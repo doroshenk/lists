@@ -6,8 +6,11 @@ import type { List, Member } from '../lists/lists';
 export type Change = { listId: string } & (
   | { kind: 'add'; itemId: string; name: string; at: number }
   | { kind: 'edit'; itemId: string; changes: ItemChanges; at: number }
-  /** The photo to put on an item, or null to take its photo off. */
-  | { kind: 'photo'; itemId: string; photo: Blob | null; at: number }
+  /**
+   * The JPEG to put on an item, or null to take its photo off. Not as a Blob, which an iPhone
+   * will not keep while browsing privately.
+   */
+  | { kind: 'photo'; itemId: string; photo: ArrayBuffer | null; at: number }
   | { kind: 'remove'; itemId: string }
   | { kind: 'clear'; itemIds: string[] }
 );
