@@ -34,7 +34,7 @@ pnpm workspaces, each with its code and tests in `src/`:
 
 - `shared/` (`@lists/shared`): rules used by both the app and the backend, including merge and conflict logic.
 - `web/`: the React PWA.
-- `api/`: Lambda code. `schema.graphql` is the API; one function (`src/graphql/handler.ts`) answers every field, and each field is also listed in `infra/src/api-stack.ts`. Another (`src/live`) follows the table's stream and tells subscribers when a list changes. Tests use the in-memory table in `src/graphql/fake-db.ts`.
+- `api/`: Lambda code. `schema.graphql` is the API; one function (`src/graphql/handler.ts`) answers every field, and each field is also listed in `infra/src/api-stack.ts`. Another (`src/live`) follows the table's stream and tells subscribers when a list changes. A third (`src/photos`) follows it too, and deletes photos that their items no longer have. Tests use the in-memory table in `src/graphql/fake-db.ts`.
 - `infra/`: AWS CDK stacks.
 - `e2e/`: Playwright tests (`src/*.spec.ts`).
 

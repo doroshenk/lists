@@ -12,10 +12,17 @@ import {
 import type { IUserPool, IUserPoolClient } from 'aws-cdk-lib/aws-cognito';
 import { AttributeType, BillingMode, StreamViewType, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
-import { Architecture, Runtime, StartingPosition } from 'aws-cdk-lib/aws-lambda';
-import { DynamoEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
+import {
+  Architecture,
+  FilterCriteria,
+  FilterRule,
+  Runtime,
+  StartingPosition,
+} from 'aws-cdk-lib/aws-lambda';
+import { DynamoEventSource, SqsDlq } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import type { IBucket } from 'aws-cdk-lib/aws-s3';
+import { Queue } from 'aws-cdk-lib/aws-sqs';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import { E2E_ROLE_NAME, authDomain } from './auth-stack';
@@ -136,6 +143,44 @@ export class ApiStack extends Stack {
       { actions: ['s3:ListBucket'], resources: [photos.bucketArn] },
     ])
       resolver.addToRolePolicy(new PolicyStatement(statement));
+
+    const cleaner = new NodejsFunction(this, 'PhotoCleaner', {
+      entry: repoPath('api/src/photos/handler.ts'),
+      depsLockFilePath: repoPath('pnpm-lock.yaml'),
+      runtime: Runtime.NODEJS_22_X,
+      architecture: Architecture.ARM_64,
+      memorySize: 256,
+      timeout: Duration.seconds(30),
+      bundling: { minify: true, sourceMap: true },
+      environment: { PHOTO_BUCKET: photos.bucketName },
+    });
+    cleaner.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['s3:DeleteObject'],
+        resources: [photos.arnForObjects(`${PHOTO_PREFIXES.photos}*`)],
+      }),
+    );
+    // Says which changes to the table it failed on, for a fortnight.
+    const failures = new Queue(this, 'PhotoCleanerFailures', {
+      retentionPeriod: Duration.days(14),
+      enforceSSL: true,
+    });
+    cleaner.addEventSource(
+      new DynamoEventSource(table, {
+        startingPosition: StartingPosition.LATEST,
+        // Only items that have, or had, a photo.
+        filters: [
+          FilterCriteria.filter({
+            dynamodb: {
+              OldImage: { fields: { M: { photo: { M: { value: { S: FilterRule.exists() } } } } } },
+            },
+          }),
+        ],
+        bisectBatchOnError: true,
+        retryAttempts: 10,
+        onFailure: new SqsDlq(failures),
+      }),
+    );
 
     const api = new GraphqlApi(this, 'GraphqlApi', {
       name: `lists-${stage}`,
