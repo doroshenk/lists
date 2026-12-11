@@ -8,6 +8,7 @@ import { ApiProblem } from '../api/graphql';
 import { ProfileContext } from '../first-run/profile-context';
 import { fakeLists, GROCERIES } from '../lists/fake-lists';
 import type { ListsClient } from '../lists/lists';
+import { fakeLive } from '../live/fake-live';
 import { fakeItem, fakeItems } from './fake-items';
 import type { Item, ItemsClient } from './items';
 import { ListScreen } from './ListScreen';
@@ -20,6 +21,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+let live: ReturnType<typeof fakeLive>;
 const open = async (
   items: Item[],
   parts: Partial<ItemsClient> = {},
@@ -27,12 +29,16 @@ const open = async (
 ) => {
   const client = fakeItems(items, parts);
   const lists = fakeLists(listParts);
+  live = fakeLive();
   render(
     <MemoryRouter initialEntries={[`/lists/${GROCERIES.id}`]}>
       <ProfileContext value={{ id: 'u1', displayName: 'John', save: () => Promise.resolve() }}>
         <Routes>
           <Route path="/" element={<p>My Lists</p>} />
-          <Route path="/lists/:listId" element={<ListScreen lists={lists} items={client} />} />
+          <Route
+            path="/lists/:listId"
+            element={<ListScreen lists={lists} items={client} live={live} />}
+          />
         </Routes>
       </ProfileContext>
     </MemoryRouter>,
@@ -421,5 +427,137 @@ describe('clearing checked items', () => {
     await open([fakeItem('Eggs')]);
 
     expect(screen.queryByRole('button', { name: 'Clear checked items' })).toBeNull();
+  });
+});
+
+describe('live updates', () => {
+  const change = () => {
+    act(() => {
+      live.change(GROCERIES.id);
+    });
+  };
+  /** Gives back what the list has on it, which a test can change. */
+  const openLive = async (items: Item[], parts: Partial<ItemsClient> = {}) => {
+    const there = { items };
+    const load = vi.fn(() => Promise.resolve(there.items));
+    const client = await open([], { load, ...parts });
+    return { there, load, client };
+  };
+
+  it('shows what someone else has changed', async () => {
+    const { there } = await openLive([fakeItem('Eggs'), fakeItem('Milk')]);
+    there.items = [fakeItem('Milk', { starred: 1 }), fakeItem('Bread')];
+    change();
+
+    await waitFor(() => {
+      expect(inSection('Starred')).toEqual(['Milk']);
+    });
+    expect(inSection('Items')).toEqual(['Bread']);
+  });
+
+  it('shows a new name for the list', async () => {
+    const load = vi
+      .fn<ListsClient['load']>()
+      .mockResolvedValueOnce([GROCERIES])
+      .mockResolvedValue([{ ...GROCERIES, name: 'Party' }]);
+    await open([], {}, { load });
+    change();
+
+    expect(await screen.findByRole('heading', { name: 'Party' })).toBeInTheDocument();
+  });
+
+  it('keeps what is shown while it loads, and when it does not', async () => {
+    const { load } = await openLive([fakeItem('Eggs')]);
+    load.mockImplementationOnce(never);
+    change();
+    expect(inSection('Items')).toEqual(['Eggs']);
+
+    cleanup();
+    const again = await openLive([fakeItem('Eggs')]);
+    again.load.mockImplementationOnce(fails('OFFLINE'));
+    change();
+    await waitFor(() => {
+      expect(again.load).toHaveBeenCalledTimes(2);
+    });
+    expect(inSection('Items')).toEqual(['Eggs']);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('closes a list they have been taken off', async () => {
+    const { load } = await openLive([fakeItem('Eggs')]);
+    load.mockImplementation(fails('LIST_NOT_FOUND'));
+    change();
+
+    expect(await screen.findByText(/not on this list any more/)).toBeInTheDocument();
+  });
+
+  it('never loses a change that is still being sent', async () => {
+    let finish: (item: Item) => void = () => undefined;
+    const add = vi.fn(
+      () =>
+        new Promise<Item>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { there, load } = await openLive([], { add });
+    await userEvent.type(box(), 'Eggs{Enter}');
+    change();
+    await act(() => Promise.resolve());
+    expect(load).toHaveBeenCalledOnce();
+    expect(inSection('Items')).toEqual(['Eggs']);
+
+    there.items = [fakeItem('Eggs')];
+    finish(fakeItem('Eggs'));
+    await waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+    expect(inSection('Items')).toEqual(['Eggs']);
+  });
+
+  it('asks again if something is changed while it is loading', async () => {
+    const { there, load } = await openLive([fakeItem('Eggs')]);
+    let answer: (items: Item[]) => void = () => undefined;
+    load.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    change();
+    await waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+    await star('Eggs');
+    expect(inSection('Starred')).toEqual(['Eggs']);
+    const before = there.items;
+    there.items = [fakeItem('Eggs', { starred: 0 })];
+    // As it was before the star.
+    answer(before);
+
+    await waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(3);
+    });
+    expect(inSection('Starred')).toEqual(['Eggs']);
+  });
+
+  it('catches up once however many changes come at once', async () => {
+    const { load } = await openLive([]);
+    change();
+    change();
+    change();
+    await waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(3);
+    });
+    await act(() => Promise.resolve());
+
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops when the list is closed', async () => {
+    await open([]);
+    expect(live.count()).toBe(1);
+    await userEvent.click(screen.getByRole('link', { name: 'Back to My Lists' }));
+
+    expect(live.count()).toBe(0);
   });
 });

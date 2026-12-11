@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProblem } from '../api/graphql';
 import { ProfileContext } from '../first-run/profile-context';
 import { fakeLists, GROCERIES } from '../lists/fake-lists';
+import { fakeLive } from '../live/fake-live';
 import { fakeItem, fakeItems } from './fake-items';
 import type { Item, ItemsClient } from './items';
 import { LIST_PATH, ListScreen } from './ListScreen';
@@ -23,7 +24,10 @@ const openAt = async (path: string, items: Item[], parts: Partial<ItemsClient> =
     <MemoryRouter initialEntries={[path]}>
       <ProfileContext value={{ id: 'u1', displayName: 'John', save: () => Promise.resolve() }}>
         <Routes>
-          <Route path={LIST_PATH} element={<ListScreen lists={lists} items={client} />} />
+          <Route
+            path={LIST_PATH}
+            element={<ListScreen live={fakeLive()} lists={lists} items={client} />}
+          />
         </Routes>
       </ProfileContext>
     </MemoryRouter>,
