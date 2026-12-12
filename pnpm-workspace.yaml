@@ -4,3 +4,9 @@ packages:
   - web
   - shared
   - e2e
+
+# Security fixes for packages that workbox-build (from vite-plugin-pwa) pins to old versions.
+# It only calls globSync, which glob 14 keeps. Drop these once workbox-build takes them itself.
+overrides:
+  glob@<14.0.6: ^14.0.6
+  minimatch@>=7 <11.0.8: ^11.0.8
