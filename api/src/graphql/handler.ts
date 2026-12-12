@@ -7,10 +7,11 @@ import { noteAdd } from '../push/adds';
 import { QUIET_SECONDS, type PushMessage } from '../push/messages';
 import { makeTell } from '../push/tell';
 import { allow } from './access';
-import { ADMIN_FIELDS, adminPeople, requireAdmin } from './admin';
+import { makeNoteActive } from './activity';
+import { ADMIN_FIELDS, adminPeople, requireAdmin, type Directory } from './admin';
 import { deleteAccount } from './account';
 import { type ErrorReport, reportError } from './client-errors';
-import { makeDeleteUser } from './cognito';
+import { makeDeleteUser, makeDirectory } from './cognito';
 import type { Db } from './db';
 import { UserError } from './errors';
 import { deletedKey } from './keys';
@@ -62,6 +63,8 @@ export interface Backend {
   tell: (message: PushMessage, afterSeconds?: number) => Promise<void>;
   /** Stops someone signing in, for good. */
   deleteUser: (username: string) => Promise<void>;
+  /** Every account, for the admin panel. */
+  directory: Directory;
 }
 
 type Resolver = (
@@ -75,7 +78,10 @@ type Resolver = (
 // AppSync has checked each request's arguments against api/schema.graphql before it gets here.
 const resolvers = new Map<string, Resolver>([
   ['Query.me', (db, userId) => getMe(db, userId)],
-  ['Query.adminPeople', () => adminPeople()],
+  [
+    'Query.adminPeople',
+    (db, _userId, _args, { directory }) => adminPeople(db, directory, Date.now()),
+  ],
   [
     'Mutation.updateDisplayName',
     (db, userId, args) =>
@@ -83,9 +89,12 @@ const resolvers = new Map<string, Resolver>([
   ],
   [
     'Mutation.deleteAccount',
-    (db, userId, _, { deleteUser }, username) => {
+    (db, userId, _, { deleteUser, directory }, username) => {
       if (!username) throw new Error('No user name');
-      return deleteAccount(db, userId, () => deleteUser(username));
+      return deleteAccount(db, userId, async () => {
+        await directory.forgetSignIns(username);
+        await deleteUser(username);
+      });
     },
   ],
   ['Mutation.reportError', (db, userId, args) => reportError(db, userId, args as ErrorReport)],
@@ -244,9 +253,9 @@ async function quietly(work: () => Promise<void>): Promise<void> {
 }
 
 /** Answers every GraphQL field. The caller is whoever Cognito says is signed in. */
-export const makeHandler =
-  (db: Db, backend: Backend) =>
-  async ({ info, arguments: args, identity }: GraphqlRequest): Promise<unknown> => {
+export const makeHandler = (db: Db, backend: Backend) => {
+  const noteActive = makeNoteActive();
+  return async ({ info, arguments: args, identity }: GraphqlRequest): Promise<unknown> => {
     const field = `${info.parentTypeName}.${info.fieldName}`;
     try {
       if (!identity?.sub) throw new UserError('NOT_SIGNED_IN');
@@ -255,7 +264,10 @@ export const makeHandler =
       if (ADMIN_FIELDS.has(field)) requireAdmin(identity.groups);
       if (info.parentTypeName === 'Mutation' && field !== 'Mutation.deleteAccount')
         await refuseIfDeleted(db, identity.sub);
-      return await resolve(db, identity.sub, args, backend, identity.username);
+      const answer = await resolve(db, identity.sub, args, backend, identity.username);
+      // For the admin panel. Not after deleting an account, which would leave a row behind.
+      if (field !== 'Mutation.deleteAccount') await noteActive(db, identity.sub);
+      return answer;
     } catch (error) {
       if (error instanceof UserError) throw error;
       // The app sees the message of whatever is thrown, so keep the details in the log.
@@ -263,18 +275,22 @@ export const makeHandler =
       throw new UserError('SOMETHING_WENT_WRONG');
     }
   };
+};
+
+const cognito = new CognitoIdentityProviderClient({});
+const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 export const handler = makeHandler(
-  {
-    tableName: process.env.TABLE_NAME ?? '',
-    client: DynamoDBDocumentClient.from(new DynamoDBClient({})),
-  },
+  { tableName: process.env.TABLE_NAME ?? '', client: dynamo },
   {
     photos: s3Photos(new S3Client({}), process.env.PHOTO_BUCKET ?? ''),
     pushKey: process.env.PUSH_KEY ?? '',
-    deleteUser: makeDeleteUser(
-      new CognitoIdentityProviderClient({}),
+    deleteUser: makeDeleteUser(cognito, process.env.USER_POOL_ID ?? ''),
+    directory: makeDirectory(
+      cognito,
       process.env.USER_POOL_ID ?? '',
+      dynamo,
+      process.env.SIGN_INS_TABLE ?? '',
     ),
     tell: makeTell(new SQSClient({}), process.env.PUSH_QUEUE_URL ?? ''),
   },

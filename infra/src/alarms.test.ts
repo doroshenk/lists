@@ -10,12 +10,12 @@ const synth = (stage: 'dev' | 'prod') => {
   const app = new App();
   const env = { account: '111111111111', region: 'us-east-2' };
   const { alerts } = new MonitoringStack(app, `Lists-${stage}-Monitoring`, { stage, env });
-  const { userPool, userPoolClient } = new AuthStack(app, `Lists-${stage}-Auth`, {
+  const { userPool, userPoolClient, signIns } = new AuthStack(app, `Lists-${stage}-Auth`, {
     ...{ stage, env, alerts },
   });
   const { bucket: photos } = new PhotosStack(app, `Lists-${stage}-Photos`, { stage, env });
   const api = new ApiStack(app, `Lists-${stage}-Api`, {
-    ...{ stage, env, userPool, userPoolClient, photos, alerts },
+    ...{ stage, env, userPool, userPoolClient, signIns, photos, alerts },
   });
   return Template.fromStack(api);
 };

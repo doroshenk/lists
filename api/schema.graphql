@@ -291,7 +291,26 @@ schema {
   subscription: Subscription
 }
 
-"One person, as the admin panel shows them."
+"One person, as the admin panel shows them. Nothing on their lists, not even list names."
 type AdminPerson {
   id: ID!
+  email: String!
+  "Null until they choose one."
+  displayName: String
+  "When the account was made (ms since 1970)."
+  signedUpAt: Float!
+  "google, code or both."
+  signIn: String!
+  "When they last used the API, to the hour. Null if not in the last year."
+  lastActiveAt: Float
+  listsOwned: Int!
+  listsJoined: Int!
+  "Items they added that are still to get, on any list."
+  activeItems: Int!
+  "Their invites nobody has answered yet."
+  invitesSent: Int!
+  photosThisHour: Int!
+  codesThisHour: Int!
+  "Errors the app reported for them in the last 24 hours."
+  errorReportsToday: Int!
 }

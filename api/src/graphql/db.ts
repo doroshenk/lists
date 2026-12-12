@@ -2,6 +2,7 @@ import {
   BatchGetCommand,
   BatchWriteCommand,
   QueryCommand,
+  ScanCommand,
   type DeleteCommand,
   type GetCommand,
   type PutCommand,
@@ -22,7 +23,7 @@ export interface Db {
   client: {
     send(command: GetCommand): Promise<{ Item?: Row | undefined }>;
     send(
-      command: QueryCommand,
+      command: QueryCommand | ScanCommand,
     ): Promise<{ Items?: Row[] | undefined; LastEvaluatedKey?: Row | undefined }>;
     send(command: BatchGetCommand): Promise<{
       Responses?: Record<string, Row[]> | undefined;
@@ -54,6 +55,20 @@ export async function queryAll(
         TableName: db.tableName,
         ...(next && { ExclusiveStartKey: next }),
       }),
+    );
+    rows.push(...(page.Items ?? []));
+    next = page.LastEvaluatedKey;
+  } while (next);
+  return rows;
+}
+
+/** Every row in the table. Only the admin panel does this: it reads everything. */
+export async function scanAll(db: Db): Promise<Row[]> {
+  const rows: Row[] = [];
+  let next: Row | undefined;
+  do {
+    const page = await db.client.send(
+      new ScanCommand({ TableName: db.tableName, ...(next && { ExclusiveStartKey: next }) }),
     );
     rows.push(...(page.Items ?? []));
     next = page.LastEvaluatedKey;

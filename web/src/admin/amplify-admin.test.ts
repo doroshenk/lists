@@ -18,7 +18,23 @@ describe('amplifyAdmin', () => {
     graphql.mockResolvedValue({ adminPeople: [{ id: 'u1' }] });
 
     expect(await amplifyAdmin.people()).toEqual([{ id: 'u1' }]);
-    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('adminPeople'));
+    const [query] = graphql.mock.calls[0] as [string];
+    for (const field of [
+      'adminPeople',
+      'email',
+      'displayName',
+      'signedUpAt',
+      'signIn',
+      'lastActiveAt',
+      'listsOwned',
+      'listsJoined',
+      'activeItems',
+      'invitesSent',
+      'photosThisHour',
+      'codesThisHour',
+      'errorReportsToday',
+    ])
+      expect(query).toContain(field);
   });
 
   it.each([

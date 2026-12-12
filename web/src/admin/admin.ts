@@ -1,6 +1,18 @@
-/** One person, as the admin panel shows them. */
+/** One person, as the admin panel shows them (api/schema.graphql). */
 export interface AdminPerson {
   id: string;
+  email: string;
+  displayName: string | null;
+  signedUpAt: number;
+  signIn: 'google' | 'code' | 'both';
+  lastActiveAt: number | null;
+  listsOwned: number;
+  listsJoined: number;
+  activeItems: number;
+  invitesSent: number;
+  photosThisHour: number;
+  codesThisHour: number;
+  errorReportsToday: number;
 }
 
 /** What the admin panel asks the API. Only admins are answered. */

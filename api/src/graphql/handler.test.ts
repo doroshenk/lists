@@ -24,14 +24,31 @@ beforeEach(() => {
   tell.mockReset().mockResolvedValue();
 });
 const deleteUser = vi.fn<Backend['deleteUser']>();
+const forgetSignIns = vi.fn<Backend['directory']['forgetSignIns']>();
+const directory = {
+  accounts: () => Promise.resolve([]),
+  signIns: () => Promise.resolve([]),
+  forgetSignIns,
+};
 const makeHandler = (db: Db, photos = new FakePhotos()) =>
-  makeRealHandler(db, { photos, pushKey: 'the-public-key', tell, deleteUser });
+  makeRealHandler(db, { photos, pushKey: 'the-public-key', tell, deleteUser, directory });
 
 describe('GraphQL handler', () => {
   it('answers me for the signed-in person', async () => {
     const handler = makeHandler(answering({ Item: { displayName: 'Alex' } }));
 
     expect(await handler(request('Query', 'me'))).toEqual({ id: 'u1', displayName: 'Alex' });
+  });
+
+  it('notes that someone was active after a request that worked', async () => {
+    const db = new FakeDb();
+    const handler = makeHandler(db);
+
+    await handler(request('Query', 'lists'));
+    await expect(handler(request('Query', 'items', { listId: 'nope' }, 'u2'))).rejects.toThrow();
+
+    expect(typeof db.get({ pk: 'USER#u1', sk: 'ACTIVE' })?.at).toBe('number');
+    expect(db.get({ pk: 'USER#u2', sk: 'ACTIVE' })).toBeUndefined();
   });
 
   it('saves a display name', async () => {
@@ -56,7 +73,22 @@ describe('GraphQL handler', () => {
 
     expect(await makeHandler(db)(request('Mutation', 'deleteAccount'))).toBe(true);
     expect(db.keys()).toEqual(['USER#u1 DELETED']);
+    expect(forgetSignIns).toHaveBeenCalledExactlyOnceWith('name-u1');
     expect(deleteUser).toHaveBeenCalledExactlyOnceWith('name-u1');
+    // Cognito last, so that it can be sent again if it stops half way.
+    expect(forgetSignIns.mock.invocationCallOrder[0]).toBeLessThan(
+      deleteUser.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('does not note a deleted account as active, as its sign-in lasts an hour', async () => {
+    const db = new FakeDb();
+    const handler = makeHandler(db);
+    await handler(request('Mutation', 'deleteAccount'));
+
+    await handler(request('Query', 'lists'));
+
+    expect(db.keys()).toEqual(['USER#u1 DELETED']);
   });
 
   it('refuses changes from someone whose account is deleted, as their sign-in lasts an hour', async () => {
@@ -251,9 +283,11 @@ describe('GraphQL handler', () => {
 
     expect(await handler(request('Query', 'pushKey'))).toBe('the-public-key');
     await handler(request('Mutation', 'savePushSubscription', { endpoint, p256dh, auth }));
-    expect(db.rows.size).toBe(2);
+    // Besides the note that they were active.
+    const pushRows = () => db.keys().filter((key) => !key.endsWith(' ACTIVE'));
+    expect(pushRows()).toHaveLength(2);
     await handler(request('Mutation', 'removePushSubscription', { endpoint }));
-    expect(db.rows.size).toBe(0);
+    expect(pushRows()).toHaveLength(0);
   });
 
   it("lets people hear about changes to their own lists, and nobody else's", async () => {

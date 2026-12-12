@@ -6,6 +6,7 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
+  ScanCommand,
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
@@ -56,6 +57,8 @@ export class FakeDb implements Db {
   private run(command: object): object {
     if (command instanceof GetCommand) return { Item: this.copy(command.input.Key ?? {}) };
     if (command instanceof QueryCommand) return this.query(command);
+    if (command instanceof ScanCommand)
+      return { Items: [...this.rows.values()].map((row) => structuredClone(row)) };
     if (command instanceof BatchGetCommand) return this.batchGet(command);
     if (command instanceof BatchWriteCommand) return this.batchWrite(command);
     if (command instanceof TransactWriteCommand) return this.transact(command);
