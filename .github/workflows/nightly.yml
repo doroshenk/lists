@@ -28,7 +28,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium webkit
+      # This sometimes hangs, so it gets three goes.
+      - run: |
+          for try in 1 2 3; do
+            timeout 180 pnpm exec playwright install --with-deps chromium webkit && exit
+          done
+          exit 1
         working-directory: e2e
       # The test role is in the same account as the deploy role, whose ARN is already a secret.
       - id: role
