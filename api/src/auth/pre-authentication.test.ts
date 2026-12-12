@@ -43,6 +43,30 @@ describe('the pre-authentication trigger', () => {
       expect(row.expiresAt).toBeGreaterThanOrEqual(Math.floor((now + 23 * HOUR) / 1000));
   });
 
+  it('notes for a year that the person signs in with codes, for the admin panel', async () => {
+    const db = new FakeDb();
+    const now = Date.UTC(2030, 0, 1, 10, 0);
+    await makePreAuthentication(db, () => now)(event('ann'));
+
+    expect(db.get({ pk: 'USER#ann', sk: 'CODE' })).toEqual({
+      pk: 'USER#ann',
+      sk: 'CODE',
+      lastAt: now,
+      expiresAt: Math.floor((now + 366 * 24 * HOUR) / 1000),
+    });
+  });
+
+  it('notes nothing new for a code it refuses', async () => {
+    const db = new FakeDb();
+    let now = Date.UTC(2030, 0, 1, 10, 0);
+    const trigger = makePreAuthentication(db, () => now);
+    for (let i = 0; i < 5; i += 1) await trigger(event('ann'));
+
+    now += 60_000;
+    await expect(trigger(event('ann'))).rejects.toThrow('TOO_MANY_CODES');
+    expect(db.get({ pk: 'USER#ann', sk: 'CODE' })?.lastAt).toBe(now - 60_000);
+  });
+
   it('keeps no address', async () => {
     const db = new FakeDb();
     await makePreAuthentication(db, () => 0)(event('ann'));

@@ -10,6 +10,7 @@ const handler = makeHandler(new FakeDb(), {
   pushKey: 'key',
   tell: vi.fn(),
   deleteUser: vi.fn(),
+  directory: { accounts: () => Promise.resolve([]), signIns: () => Promise.resolve([]) },
 });
 
 const ask = (fieldName: string, groups?: string[] | null) =>

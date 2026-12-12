@@ -16,7 +16,7 @@ const synth = (stage: 'dev' | 'prod') => {
   const app = new App();
   const env = { account: '111111111111', region: 'us-east-2' };
   const { alerts } = new MonitoringStack(app, `Lists-${stage}-Monitoring`, { stage, env });
-  const { userPool, userPoolClient } = new AuthStack(app, `Lists-${stage}-Auth`, {
+  const { userPool, userPoolClient, signIns } = new AuthStack(app, `Lists-${stage}-Auth`, {
     ...{ stage, env, alerts },
   });
   const { bucket: photos } = new PhotosStack(app, `Lists-${stage}-Photos`, { stage, env });
@@ -26,6 +26,7 @@ const synth = (stage: 'dev' | 'prod') => {
       env,
       userPool,
       userPoolClient,
+      signIns,
       photos,
       alerts,
     }),
@@ -138,12 +139,12 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     });
   });
 
-  it('lets the function delete people, and nothing else to do with signing in', () => {
+  it('lets the function delete and list people, and nothing else to do with signing in', () => {
     const actions = Object.values(built.findResources('AWS::IAM::Policy')).flatMap(
       (p) => JSON.stringify(p).match(/cognito-idp:\w+/g) ?? [],
     );
 
-    expect(actions).toEqual(['cognito-idp:AdminDeleteUser']);
+    expect(actions.sort()).toEqual(['cognito-idp:AdminDeleteUser', 'cognito-idp:ListUsers']);
   });
 
   it('lets the function do only what it needs, on that table', () => {
@@ -157,7 +158,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
       )
       .filter((s) => JSON.stringify(s.Action).includes('dynamodb:'));
 
-    expect(statements).toHaveLength(1);
+    expect(statements).toHaveLength(2);
     expect(statements[0]?.Action).toEqual(
       [
         'BatchGetItem',
@@ -167,11 +168,18 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
         'GetItem',
         'PutItem',
         'Query',
+        'Scan',
         'UpdateItem',
       ].map((action) => `dynamodb:${action}`),
     );
     const table = { 'Fn::GetAtt': [expect.stringMatching(/^Table/) as unknown, 'Arn'] };
     expect(statements[0]?.Resource).toEqual([table, { 'Fn::Join': ['', [table, '/index/*']] }]);
+    // The admin panel reads how many codes people have asked for, and nothing else of sign-ins.
+    expect(statements[1]?.Action).toBe('dynamodb:Scan');
+    expect(JSON.stringify(statements[1]?.Resource)).toMatch(/SignIns/);
+    built.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: Match.objectLike({ SIGN_INS_TABLE: Match.anyValue() }) },
+    });
   });
 
   it('lets the function upload, show and delete photos, and tells it where', () => {

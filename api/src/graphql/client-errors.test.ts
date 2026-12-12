@@ -73,11 +73,11 @@ describe('reportError', () => {
     expect(db.keys()).toEqual([]);
   });
 
-  it('forgets the count after the hour', async () => {
+  it('keeps the count a day after its hour, for the admin panel to add up', async () => {
     await send();
 
     expect(db.rows.values().next().value).toMatchObject({
-      expiresAt: (Math.floor(NOW / HOUR) + 1) * 3600,
+      expiresAt: (Math.floor(NOW / HOUR) + 25) * 3600,
     });
   });
 });

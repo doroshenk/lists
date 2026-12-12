@@ -24,14 +24,29 @@ beforeEach(() => {
   tell.mockReset().mockResolvedValue();
 });
 const deleteUser = vi.fn<Backend['deleteUser']>();
+const directory = {
+  accounts: () => Promise.resolve([]),
+  signIns: () => Promise.resolve([]),
+};
 const makeHandler = (db: Db, photos = new FakePhotos()) =>
-  makeRealHandler(db, { photos, pushKey: 'the-public-key', tell, deleteUser });
+  makeRealHandler(db, { photos, pushKey: 'the-public-key', tell, deleteUser, directory });
 
 describe('GraphQL handler', () => {
   it('answers me for the signed-in person', async () => {
     const handler = makeHandler(answering({ Item: { displayName: 'Alex' } }));
 
     expect(await handler(request('Query', 'me'))).toEqual({ id: 'u1', displayName: 'Alex' });
+  });
+
+  it('notes that someone was active after a request that worked', async () => {
+    const db = new FakeDb();
+    const handler = makeHandler(db);
+
+    await handler(request('Query', 'lists'));
+    await expect(handler(request('Query', 'items', { listId: 'nope' }, 'u2'))).rejects.toThrow();
+
+    expect(db.get({ pk: 'USER#u1', sk: 'ACTIVE' })).toMatchObject({ at: expect.any(Number) });
+    expect(db.get({ pk: 'USER#u2', sk: 'ACTIVE' })).toBeUndefined();
   });
 
   it('saves a display name', async () => {
