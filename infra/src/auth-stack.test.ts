@@ -152,6 +152,18 @@ describe.each(['dev', 'prod'] as const)('AuthStack (%s)', (stage) => {
     });
   });
 
+  it('has an admins group, which nothing in the stack can put anyone in', () => {
+    built.resourceCountIs('AWS::Cognito::UserPoolGroup', 1);
+    built.hasResourceProperties('AWS::Cognito::UserPoolGroup', {
+      GroupName: 'admins',
+      UserPoolId: { Ref: Match.stringLikeRegexp('^Users') },
+    });
+    built.resourceCountIs('AWS::Cognito::UserPoolUserToGroupAttachment', 0);
+    expect(JSON.stringify(built.toJSON())).not.toMatch(
+      /cognito-idp:(\*|Admin\*|AdminAddUserToGroup|CreateGroup|UpdateGroup)"/,
+    );
+  });
+
   it('gives no Lambda a say over other user pools in the account', () => {
     expect(JSON.stringify(built.toJSON())).not.toContain('userpool/*');
   });
