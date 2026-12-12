@@ -86,7 +86,7 @@ export async function removePushSubscription(
 }
 
 /** Forgets that this person is signed in on a phone, unless someone else is now. */
-async function forgetOwner(db: Db, userId: string, phone: string): Promise<void> {
+export async function forgetOwner(db: Db, userId: string, phone: string): Promise<void> {
   try {
     await db.client.send(
       new DeleteCommand({

@@ -5,6 +5,7 @@ import { UserError } from './errors';
 import { deletedKey, profileKey } from './keys';
 import { deleteList, listIdsOf, memberId, readList, removeFromList } from './lists';
 import { deleteInvitesFrom, leaveList, transferOwnership } from './members';
+import { forgetOwner } from './push';
 
 const ATTEMPTS = 3;
 /** Longer than a sign-in lasts (infra/src/auth-stack.ts), which deleting the account does not end. */
@@ -34,6 +35,10 @@ export async function deleteAccount(
     ExpressionAttributeValues: { ':user': profileKey(userId).pk },
     ConsistentRead: true,
   });
+  // Before their own rows, so that sending it again still finds the phones.
+  for (const { sk } of rows)
+    if (String(sk).startsWith('PUSH#'))
+      await forgetOwner(db, userId, String(sk).slice('PUSH#'.length));
   await deleteAll(db, rows.filter(({ sk }) => sk !== deleted.sk).map(keyOf));
   await deleteUser();
   return true;
