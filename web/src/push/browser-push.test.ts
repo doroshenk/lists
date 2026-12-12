@@ -184,6 +184,16 @@ describe('forgetting this phone at the API', () => {
 
     expect(api.remove).not.toHaveBeenCalled();
   });
+
+  it('gives up after a few seconds, so a weak signal cannot hold up signing out', async () => {
+    vi.useFakeTimers();
+    subscribed = true;
+    api.remove.mockReturnValue(new Promise(() => undefined));
+    const result = expect(push.forget()).rejects.toThrow('No answer');
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    await result;
+  });
 });
 
 describe('turning them off', () => {
