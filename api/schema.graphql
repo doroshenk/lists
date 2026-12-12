@@ -18,6 +18,14 @@ type Query {
   invite(token: String!): ReceivedInvite!
   "Everyone who has an account, flagged people first, then newest. For admins only."
   adminPeople: [AdminPerson!]! @aws_cognito_user_pools(cognito_groups: ["admins"])
+  """
+  Links, good for 15 minutes, to every photo one person put on an item, for checking someone who
+  seems to misuse the app. Each look goes in the admin log. For admins only. Fails with
+  PERSON_NOT_FOUND.
+  """
+  adminPhotos(userId: ID!): AdminPhotos! @aws_cognito_user_pools(cognito_groups: ["admins"])
+  "What admins have done in the last 90 days, newest first. For admins only."
+  adminLog: [AdminLogEntry!]! @aws_cognito_user_pools(cognito_groups: ["admins"])
 }
 
 type Mutation {
@@ -315,4 +323,24 @@ type AdminPerson {
   errorReportsToday: Int!
   "Why they might need a look, such as nearing a limit, in words. Empty if nothing stands out."
   flags: [String!]!
+}
+
+"One person's photos, and nothing about the items or lists they are on."
+type AdminPhotos {
+  email: String!
+  photos: [AdminPhoto!]!
+}
+
+type AdminPhoto {
+  photoId: ID!
+  url: String!
+}
+
+"One thing an admin did, and to whose account."
+type AdminLogEntry {
+  "ms since 1970."
+  at: Float!
+  "Such as Viewed photos."
+  action: String!
+  email: String!
 }

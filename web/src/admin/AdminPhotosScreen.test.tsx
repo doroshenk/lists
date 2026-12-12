@@ -33,10 +33,9 @@ describe('AdminPhotosScreen', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Photos' })).toBeInTheDocument();
     expect(screen.getByText('sam@example.com')).toBeInTheDocument();
-    expect(screen.getAllByRole('img').map((img) => img.getAttribute('src'))).toEqual([
-      'https://bucket.test/p1',
-      'https://bucket.test/p2',
-    ]);
+    expect(
+      screen.getAllByRole('img', { name: /^Photo/ }).map((img) => img.getAttribute('src')),
+    ).toEqual(['https://bucket.test/p1', 'https://bucket.test/p2']);
     expect(screen.getByRole('link', { name: 'Back to Admin' })).toHaveAttribute('href', '/admin');
     expect(photos).toHaveBeenCalledExactlyOnceWith('sam');
   });

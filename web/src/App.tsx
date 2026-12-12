@@ -1,7 +1,8 @@
 import { useCallback, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useNavigate } from 'react-router';
 import type { AdminClient } from './admin/admin';
-import { ADMIN_PATH, AdminScreen } from './admin/AdminScreen';
+import { AdminPhotosScreen } from './admin/AdminPhotosScreen';
+import { ADMIN_PATH, ADMIN_PHOTOS_PATH, AdminScreen } from './admin/AdminScreen';
 import { amplifyAdmin } from './admin/amplify-admin';
 import { createAmplifyAuth } from './auth/amplify-client';
 import { AuthGate } from './auth/AuthGate';
@@ -275,6 +276,7 @@ function Screens({
       <Route path="/settings" element={<SettingsScreen />} />
       <Route path="/install" element={<InstallScreen />} />
       <Route path={ADMIN_PATH} element={<AdminScreen admin={admin} />} />
+      <Route path={ADMIN_PHOTOS_PATH} element={<AdminPhotosScreen admin={admin} />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

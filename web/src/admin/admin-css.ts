@@ -45,4 +45,41 @@ export const adminCss = `
 .admin .person .email {
   color: var(--color-text);
 }
+.admin main h2 {
+  margin: 24px 4px 8px;
+  font-size: var(--font-size-footnote);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+.admin .person a {
+  display: inline-block;
+  margin-top: 8px;
+  min-height: 24px;
+}
+.admin .log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-footnote);
+}
+.admin .log li {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.admin .photos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.admin .photos img {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-medium);
+}
 `;

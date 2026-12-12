@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AdminRefused, type AdminClient, type AdminPerson } from './admin';
+import type { AdminClient, AdminPerson } from './admin';
 import { AdminScreen } from './AdminScreen';
 import { answeringAdmin, fakeAdmin } from './fake-admin';
 
@@ -155,7 +155,7 @@ describe('AdminScreen', () => {
   });
 
   it('looks like any unknown page to anyone else', async () => {
-    show(answeringAdmin());
+    show(fakeAdmin());
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Page not found' }),

@@ -93,6 +93,8 @@ const FIELDS = [
   ['Mutation', 'removePushSubscription'],
   ['Subscription', 'myListsChanged'],
   ['Query', 'adminPeople'],
+  ['Query', 'adminPhotos'],
+  ['Query', 'adminLog'],
 ] as const;
 
 /** What api/src/live tells subscribers through. */

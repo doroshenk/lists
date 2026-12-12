@@ -21,6 +21,7 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
 | Item | `LIST#<list>` | `ITEM#<item>` | | | `created`, `fields`, `deleted`, `version` | see below |
 | Items added that people have not been told about | `LIST#<list>` | `ADDS` | | | `lastAt`, and a count for each person, `by#<user>` | after a day |
+| Admin log entry | `ADMINLOG` | `<at, 15 digits>#<random>` | | | `action`, `email`, `at` | 90 days |
 | Invite | `INVITE#<token hash>` | `INVITE` | `LIST#<list>` | `INVITE#<token hash>` | `sentBy`, `createdAt` | 7 days |
 
 - `<phone>` is the hash of the address push notifications are sent to. Whoever signs in on a phone
@@ -33,7 +34,8 @@ one group, or a run of neighbours within it, so things that are read together sh
   only if it has not moved since the item was read.
 - Deleting an account does not end its sign-in, which lasts an hour, so the `DELETED` row makes
   the API refuse any change from it until the row expires.
-- Nobody's email is in the table.
+- Nobody's email is in the table, except in the admin log, which records whose account each admin
+  action was about.
 
 ## The index
 
@@ -79,6 +81,8 @@ item no longer has.
 | Name who added an item | Get their profile. If there is none, they are a "Former member" |
 | Delete an account | For each list they are on (the index), give it away or delete it, then leave it; then delete everything in `USER#<user>`, and their rows in the sign-ins table, and last of all the Cognito user, so that they can try again if it stops half way |
 | Show the admin panel's people | Scan the whole table, and the sign-ins table, and add up each person's rows. Fine at the size of one family and its friends |
+| Show a person's photos to an admin | Scan the table for items whose photo they set, and note the look in the admin log |
+| Show the admin log | Query `ADMINLOG` newest first, 200 at most |
 | Delete a list | Delete its `META` row first, which stops new items, members and invites; then query and delete everything in `LIST#<list>`, and its invites. The owner's member row goes last, so that they can try again if it stops half way |
 
 ## Limits

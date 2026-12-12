@@ -2,13 +2,19 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { dayText } from '../ui/day-text';
 import { NotFoundPage } from '../ui/NotFoundPage';
 import { TopBar } from '../ui/TopBar';
-import { AdminRefused, type AdminClient, type AdminPerson } from './admin';
+import { Link } from 'react-router';
+import { AdminRefused, type AdminClient, type AdminLogEntry, type AdminPerson } from './admin';
 import { adminCss } from './admin-css';
 
 export const ADMIN_PATH = '/admin';
+export const ADMIN_PHOTOS_PATH = '/admin/people/:userId/photos';
+const adminPhotosPath = (userId: string) => `/admin/people/${encodeURIComponent(userId)}/photos`;
 
 type Loaded =
-  { is: 'loading' } | { is: 'refused' } | { is: 'failed' } | { is: 'ready'; people: AdminPerson[] };
+  | { is: 'loading' }
+  | { is: 'refused' }
+  | { is: 'failed' }
+  | { is: 'ready'; people: AdminPerson[]; log: AdminLogEntry[] };
 
 /**
  * The admin panel. Anyone who is not an admin sees the same page as for any unknown address, and
@@ -19,9 +25,9 @@ export function AdminScreen({ admin }: { admin: AdminClient }) {
 
   const load = useCallback(() => {
     setLoaded({ is: 'loading' });
-    admin.people().then(
-      (people) => {
-        setLoaded({ is: 'ready', people });
+    Promise.all([admin.people(), admin.log()]).then(
+      ([people, log]) => {
+        setLoaded({ is: 'ready', people, log });
       },
       (error: unknown) => {
         setLoaded({ is: error instanceof AdminRefused ? 'refused' : 'failed' });
@@ -56,6 +62,18 @@ export function AdminScreen({ admin }: { admin: AdminClient }) {
                 <Person key={person.id} person={person} />
               ))}
             </ul>
+            <h2 id="admin-log">Admin log</h2>
+            {loaded.log.length === 0 ? (
+              <p>Nothing yet.</p>
+            ) : (
+              <ul className="log" aria-labelledby="admin-log">
+                {loaded.log.map((entry) => (
+                  <li key={`${String(entry.at)} ${entry.action} ${entry.email}`}>
+                    {dayText(entry.at)} · {entry.action} · {entry.email}
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
         )}
       </main>
@@ -91,6 +109,7 @@ function Person({ person }: { person: AdminPerson }) {
         This hour: {count(p.photosThisHour, 'photo')}, {count(p.codesThisHour, 'code')} · Today:{' '}
         {count(p.errorReportsToday, 'error report')}
       </p>
+      <Link to={adminPhotosPath(p.id)}>View photos</Link>
     </li>
   );
 }

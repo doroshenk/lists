@@ -1,5 +1,11 @@
 import { ApiProblem, graphql } from '../api/graphql';
-import { AdminRefused, type AdminClient, type AdminPerson } from './admin';
+import {
+  AdminRefused,
+  type AdminClient,
+  type AdminLogEntry,
+  type AdminPerson,
+  type AdminPhotos,
+} from './admin';
 
 /** The admin panel's questions, to the API. */
 export const amplifyAdmin: AdminClient = {
@@ -27,6 +33,33 @@ export const amplifyAdmin: AdminClient = {
       `),
     );
     return adminPeople;
+  },
+
+  async photos(userId) {
+    const { adminPhotos } = await refusedIfNotAdmin(() =>
+      graphql<{ adminPhotos: AdminPhotos }>(
+        `
+          query AdminPhotos($userId: ID!) {
+            adminPhotos(userId: $userId) {
+              email
+              photos {
+                photoId
+                url
+              }
+            }
+          }
+        `,
+        { userId },
+      ),
+    );
+    return adminPhotos;
+  },
+
+  async log() {
+    const { adminLog } = await refusedIfNotAdmin(() =>
+      graphql<{ adminLog: AdminLogEntry[] }>('query AdminLog { adminLog { at action email } }'),
+    );
+    return adminLog;
   },
 };
 
