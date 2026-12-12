@@ -145,8 +145,6 @@ function answerCognito(route: Route): Promise<void> {
   switch (action) {
     case 'SignUp':
       return refuse('UsernameExistsException');
-    case 'ResendConfirmationCode':
-      return refuse('InvalidParameterException');
     case 'InitiateAuth':
       return answer({
         ChallengeName: 'EMAIL_OTP',

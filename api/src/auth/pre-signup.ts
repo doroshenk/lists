@@ -40,7 +40,14 @@ export const makePreSignUp =
       // The search below only finds an exact match, so addresses must be stored in lower case.
       // The app sends them that way; this stops anything else from slipping through.
       const { email } = event.request.userAttributes;
+      if (!email) throw new Error('Sign up with an email address');
       if (email !== tidy(email)) throw new Error('Use a lower case email address');
+      // Anyone can start a sign-up for someone else's address and set a password on it. Signing
+      // in with a code would confirm that account and leave the stranger's password working, so
+      // an unfinished one is deleted and this sign-up takes its place. Then an address that
+      // already has an account always means a finished one, which the app signs in to instead.
+      const natives = await nativeUsers(cognito, event.userPoolId, email);
+      await deleteUnfinished(cognito, event.userPoolId, natives);
       return event;
     }
     if (event.triggerSource !== 'PreSignUp_ExternalProvider') return event;
@@ -50,18 +57,13 @@ export const makePreSignUp =
     const email = tidy(event.request.userAttributes.email);
     if (!email || emailVerified !== 'true')
       throw new Error('Sign in with a Google account that has a verified email');
-    // The address goes into a quoted search filter, so it must not be able to close the quotes.
-    if (/["\\]/.test(email)) throw new Error('This email address is not supported');
 
     const separator = event.userName.indexOf('_');
     if (separator < 1) throw new Error(`Unexpected federated user name: ${event.userName}`);
     const googleId = event.userName.slice(separator + 1);
     const { userPoolId } = event;
 
-    const found = await cognito.send(
-      new ListUsersCommand({ UserPoolId: userPoolId, Filter: `email = "${email}"` }),
-    );
-    const natives = (found.Users ?? []).filter((u) => u.UserStatus !== 'EXTERNAL_PROVIDER');
+    const natives = await nativeUsers(cognito, userPoolId, email);
     let destination = natives.find(ownsInbox)?.Username;
     if (!destination) {
       // Never delete a finished account: it may be a real person's, with lists of its own.
@@ -69,11 +71,7 @@ export const makePreSignUp =
         throw new Error('There is already an account with this email. Sign in with a code instead');
       // Anyone can start a sign-up for someone else's address and set a password on it, but
       // cannot finish it without the emailed code. Such a sign-up is replaced, never linked.
-      for (const unfinished of natives)
-        if (unfinished.Username)
-          await cognito.send(
-            new AdminDeleteUserCommand({ UserPoolId: userPoolId, Username: unfinished.Username }),
-          );
+      await deleteUnfinished(cognito, userPoolId, natives);
       destination = await createEmailAccount(cognito, userPoolId, email);
     }
 
@@ -90,6 +88,24 @@ export const makePreSignUp =
     );
     throw new Error(LINKED_RETRY);
   };
+
+/** The email accounts, finished or not, with this address. */
+async function nativeUsers(cognito: Cognito, userPoolId: string, email: string) {
+  // The address goes into a quoted search filter, so it must not be able to close the quotes.
+  if (/["\\]/.test(email)) throw new Error('This email address is not supported');
+  const found = await cognito.send(
+    new ListUsersCommand({ UserPoolId: userPoolId, Filter: `email = "${email}"` }),
+  );
+  return (found.Users ?? []).filter((u) => u.UserStatus !== 'EXTERNAL_PROVIDER');
+}
+
+async function deleteUnfinished(cognito: Cognito, userPoolId: string, users: UserType[]) {
+  for (const user of users)
+    if (isUnfinished(user) && user.Username)
+      await cognito.send(
+        new AdminDeleteUserCommand({ UserPoolId: userPoolId, Username: user.Username }),
+      );
+}
 
 async function createEmailAccount(
   cognito: Cognito,

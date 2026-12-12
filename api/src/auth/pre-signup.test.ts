@@ -55,11 +55,70 @@ const verified = { email: 'sam@example.com', email_verified: 'true' };
 const emailVerified = [{ Name: 'email_verified', Value: 'true' }];
 
 describe('pre-signup', () => {
-  it('lets an email sign-up through untouched', async () => {
+  it('lets an email sign-up through when nobody has the address', async () => {
     const { client, sent } = fakeCognito();
     const signUp = event('PreSignUp_SignUp', 'sam@example.com', { email: 'sam@example.com' });
 
     await expect(makePreSignUp(client)(signUp)).resolves.toBe(signUp);
+    expect(sent).toEqual([
+      {
+        name: ListUsersCommand.name,
+        input: { UserPoolId: 'us-east-2_pool', Filter: 'email = "sam@example.com"' },
+      },
+    ]);
+  });
+
+  it('replaces sign-ups nobody finished with the same address, and leaves the rest alone', async () => {
+    // Anyone can start a sign-up for someone else's address and set a password on it. Signing in
+    // with a code would confirm that account and leave the stranger's password working, so it is
+    // deleted and the real owner's sign-up starts afresh.
+    const { client, sent } = fakeCognito([
+      { Username: 'squatter', UserStatus: 'UNCONFIRMED' },
+      { Username: 'half-made', UserStatus: 'FORCE_CHANGE_PASSWORD' },
+      { UserStatus: 'UNCONFIRMED' },
+      { Username: 'google_999', UserStatus: 'EXTERNAL_PROVIDER' },
+    ]);
+    const signUp = event('PreSignUp_SignUp', 'sam@example.com', { email: 'sam@example.com' });
+
+    await expect(makePreSignUp(client)(signUp)).resolves.toBe(signUp);
+    expect(sent.slice(1)).toEqual([
+      {
+        name: AdminDeleteUserCommand.name,
+        input: { UserPoolId: 'us-east-2_pool', Username: 'squatter' },
+      },
+      {
+        name: AdminDeleteUserCommand.name,
+        input: { UserPoolId: 'us-east-2_pool', Username: 'half-made' },
+      },
+    ]);
+  });
+
+  it('never deletes a finished account when someone signs up with its address', async () => {
+    const { client, sent } = fakeCognito([
+      { Username: 'native-sam', UserStatus: 'CONFIRMED', Attributes: emailVerified },
+      { Username: 'reset', UserStatus: 'RESET_REQUIRED' },
+    ]);
+    const signUp = event('PreSignUp_SignUp', 'sam@example.com', { email: 'sam@example.com' });
+
+    await expect(makePreSignUp(client)(signUp)).resolves.toBe(signUp);
+    expect(sent.map((s) => s.name)).toEqual([ListUsersCommand.name]);
+  });
+
+  it('refuses an email sign-up with no address', async () => {
+    const { client, sent } = fakeCognito();
+
+    await expect(makePreSignUp(client)(event('PreSignUp_SignUp', 'x', {}))).rejects.toThrow(
+      'Sign up with an email address',
+    );
+    expect(sent).toEqual([]);
+  });
+
+  it('refuses an email sign-up whose address could close the search quotes', async () => {
+    const { client, sent } = fakeCognito();
+
+    await expect(
+      makePreSignUp(client)(event('PreSignUp_SignUp', 'x', { email: 'a"b@example.com' })),
+    ).rejects.toThrow(/not supported/);
     expect(sent).toEqual([]);
   });
 
