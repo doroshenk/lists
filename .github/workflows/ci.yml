@@ -30,7 +30,12 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm coverage
-      - run: pnpm exec playwright install --with-deps chromium webkit
+      # This sometimes hangs, so it gets three goes.
+      - run: |
+          for try in 1 2 3; do
+            timeout 180 pnpm exec playwright install --with-deps chromium webkit && exit
+          done
+          exit 1
         working-directory: e2e
       - run: pnpm exec playwright test
         working-directory: e2e
