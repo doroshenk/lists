@@ -36,23 +36,35 @@ const people = async (as: string) =>
   (await listMine(db, as)).map(({ members }) => members.map(({ id, role }) => `${id} ${role}`));
 /** Every row but those with this sort key. */
 const keysBut = (sk: string) => db.keys().filter((key) => !key.endsWith(` ${sk}`));
-/** The rows with anything of theirs in, but the note that they were deleted. */
+/** The rows with anything of theirs in, keys or contents, but the note that they were deleted. */
 const rowsAbout = (who: string) =>
-  db.keys().filter((key) => key.includes(who) && key !== `USER#${who} DELETED`);
+  [...db.rows.entries()]
+    .filter(([key, row]) => JSON.stringify(row).includes(who) && key !== `USER#${who} DELETED`)
+    .map(([key]) => key);
+const phone = (n: number) => ({
+  endpoint: `https://web.push.apple.com/${String(n)}`,
+  p256dh: Buffer.alloc(65).toString('base64url'),
+  auth: Buffer.alloc(16).toString('base64url'),
+});
 
 describe('deleting an account', () => {
   it('removes everything about them, and lets them in no more', async () => {
-    await savePushSubscription(db, 'ann', {
-      endpoint: 'https://web.push.apple.com/1',
-      p256dh: Buffer.alloc(65).toString('base64url'),
-      auth: Buffer.alloc(16).toString('base64url'),
-    });
+    await savePushSubscription(db, 'ann', phone(1));
+    await savePushSubscription(db, 'ann', phone(2));
     db.put({ pk: 'USER#ann', sk: 'UPLOADS#1', count: 1 });
     await remove();
 
     expect(rowsAbout('ann')).toEqual([]);
     expect(deleteUser).toHaveBeenCalledOnce();
     expect(db.get(profileKey('bob'))).toBeDefined();
+  });
+
+  it('leaves who is signed in on a phone alone once someone else is', async () => {
+    await savePushSubscription(db, 'ann', phone(1));
+    await savePushSubscription(db, 'bob', phone(1));
+    await remove();
+
+    expect(rowsAbout('bob')).toContain(db.keys().find((key) => key.startsWith('PHONE#')));
   });
 
   it('remembers for a day that they were deleted, longer than their sign-in lasts', async () => {
