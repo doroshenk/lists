@@ -182,7 +182,6 @@ describe('sendCode', () => {
 
   it('signs in someone who has an account', async () => {
     amplify.signUp.mockRejectedValue(named('UsernameExistsException'));
-    amplify.resendSignUpCode.mockRejectedValue(named('InvalidParameterException'));
 
     expect(await create().sendCode('alex@example.com')).toEqual({
       email: 'alex@example.com',
@@ -192,22 +191,29 @@ describe('sendCode', () => {
       username: 'alex@example.com',
       options: { authFlowType: 'USER_AUTH', preferredChallenge: 'EMAIL_OTP' },
     });
+    // Cognito emails a sign-up code even to a finished account when asked to resend one, and that
+    // code can never confirm it.
+    expect(amplify.resendSignUpCode).not.toHaveBeenCalled();
   });
 
-  it('finishes a sign-up that was never confirmed, which clears any password set on it', async () => {
-    amplify.signUp.mockRejectedValue(named('UsernameExistsException'));
-    amplify.resendSignUpCode.mockResolvedValue({});
+  it('starts again a sign-up nobody finished, which the server clears away', async () => {
+    // The sign-up trigger deletes an unfinished account with the same address, so the second try
+    // makes a fresh one with no password set on it.
+    amplify.signUp
+      .mockRejectedValueOnce(named('UsernameExistsException'))
+      .mockResolvedValueOnce({});
 
     expect(await create().sendCode('alex@example.com')).toEqual({
       email: 'alex@example.com',
       confirms: 'sign-up',
     });
+    expect(amplify.signUp).toHaveBeenCalledTimes(2);
     expect(amplify.signIn).not.toHaveBeenCalled();
+    expect(amplify.resendSignUpCode).not.toHaveBeenCalled();
   });
 
   it('does not offer a code step Cognito did not ask for', async () => {
     amplify.signUp.mockRejectedValue(named('UsernameExistsException'));
-    amplify.resendSignUpCode.mockRejectedValue(named('InvalidParameterException'));
     amplify.signIn.mockResolvedValue({ nextStep: { signInStep: 'CONFIRM_SIGN_IN_WITH_PASSWORD' } });
 
     await expect(create().sendCode('alex@example.com')).rejects.toMatchObject({ kind: 'unknown' });
@@ -372,7 +378,6 @@ describe('problems', () => {
 
   it('reports asking for too many codes, which the pre-authentication trigger refuses', async () => {
     amplify.signUp.mockRejectedValue(named('UsernameExistsException'));
-    amplify.resendSignUpCode.mockRejectedValue(named('InvalidParameterException'));
     amplify.signIn.mockRejectedValue(
       named('UserLambdaValidationException', 'PreAuthentication failed with error TOO_MANY_CODES.'),
     );
