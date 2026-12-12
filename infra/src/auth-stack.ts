@@ -19,10 +19,14 @@ import {
   UserPoolEmail,
   UserPoolIdentityProviderGoogle,
 } from 'aws-cdk-lib/aws-cognito';
+import { Alarm, ComparisonOperator, Metric, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
+import { SnsAction } from 'aws-cdk-lib/aws-cloudwatch-actions';
 import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
+import { FilterPattern, LogGroup, MetricFilter, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import type { ITopic } from 'aws-cdk-lib/aws-sns';
 import type { Construct } from 'constructs';
 import { EMAIL_DOMAINS, senderAddress } from './email-stack';
 import { gitHubProviderArn, gitHubWorkflow, type Stage } from './github-deploy-stack';
@@ -49,6 +53,8 @@ const LOCK_FILE = fileURLToPath(new URL('../../pnpm-lock.yaml', import.meta.url)
 
 export interface AuthStackProps extends StackProps {
   stage: Stage;
+  /** The Monitoring stack's topic, which alarms email. */
+  alerts: ITopic;
 }
 
 /**
@@ -61,13 +67,14 @@ export class AuthStack extends Stack {
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     super(scope, id, props);
-    const { stage } = props;
+    const { stage, alerts } = props;
     const isProd = stage === 'prod';
 
     // The pool's own ARN would make the pool and its triggers depend on each other, so these name
     // every pool in the account and region; this account holds only this app's pools.
-    const trigger = (id: string, entry: string, actions: string[]) => {
+    const trigger = (id: string, entry: string, actions: string[], logGroup?: LogGroup) => {
       const fn = new NodejsFunction(this, id, {
+        logGroup,
         entry: authEntry(entry),
         depsLockFilePath: LOCK_FILE,
         runtime: Runtime.NODEJS_22_X,
@@ -101,7 +108,40 @@ export class AuthStack extends Stack {
       timeToLiveAttribute: 'expiresAt',
       removalPolicy: RemovalPolicy.DESTROY,
     });
-    const preAuthentication = trigger('PreAuthentication', 'pre-authentication', []);
+    // Its own, so an alarm can see when it cannot count: the limit is off until that is fixed.
+    const preAuthenticationLogs = new LogGroup(this, 'PreAuthenticationLogs', {
+      retention: RetentionDays.TWO_WEEKS,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const preAuthentication = trigger(
+      'PreAuthentication',
+      'pre-authentication',
+      [],
+      preAuthenticationLogs,
+    );
+    const namespace = `Lists/${stage}`;
+    new MetricFilter(this, 'SignInsNotCountedFilter', {
+      logGroup: preAuthenticationLogs,
+      filterPattern: FilterPattern.literal('"Could not count a sign-in"'),
+      metricNamespace: namespace,
+      metricName: 'SignInsNotCounted',
+      metricValue: '1',
+    });
+    new Alarm(this, 'Alarm-sign-ins-not-counted', {
+      alarmName: `lists-${stage}-sign-ins-not-counted`,
+      alarmDescription:
+        'Sign-ins could not be counted, so the limit on emailed codes is off. The PreAuthentication log says why.',
+      metric: new Metric({
+        namespace,
+        metricName: 'SignInsNotCounted',
+        statistic: 'Sum',
+        period: Duration.minutes(5),
+      }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(new SnsAction(alerts));
     preAuthentication.addEnvironment('TABLE_NAME', signIns.tableName);
     signIns.grant(preAuthentication, 'dynamodb:UpdateItem');
     const postConfirmation = trigger('PostConfirmation', 'post-confirmation', [

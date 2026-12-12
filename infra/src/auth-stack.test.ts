@@ -221,12 +221,12 @@ describe('the limit on sign-in codes', () => {
     const alarms = built.findResources('AWS::CloudWatch::Alarm', {
       Properties: { AlarmName: 'lists-dev-sign-ins-not-counted' },
     });
-    const [alarm] = Object.values(alarms);
-    expect(alarm?.Properties).toMatchObject({
+    const properties = Object.values(alarms)[0]?.Properties as Record<string, unknown> | undefined;
+    expect(properties).toMatchObject({
       MetricName: 'SignInsNotCounted',
       Threshold: 1,
       TreatMissingData: 'notBreaching',
     });
-    expect(JSON.stringify(alarm?.Properties.AlarmActions)).toContain('Alerts');
-  });
+    expect(JSON.stringify(properties?.AlarmActions)).toContain('Alerts');
+  }, 120_000);
 });

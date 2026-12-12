@@ -44,9 +44,11 @@ export async function fetchConcurrencyLimit(client: LambdaSettings): Promise<num
   try {
     const { AccountLimit } = await client.send(new GetAccountSettingsCommand({}));
     return AccountLimit?.ConcurrentExecutions;
-  } catch {
-    // The deploy role may ask only once a deploy has given it the right to.
-    return undefined;
+  } catch (error) {
+    // The deploy role may ask only once a deploy has given it the right to. Anything else stops
+    // the deploy, as going on without the limit would drop the cap an earlier deploy set.
+    if ((error as Error).name === 'AccessDeniedException') return undefined;
+    throw error;
   }
 }
 
@@ -107,6 +109,7 @@ export function buildApp(
   // Cognito checks that SES has verified the sending domain, so the domain comes first.
   const auth = new AuthStack(app, `Lists-${stage}-Auth`, {
     stage,
+    alerts,
     env: { account, region: REGION },
   });
   auth.addStackDependency(email);
