@@ -191,24 +191,10 @@ describe('sendCode', () => {
       username: 'alex@example.com',
       options: { authFlowType: 'USER_AUTH', preferredChallenge: 'EMAIL_OTP' },
     });
-    // Cognito emails a sign-up code even to a finished account when asked to resend one, and that
-    // code can never confirm it.
-    expect(amplify.resendSignUpCode).not.toHaveBeenCalled();
-  });
-
-  it('starts again a sign-up nobody finished, which the server clears away', async () => {
-    // The sign-up trigger deletes an unfinished account with the same address, so the second try
-    // makes a fresh one with no password set on it.
-    amplify.signUp
-      .mockRejectedValueOnce(named('UsernameExistsException'))
-      .mockResolvedValueOnce({});
-
-    expect(await create().sendCode('alex@example.com')).toEqual({
-      email: 'alex@example.com',
-      confirms: 'sign-up',
-    });
-    expect(amplify.signUp).toHaveBeenCalledTimes(2);
-    expect(amplify.signIn).not.toHaveBeenCalled();
+    // The sign-up trigger has already deleted any unfinished sign-up with this address, so the
+    // account is a finished one. Cognito would email a sign-up code even to that if asked to
+    // resend one, and that code can never confirm it.
+    expect(amplify.signUp).toHaveBeenCalledTimes(1);
     expect(amplify.resendSignUpCode).not.toHaveBeenCalled();
   });
 

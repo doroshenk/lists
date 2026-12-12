@@ -104,6 +104,15 @@ describe('pre-signup', () => {
     expect(sent.map((s) => s.name)).toEqual([ListUsersCommand.name]);
   });
 
+  it('refuses an email sign-up with no address', async () => {
+    const { client, sent } = fakeCognito();
+
+    await expect(makePreSignUp(client)(event('PreSignUp_SignUp', 'x', {}))).rejects.toThrow(
+      'Sign up with an email address',
+    );
+    expect(sent).toEqual([]);
+  });
+
   it('refuses an email sign-up whose address could close the search quotes', async () => {
     const { client, sent } = fakeCognito();
 
