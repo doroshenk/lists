@@ -50,6 +50,11 @@ const PROBLEMS: Partial<Record<string, ProblemKind>> = {
 const sessionExpired = (error: unknown): boolean =>
   nameOf(error) === 'NotAuthorizedException' && /session|expired/i.test((error as Error).message);
 
+// The pre-authentication trigger (api/src/auth/pre-authentication.ts) refuses a sixth code in an
+// hour, and Cognito passes on what it said.
+const tooManyCodes = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes('TOO_MANY_CODES');
+
 const nameOf = (error: unknown): string => (error instanceof Error ? error.name : '');
 
 /** Runs an Amplify call, turning whatever it throws into an AuthProblem. */
@@ -58,7 +63,11 @@ async function explained<T>(call: () => Promise<T>): Promise<T> {
     return await call();
   } catch (error) {
     if (error instanceof AuthProblem) throw error;
-    const kind = sessionExpired(error) ? 'expired' : (PROBLEMS[nameOf(error)] ?? 'unknown');
+    const kind = sessionExpired(error)
+      ? 'expired'
+      : tooManyCodes(error)
+        ? 'too-many'
+        : (PROBLEMS[nameOf(error)] ?? 'unknown');
     throw new AuthProblem(kind, { cause: error });
   }
 }

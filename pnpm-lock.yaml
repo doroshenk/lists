@@ -120,6 +120,9 @@ importers:
       '@aws-sdk/client-iam':
         specifier: ^3.1188.0
         version: 3.1188.0
+      '@aws-sdk/client-lambda':
+        specifier: ^3.1189.0
+        version: 3.1189.0
       aws-cdk-lib:
         specifier: ^2.278.0
         version: 2.278.0(constructs@10.8.1)
@@ -309,6 +312,10 @@ packages:
 
   '@aws-sdk/client-kinesis@3.1189.0':
     resolution: {integrity: sha512-ie8yp183j0/CTbZ77JrSxtaF/hi2HGvNAMlS9LnAYFOO4HRXNi6QEfnRJMAFt06uaRrObKoKmLtKZ72iu44uCA==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-lambda@3.1189.0':
+    resolution: {integrity: sha512-3Gi8oDNXEn71Z95zl6SzXZgq4q54shTvtznX6s/FY4U52XCrGxp/DwQKrjb2rGmhfN4GVmY7qScCKg2u1vCleg==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-personalize-events@3.1189.0':
@@ -3805,6 +3812,17 @@ snapshots:
       tslib: 2.9.1
 
   '@aws-sdk/client-kinesis@3.1189.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/credential-provider-node': 3.972.102
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.0
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.21.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-lambda@3.1189.0':
     dependencies:
       '@aws-sdk/core': 3.981.4
       '@aws-sdk/credential-provider-node': 3.972.102

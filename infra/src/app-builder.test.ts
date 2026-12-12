@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildApp, createIamClient, expectedAlias, fetchAccountAliases } from './app-builder';
+import {
+  buildApp,
+  createIamClient,
+  expectedAlias,
+  fetchAccountAliases,
+  fetchConcurrencyLimit,
+  resolverConcurrencyFor,
+} from './app-builder';
 
 const webBuild = mkdtempSync(join(tmpdir(), 'lists-web-'));
 writeFileSync(join(webBuild, 'index.html'), '<!doctype html><title>Lists</title>');
@@ -67,6 +74,48 @@ describe('fetchAccountAliases', () => {
 
   it('treats a missing list as no aliases', async () => {
     await expect(fetchAccountAliases({ send: () => Promise.resolve({}) })).resolves.toEqual([]);
+  });
+});
+
+describe('fetchConcurrencyLimit', () => {
+  it('returns how many functions the account may run at once', async () => {
+    const client = {
+      send: () => Promise.resolve({ AccountLimit: { ConcurrentExecutions: 1000 } }),
+    };
+
+    await expect(fetchConcurrencyLimit(client)).resolves.toBe(1000);
+  });
+
+  it('says nothing if Lambda will not say, as before the deploy role may ask', async () => {
+    const denied = Object.assign(new Error('Not allowed'), { name: 'AccessDeniedException' });
+
+    await expect(fetchConcurrencyLimit({ send: () => Promise.resolve({}) })).resolves.toBe(
+      undefined,
+    );
+    await expect(fetchConcurrencyLimit({ send: () => Promise.reject(denied) })).resolves.toBe(
+      undefined,
+    );
+  });
+
+  it('stops the deploy if asking fails otherwise, rather than drop the cap unseen', async () => {
+    const throttled = Object.assign(new Error('Slow down'), { name: 'ThrottlingException' });
+
+    await expect(fetchConcurrencyLimit({ send: () => Promise.reject(throttled) })).rejects.toThrow(
+      'Slow down',
+    );
+  });
+});
+
+describe('resolverConcurrencyFor', () => {
+  // Lambda keeps 100 for functions with none of their own.
+  it.each([
+    [1000, 20],
+    [120, 20],
+    [119, undefined],
+    [10, undefined],
+    [undefined, undefined],
+  ])('reserves for the resolver only where the account has room: %s', (limit, reserved) => {
+    expect(resolverConcurrencyFor(limit)).toBe(reserved);
   });
 });
 
