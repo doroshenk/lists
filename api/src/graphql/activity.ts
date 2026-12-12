@@ -49,7 +49,10 @@ export function makeNoteActive(now: () => number = Date.now) {
         }),
       );
     } catch (error) {
-      if (!failedConditions(error).some(Boolean)) console.error('Could not note activity', error);
+      // Another copy wrote within the hour, or the account is deleted: either way, nothing to do.
+      if (failedConditions(error).some(Boolean)) return;
+      console.error('Could not note activity', error);
+      noted.delete(userId);
     }
   };
 }
