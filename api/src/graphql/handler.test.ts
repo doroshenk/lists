@@ -47,8 +47,34 @@ describe('GraphQL handler', () => {
     db.put({ pk: 'USER#u1', sk: 'PROFILE', displayName: 'Alex' });
 
     expect(await makeHandler(db)(request('Mutation', 'deleteAccount'))).toBe(true);
-    expect(db.rows.size).toBe(0);
+    expect(db.keys()).toEqual(['USER#u1 DELETED']);
     expect(deleteUser).toHaveBeenCalledExactlyOnceWith('name-u1');
+  });
+
+  it('refuses changes from someone whose account is deleted, as their sign-in lasts an hour', async () => {
+    const db = new FakeDb();
+    const handler = makeHandler(db);
+    const listId = '00000000-0000-4000-8000-000000000001';
+    await handler(request('Mutation', 'deleteAccount'));
+
+    for (const [field, args] of [
+      ['createList', { id: listId, name: 'Costco', icon: '🛒' }],
+      ['updateDisplayName', { displayName: 'Alex' }],
+      ['acceptInvite', { token: 'abc' }],
+    ] as const)
+      await expect(handler(request('Mutation', field, args))).rejects.toThrow('ACCOUNT_DELETED');
+    expect(db.keys().filter((key) => !key.endsWith(' DELETED'))).toEqual([]);
+    // Someone else is not affected.
+    await handler(
+      request('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' }, 'u2'),
+    );
+  });
+
+  it('lets someone send a deletion again that stopped half way', async () => {
+    const db = new FakeDb();
+    db.put({ pk: 'USER#u1', sk: 'DELETED' });
+
+    expect(await makeHandler(db)(request('Mutation', 'deleteAccount'))).toBe(true);
   });
 
   it('does not delete an account if it cannot tell whose it is', async () => {

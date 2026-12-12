@@ -3,7 +3,7 @@ import { deleteAccount } from './account';
 import { FakeDb } from './fake-db';
 import { createInvite, listPendingInvites } from './invites';
 import { addItem, listItems } from './items';
-import { byUser, listKey, memberKey, profileKey } from './keys';
+import { byUser, deletedKey, listKey, memberKey, profileKey } from './keys';
 import { createList, listMine } from './lists';
 import { savePushSubscription } from './push';
 
@@ -30,11 +30,15 @@ const join = (id: string, joinedAt: number, listId = LIST) => {
     { ...db.get(profileKey(id)), ...profileKey(id), listCount: 1 },
   );
 };
-const remove = (who = 'ann') => deleteAccount(db, who, deleteUser);
+const NOW = 1_800_000_000_000;
+const remove = (who = 'ann') => deleteAccount(db, who, deleteUser, NOW);
 const people = async (as: string) =>
   (await listMine(db, as)).map(({ members }) => members.map(({ id, role }) => `${id} ${role}`));
-/** The rows with anything of theirs in. */
-const rowsAbout = (who: string) => db.keys().filter((key) => key.includes(who));
+/** Every row but those with this sort key. */
+const keysBut = (sk: string) => db.keys().filter((key) => !key.endsWith(` ${sk}`));
+/** The rows with anything of theirs in, but the note that they were deleted. */
+const rowsAbout = (who: string) =>
+  db.keys().filter((key) => key.includes(who) && key !== `USER#${who} DELETED`);
 
 describe('deleting an account', () => {
   it('removes everything about them, and lets them in no more', async () => {
@@ -51,13 +55,37 @@ describe('deleting an account', () => {
     expect(db.get(profileKey('bob'))).toBeDefined();
   });
 
+  it('remembers for a day that they were deleted, longer than their sign-in lasts', async () => {
+    await remove();
+
+    expect(db.get(deletedKey('ann'))).toEqual({
+      ...deletedKey('ann'),
+      expiresAt: NOW / 1000 + 86_400,
+    });
+  });
+
+  it('remembers it first, so nothing new of theirs is made meanwhile', async () => {
+    deleteUser.mockRejectedValue(new Error('Cognito is down'));
+    await expect(remove()).rejects.toThrow('Cognito is down');
+
+    expect(db.get(deletedKey('ann'))).toBeDefined();
+  });
+
+  it('keeps that through being sent again', async () => {
+    await remove();
+    await remove();
+
+    expect(db.get(deletedKey('ann'))).toBeDefined();
+    expect(db.get(profileKey('bob'))).toBeDefined();
+  });
+
   it('deletes lists that only they were on, with everything on them', async () => {
     await create();
     await addItem(db, 'ann', { listId: LIST, id: ITEM, name: 'Milk', at: 1 });
     await createInvite(db, 'ann', LIST);
     await remove();
 
-    expect(db.keys()).toEqual(['USER#bob PROFILE', 'USER#cat PROFILE']);
+    expect(keysBut('DELETED')).toEqual(['USER#bob PROFILE', 'USER#cat PROFILE']);
   });
 
   it('gives lists they own to whoever has been on them longest', async () => {
@@ -84,7 +112,7 @@ describe('deleting an account', () => {
     for (const id of ids) await create(id);
     await remove();
 
-    expect(db.keys()).toEqual(['USER#bob PROFILE', 'USER#cat PROFILE']);
+    expect(keysBut('DELETED')).toEqual(['USER#bob PROFILE', 'USER#cat PROFILE']);
   });
 
   it('leaves what they added, by a former member', async () => {
@@ -114,7 +142,7 @@ describe('deleting an account', () => {
     db.rows.delete(`LIST#${LIST} META`);
     await remove();
 
-    expect(db.keys()).toEqual(['USER#bob PROFILE', 'USER#cat PROFILE']);
+    expect(keysBut('DELETED')).toEqual(['USER#bob PROFILE', 'USER#cat PROFILE']);
   });
 
   it('takes them off a list that its owner has half deleted', async () => {
