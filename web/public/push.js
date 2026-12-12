@@ -10,7 +10,10 @@ self.addEventListener('push', (event) => {
     // A phone that is sent one and shows nothing may stop the app getting any more.
     push = { title: 'Something changed on your lists', path: '/', tag: 'lists' };
   }
-  const { title, path, tag } = push;
+  const text = (value) => typeof value === 'string' && value !== '';
+  const title = text(push?.title) ? push.title : 'Something changed on your lists';
+  const path = text(push?.path) ? push.path : '/';
+  const tag = text(push?.tag) ? push.tag : 'lists';
   event.waitUntil(
     self.registration.showNotification(title, {
       icon: '/icons/icon-192.png',

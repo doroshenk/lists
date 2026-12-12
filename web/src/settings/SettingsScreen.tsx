@@ -95,15 +95,18 @@ function SignOut() {
   const leave = async () => {
     setBusy(true);
     setProblem(undefined);
-    const hadPush = push.status === 'on';
-    // Whoever signs in here next should not get this person's.
-    if (hadPush) await push.turnOff().catch(() => undefined);
+    // Whoever signs in here next should not get this person's. The API can be
+    // told only while they are signed in; if it cannot be, it finds out when it
+    // next sends one.
+    await push.forget().catch(() => undefined);
     try {
       await signOut();
+      // Only now, as a failed sign-out leaves the same person here, and
+      // turning them back on would need a connection. Unsubscribing needs none.
+      await push.turnOff().catch(() => undefined);
       // Whoever signs in next starts at their lists.
       await navigate('/', { replace: true });
     } catch (error) {
-      if (hadPush) push.turnOn().catch(() => undefined);
       const offline = error instanceof AuthProblem && error.kind === 'offline';
       setProblem(
         offline

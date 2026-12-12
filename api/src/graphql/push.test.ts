@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { FakeDb } from './fake-db';
-import { pushPk } from './keys';
+import { phoneOwnerKey, pushPk } from './keys';
 import { removePushSubscription, savePushSubscription, type PushSubscription } from './push';
 
 const bytes = (length: number) => Buffer.alloc(length, 7).toString('base64url');
@@ -21,6 +22,15 @@ afterEach(() => {
 
 const save = (who: string, subscription = phone()) => savePushSubscription(db, who, subscription);
 const rows = () => [...db.rows.values()];
+/** As DynamoDB's index can be, a moment after a write: not showing it yet. */
+const indexBehind = () => {
+  const send = db.client.send.bind(db.client);
+  vi.spyOn(db.client, 'send').mockImplementation((command: object) =>
+    command instanceof QueryCommand && command.input.IndexName
+      ? Promise.resolve({ Items: [] })
+      : send(command),
+  );
+};
 const phonesOf = (who: string) =>
   rows()
     .filter(({ pk }) => pk === `USER#${who}`)
@@ -31,6 +41,11 @@ describe('a phone that wants push notifications', () => {
     expect(await save('ann')).toBe(true);
 
     expect(rows()).toEqual([
+      {
+        pk: expect.stringMatching(/^PHONE#[0-9a-f]{64}$/) as unknown,
+        sk: 'OWNER',
+        userId: 'ann',
+      },
       {
         pk: 'USER#ann',
         sk: expect.stringMatching(/^PUSH#[0-9a-f]{64}$/) as unknown,
@@ -46,7 +61,7 @@ describe('a phone that wants push notifications', () => {
     await save('ann');
     await save('ann', { ...phone(), auth: bytes(16) });
 
-    expect(rows()).toHaveLength(1);
+    expect(rows()).toHaveLength(2);
   });
 
   it('is one of several a person may have', async () => {
@@ -64,10 +79,27 @@ describe('a phone that wants push notifications', () => {
 
     expect(phonesOf('ann')).toHaveLength(10);
     expect(phonesOf('ann')).not.toContain(phone(1).endpoint);
+    expect(rows().filter(({ sk }) => sk === 'OWNER')).toHaveLength(10);
+  });
+
+  it('is kept over the others when they were all saved at the same moment', async () => {
+    for (let n = 1; n <= 11; n++) await save('ann', phone(n));
+
+    expect(phonesOf('ann')).toHaveLength(10);
+    expect(phonesOf('ann')).toContain(phone(11).endpoint);
   });
 
   it('gets them only for whoever is signed in on it now', async () => {
     await save('ann');
+    await save('bob');
+
+    expect(phonesOf('ann')).toEqual([]);
+    expect(phonesOf('bob')).toEqual([phone().endpoint]);
+  });
+
+  it('gets them only for whoever is signed in on it now, before the index has caught up', async () => {
+    await save('ann');
+    indexBehind();
     await save('bob');
 
     expect(phonesOf('ann')).toEqual([]);
@@ -109,6 +141,7 @@ describe('a phone that wants no more', () => {
 
     expect(await remove('ann')).toBe(true);
     expect(phonesOf('ann')).toEqual([phone(2).endpoint]);
+    expect(rows().filter(({ sk }) => sk === 'OWNER')).toHaveLength(1);
   });
 
   it('can say so twice', async () => {
@@ -120,9 +153,11 @@ describe('a phone that wants no more', () => {
     await remove('bob');
 
     expect(phonesOf('ann')).toHaveLength(1);
+    expect(rows().filter(({ sk }) => sk === 'OWNER')).toHaveLength(1);
   });
 });
 
 it('has keys as docs/data-model.md says', () => {
   expect(pushPk('abc')).toBe('PUSH#abc');
+  expect(phoneOwnerKey('abc')).toEqual({ pk: 'PHONE#abc', sk: 'OWNER' });
 });
