@@ -4,7 +4,7 @@ import {
   type CognitoIdentityProviderClient,
   type UserType,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { ScanCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, QueryCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 import type { Account, Directory } from './admin';
 import type { Row } from './db';
 
@@ -27,7 +27,11 @@ export const makeDeleteUser =
 export function makeDirectory(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
-  dynamo: { send(command: ScanCommand): Promise<{ Items?: Row[]; LastEvaluatedKey?: Row }> },
+  dynamo: {
+    send(
+      command: ScanCommand | QueryCommand | DeleteCommand,
+    ): Promise<{ Items?: Row[]; LastEvaluatedKey?: Row }>;
+  },
   signInsTable: string,
 ): Directory {
   return {
@@ -58,6 +62,25 @@ export function makeDirectory(
         next = page.LastEvaluatedKey;
       } while (next);
       return rows;
+    },
+
+    async forgetSignIns(username) {
+      const rows: Row[] = [];
+      let next: Row | undefined;
+      do {
+        const page = await dynamo.send(
+          new QueryCommand({
+            TableName: signInsTable,
+            KeyConditionExpression: 'pk = :pk',
+            ExpressionAttributeValues: { ':pk': `USER#${username}` },
+            ...(next && { ExclusiveStartKey: next }),
+          }),
+        );
+        rows.push(...(page.Items ?? []));
+        next = page.LastEvaluatedKey;
+      } while (next);
+      for (const { pk, sk } of rows)
+        await dynamo.send(new DeleteCommand({ TableName: signInsTable, Key: { pk, sk } }));
     },
   };
 }

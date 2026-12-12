@@ -213,7 +213,8 @@ export class ApiStack extends Stack {
       'dynamodb:Scan',
       'dynamodb:UpdateItem',
     );
-    signIns.grant(resolver, 'dynamodb:Scan');
+    // The admin panel reads it; deleting an account forgets that person's rows.
+    signIns.grant(resolver, 'dynamodb:Scan', 'dynamodb:Query', 'dynamodb:DeleteItem');
 
     pushQueue.grantSendMessages(resolver);
     // When people delete their accounts, and for the admin panel's list of people.

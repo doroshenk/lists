@@ -34,6 +34,8 @@ export interface Directory {
   accounts(): Promise<Account[]>;
   /** Every row of the sign-ins table (api/src/auth/pre-authentication.ts). */
   signIns(): Promise<Row[]>;
+  /** Deletes everything the sign-ins table has on this Cognito user name. */
+  forgetSignIns(username: string): Promise<void>;
 }
 
 /** One person, as the admin panel shows them. Nothing on their lists, not even list names. */

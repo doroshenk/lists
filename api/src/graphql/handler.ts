@@ -89,9 +89,12 @@ const resolvers = new Map<string, Resolver>([
   ],
   [
     'Mutation.deleteAccount',
-    (db, userId, _, { deleteUser }, username) => {
+    (db, userId, _, { deleteUser, directory }, username) => {
       if (!username) throw new Error('No user name');
-      return deleteAccount(db, userId, () => deleteUser(username));
+      return deleteAccount(db, userId, async () => {
+        await directory.forgetSignIns(username);
+        await deleteUser(username);
+      });
     },
   ],
   ['Mutation.reportError', (db, userId, args) => reportError(db, userId, args as ErrorReport)],

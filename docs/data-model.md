@@ -15,7 +15,7 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Who is signed in on a phone | `PHONE#<phone>` | `OWNER` | | | `userId` | |
 | Account deleted | `USER#<user>` | `DELETED` | | | | after a day |
 | Errors the app reported in an hour | `USER#<user>` | `REPORTS#<hour>` | | | `count` | a day after the hour |
-| When someone was last active | `USER#<user>` | `ACTIVE` | | | `at`, written at most once an hour | after a year |
+| When someone was last active | `USER#<user>` | `ACTIVE` | | | `at`, written at most once an hour, and never while the account has a `DELETED` row | after a year |
 | Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
 | List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
@@ -77,7 +77,7 @@ item no longer has.
 | Show a list's pending invites | Query `gsi1` for `LIST#<list>`, `sk` beginning `INVITE#` |
 | Find someone's invites, when deleting their account | As above, for each list they are on, keeping the ones they sent |
 | Name who added an item | Get their profile. If there is none, they are a "Former member" |
-| Delete an account | For each list they are on (the index), give it away or delete it, then leave it; then delete everything in `USER#<user>`, and last of all the Cognito user, so that they can try again if it stops half way |
+| Delete an account | For each list they are on (the index), give it away or delete it, then leave it; then delete everything in `USER#<user>`, and their rows in the sign-ins table, and last of all the Cognito user, so that they can try again if it stops half way |
 | Show the admin panel's people | Scan the whole table, and the sign-ins table, and add up each person's rows. Fine at the size of one family and its friends |
 | Delete a list | Delete its `META` row first, which stops new items, members and invites; then query and delete everything in `LIST#<list>`, and its invites. The owner's member row goes last, so that they can try again if it stops half way |
 
@@ -94,3 +94,15 @@ on condition that the limit is not passed. Two people adding at once cannot get 
 | 30 photo uploads per hour | `count` on that hour's row |
 
 `starredCount` is the active items that are starred, for My Lists.
+
+## The sign-ins table
+
+`Lists-<stage>-Auth` keeps a small table of its own, which the pre-authentication trigger writes
+(`api/src/auth/pre-authentication.ts`). It holds Cognito user names, never addresses.
+
+| Row | `pk` | `sk` | Holds | Expires |
+| --- | --- | --- | --- | --- |
+| Codes asked for in an hour | `USER#<name>` | `HOUR#<hour>` | `count` | after a day |
+| That they sign in with codes | `USER#<name>` | `CODE` | `lastAt` | after a year |
+
+The API reads it for the admin panel, and deletes a person's rows when their account is deleted.
