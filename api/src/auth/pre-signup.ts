@@ -40,7 +40,8 @@ export const makePreSignUp =
       // The search below only finds an exact match, so addresses must be stored in lower case.
       // The app sends them that way; this stops anything else from slipping through.
       const { email } = event.request.userAttributes;
-      if (!email || email !== tidy(email)) throw new Error('Use a lower case email address');
+      if (!email) throw new Error('Sign up with an email address');
+      if (email !== tidy(email)) throw new Error('Use a lower case email address');
       // Anyone can start a sign-up for someone else's address and set a password on it. Signing
       // in with a code would confirm that account and leave the stranger's password working, so
       // an unfinished one is deleted and this sign-up takes its place. Then an address that

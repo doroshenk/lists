@@ -202,26 +202,23 @@ async function hasSession(): Promise<boolean> {
   }
 }
 
-/** Emails a code that finishes a sign-up. False if the address already has a finished account. */
 /**
- * Signs someone new up, or says the address already has an account. The sign-up trigger
- * (api/src/auth/pre-signup.ts) deletes an unfinished sign-up with the same address, which a
- * stranger may have started with a password of their own; the second try then takes its place.
- * An account that is still there after that is a finished one, to sign in to with a code.
+ * Signs someone new up, or says the address already has a finished account, to sign in to with a
+ * code. The sign-up trigger (api/src/auth/pre-signup.ts) runs before Cognito looks for the address,
+ * and deletes an unfinished sign-up with it, which a stranger may have started with a password of
+ * their own; this sign-up then takes its place.
  */
 async function startSignUp(email: string): Promise<boolean> {
-  for (let tries = 0; tries < 2; tries++) {
-    try {
-      await signUp({
-        username: email,
-        options: { userAttributes: { email }, autoSignIn: WITH_CODE },
-      });
-      return true;
-    } catch (error) {
-      if (nameOf(error) !== 'UsernameExistsException') throw error;
-    }
+  try {
+    await signUp({
+      username: email,
+      options: { userAttributes: { email }, autoSignIn: WITH_CODE },
+    });
+    return true;
+  } catch (error) {
+    if (nameOf(error) === 'UsernameExistsException') return false;
+    throw error;
   }
-  return false;
 }
 
 async function sendSignInCode(email: string): Promise<CodeSent> {
