@@ -113,4 +113,40 @@ describe('the directory of accounts', () => {
       expect.objectContaining({ input: { TableName: 'sign-ins', ExclusiveStartKey: { pk: 'a' } } }),
     );
   });
+
+  it("forgets a person's sign-ins, page by page", async () => {
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({
+        Items: [{ pk: 'USER#ann', sk: 'CODE' }],
+        LastEvaluatedKey: { pk: 'USER#ann', sk: 'CODE' },
+      })
+      .mockResolvedValueOnce({ Items: [{ pk: 'USER#ann', sk: 'HOUR#1' }] })
+      .mockResolvedValue({});
+    const directory = makeDirectory(
+      { send: vi.fn() } as unknown as CognitoIdentityProviderClient,
+      'pool',
+      { send },
+      'sign-ins',
+    );
+
+    await directory.forgetSignIns('ann');
+
+    const inputs = send.mock.calls.map(([command]) => (command as { input: object }).input);
+    expect(inputs).toEqual([
+      {
+        TableName: 'sign-ins',
+        KeyConditionExpression: 'pk = :pk',
+        ExpressionAttributeValues: { ':pk': 'USER#ann' },
+      },
+      {
+        TableName: 'sign-ins',
+        KeyConditionExpression: 'pk = :pk',
+        ExpressionAttributeValues: { ':pk': 'USER#ann' },
+        ExclusiveStartKey: { pk: 'USER#ann', sk: 'CODE' },
+      },
+      { TableName: 'sign-ins', Key: { pk: 'USER#ann', sk: 'CODE' } },
+      { TableName: 'sign-ins', Key: { pk: 'USER#ann', sk: 'HOUR#1' } },
+    ]);
+  });
 });

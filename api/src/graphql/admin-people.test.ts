@@ -28,6 +28,7 @@ const alex: Account = {
 const directory = (accounts: Account[], signIns: Record<string, unknown>[] = []): Directory => ({
   accounts: () => Promise.resolve(accounts),
   signIns: () => Promise.resolve(signIns),
+  forgetSignIns: () => Promise.resolve(),
 });
 
 const item = (list: string, id: string, by: string, more: object = {}) => ({

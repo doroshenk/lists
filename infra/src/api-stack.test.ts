@@ -174,8 +174,13 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     );
     const table = { 'Fn::GetAtt': [expect.stringMatching(/^Table/) as unknown, 'Arn'] };
     expect(statements[0]?.Resource).toEqual([table, { 'Fn::Join': ['', [table, '/index/*']] }]);
-    // The admin panel reads how many codes people have asked for, and nothing else of sign-ins.
-    expect(statements[1]?.Action).toBe('dynamodb:Scan');
+    // The admin panel reads how many codes people have asked for, and deleting an account forgets
+    // that person's; nothing else of sign-ins.
+    expect(statements[1]?.Action).toEqual([
+      'dynamodb:Scan',
+      'dynamodb:Query',
+      'dynamodb:DeleteItem',
+    ]);
     expect(JSON.stringify(statements[1]?.Resource)).toMatch(/SignIns/);
     built.hasResourceProperties('AWS::Lambda::Function', {
       Environment: { Variables: Match.objectLike({ SIGN_INS_TABLE: Match.anyValue() }) },

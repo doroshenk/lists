@@ -49,6 +49,17 @@ describe('noting who is active', () => {
     expect(db.get({ pk: 'USER#u1', sk: 'ACTIVE' })?.at).toBe(NOW - 60_000);
   });
 
+  it('notes nothing for an account that is being deleted, or was', async () => {
+    const db = new FakeDb();
+    db.put({ pk: 'USER#u1', sk: 'DELETED' });
+    const log = vi.spyOn(console, 'error');
+
+    await makeNoteActive(() => NOW)(db, 'u1');
+
+    expect(db.get({ pk: 'USER#u1', sk: 'ACTIVE' })).toBeUndefined();
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it('never fails a request, and logs what went wrong', async () => {
     const db = new FakeDb();
     const failure = new Error('throttled');

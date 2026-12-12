@@ -24,9 +24,11 @@ beforeEach(() => {
   tell.mockReset().mockResolvedValue();
 });
 const deleteUser = vi.fn<Backend['deleteUser']>();
+const forgetSignIns = vi.fn<Backend['directory']['forgetSignIns']>();
 const directory = {
   accounts: () => Promise.resolve([]),
   signIns: () => Promise.resolve([]),
+  forgetSignIns,
 };
 const makeHandler = (db: Db, photos = new FakePhotos()) =>
   makeRealHandler(db, { photos, pushKey: 'the-public-key', tell, deleteUser, directory });
@@ -71,7 +73,22 @@ describe('GraphQL handler', () => {
 
     expect(await makeHandler(db)(request('Mutation', 'deleteAccount'))).toBe(true);
     expect(db.keys()).toEqual(['USER#u1 DELETED']);
+    expect(forgetSignIns).toHaveBeenCalledExactlyOnceWith('name-u1');
     expect(deleteUser).toHaveBeenCalledExactlyOnceWith('name-u1');
+    // Cognito last, so that it can be sent again if it stops half way.
+    expect(forgetSignIns.mock.invocationCallOrder[0]).toBeLessThan(
+      deleteUser.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('does not note a deleted account as active, as its sign-in lasts an hour', async () => {
+    const db = new FakeDb();
+    const handler = makeHandler(db);
+    await handler(request('Mutation', 'deleteAccount'));
+
+    await handler(request('Query', 'lists'));
+
+    expect(db.keys()).toEqual(['USER#u1 DELETED']);
   });
 
   it('refuses changes from someone whose account is deleted, as their sign-in lasts an hour', async () => {
