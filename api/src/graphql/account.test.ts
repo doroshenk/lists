@@ -216,6 +216,16 @@ describe('deleting an account', () => {
     expect(deleteUser).toHaveBeenCalledOnce();
   });
 
+  it('stops if putting that right fails for another reason', async () => {
+    await create(LIST, 'bob');
+    join('ann', 5);
+    db.put({ ...db.get(memberKey(LIST, 'ann')), ...memberKey(LIST, 'ann'), role: 'owner' });
+    db.fail = (command) => command.constructor.name === 'TransactWriteCommand';
+
+    await expect(remove()).rejects.toThrow('DynamoDB is down');
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
   it('gives up if the list keeps changing under it', async () => {
     await create(LIST, 'bob');
     join('ann', 5);

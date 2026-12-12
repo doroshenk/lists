@@ -1,8 +1,8 @@
-import { PutCommand } from '@aws-sdk/lib-dynamodb';
+import { PutCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { roleIn } from './access';
-import { deleteAll, keyOf, queryAll, type Db } from './db';
+import { deleteAll, failedConditions, keyOf, queryAll, type Db } from './db';
 import { UserError } from './errors';
-import { deletedKey, profileKey } from './keys';
+import { deletedKey, listKey, memberKey, profileKey } from './keys';
 import { deleteList, listIdsOf, memberId, readList, removeFromList } from './lists';
 import { deleteInvitesFrom, leaveList, transferOwnership } from './members';
 import { forgetOwner } from './push';
@@ -78,6 +78,43 @@ async function tryToLeave(db: Db, userId: string, listId: string): Promise<void>
     return;
   }
   await deleteInvitesFrom(db, userId, listId);
-  if (isOwner && heir) await transferOwnership(db, userId, { listId, memberId: memberId(heir) });
+  // Their place may say they own it while the list names someone else. Then it is not theirs
+  // to give, and they leave it as the member they should be.
+  if (isOwner && details.ownerId !== userId) await makeMember(db, userId, listId);
+  else if (isOwner && heir)
+    await transferOwnership(db, userId, { listId, memberId: memberId(heir) });
   await leaveList(db, userId, listId);
+}
+
+/** Puts right someone's place on a list that names someone else as its owner. */
+async function makeMember(db: Db, userId: string, listId: string): Promise<void> {
+  try {
+    await db.client.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            ConditionCheck: {
+              TableName: db.tableName,
+              Key: listKey(listId),
+              ConditionExpression: 'ownerId <> :me',
+              ExpressionAttributeValues: { ':me': userId },
+            },
+          },
+          {
+            Update: {
+              TableName: db.tableName,
+              Key: memberKey(listId, userId),
+              UpdateExpression: 'SET #role = :member',
+              ConditionExpression: '#role = :owner',
+              ExpressionAttributeNames: { '#role': 'role' },
+              ExpressionAttributeValues: { ':member': 'member', ':owner': 'owner' },
+            },
+          },
+        ],
+      }),
+    );
+  } catch (error) {
+    // It has changed since it was read, so leaving fails, and the next attempt reads it again.
+    if (failedConditions(error).length === 0) throw error;
+  }
 }
