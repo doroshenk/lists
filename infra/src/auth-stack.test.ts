@@ -138,18 +138,22 @@ describe.each(['dev', 'prod'] as const)('AuthStack (%s)', (stage) => {
       ],
     ],
     ['post-confirmation', 'cognito-idp:AdminSetUserPassword'],
-  ])('lets the %s Lambda make only its own calls, on this account', (_name, actions) => {
+  ])('lets the %s Lambda make only its own calls, on this pool alone', (_name, actions) => {
     built.hasResourceProperties('AWS::IAM::Policy', {
       PolicyDocument: {
         Statement: Match.arrayWith([
           {
             Effect: 'Allow',
             Action: actions,
-            Resource: 'arn:aws:cognito-idp:us-east-2:111111111111:userpool/*',
+            Resource: { 'Fn::GetAtt': [Match.stringLikeRegexp('^Users'), 'Arn'] },
           },
         ]),
       },
     });
+  });
+
+  it('gives no Lambda a say over other user pools in the account', () => {
+    expect(JSON.stringify(built.toJSON())).not.toContain('userpool/*');
   });
 
   it('offers Google sign-in with the client kept in Secrets Manager', () => {

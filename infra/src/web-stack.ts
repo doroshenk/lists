@@ -124,6 +124,18 @@ export class WebStack extends Stack {
     const apiHost = readParameter('ReadApiHost', API_HOST_PARAMETER);
 
     const headers = new ResponseHeadersPolicy(this, 'SecurityHeaders', {
+      // Nothing the app does needs these, so nothing on the page may ask for them. Photos come
+      // through the phone's own picker, which needs no permission here.
+      customHeadersBehavior: {
+        customHeaders: [
+          {
+            header: 'Permissions-Policy',
+            value:
+              'camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), display-capture=(), browsing-topics=()',
+            override: true,
+          },
+        ],
+      },
       securityHeadersBehavior: {
         strictTransportSecurity: {
           accessControlMaxAge: Duration.days(730),

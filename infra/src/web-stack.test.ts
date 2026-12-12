@@ -194,6 +194,23 @@ describe.each(['dev', 'prod'] as const)('WebStack (%s)', (stage) => {
     });
   });
 
+  it('turns off what the app never uses, such as the camera and location', () => {
+    built.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: Match.objectLike({
+        CustomHeadersConfig: {
+          Items: [
+            {
+              Header: 'Permissions-Policy',
+              Value:
+                'camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), display-capture=(), browsing-topics=()',
+              Override: true,
+            },
+          ],
+        },
+      }),
+    });
+  });
+
   it('loads no scripts from anywhere but the site itself', () => {
     const csp = contentSecurityPolicy(built);
 
