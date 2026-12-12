@@ -13,6 +13,8 @@ export interface AdminPerson {
   photosThisHour: number;
   codesThisHour: number;
   errorReportsToday: number;
+  /** Why they might need a look, in words. */
+  flags: string[];
 }
 
 /** What the admin panel asks the API. Only admins are answered. */

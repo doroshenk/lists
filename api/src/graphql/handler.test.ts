@@ -335,6 +335,30 @@ describe('GraphQL handler', () => {
     );
   });
 
+  it('notes in its log when it refuses someone for reaching a limit, for the alarm', async () => {
+    const log = vi.spyOn(console, 'log').mockReturnValue();
+    const db = new FakeDb();
+    db.put({ pk: 'USER#u1', sk: 'PROFILE', displayName: 'Alex', listCount: 50 });
+    const handler = makeHandler(db);
+
+    await expect(
+      handler(
+        request('Mutation', 'createList', {
+          id: '00000000-0000-4000-8000-000000000001',
+          name: 'One too many',
+          icon: '🛒',
+        }),
+      ),
+    ).rejects.toThrow('TOO_MANY_LISTS');
+    await expect(handler(request('Query', 'items', { listId: 'nope' }))).rejects.toThrow(
+      'LIST_NOT_FOUND',
+    );
+
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'LIMIT_REACHED {"limit":"TOO_MANY_LISTS","user":"u1"}',
+    );
+  });
+
   it('says what is wrong with what someone typed', async () => {
     await expect(
       makeHandler(answering({}))(request('Mutation', 'updateDisplayName', { displayName: ' ' })),

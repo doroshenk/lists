@@ -33,6 +33,7 @@ describe('amplifyAdmin', () => {
       'photosThisHour',
       'codesThisHour',
       'errorReportsToday',
+      'flags',
     ])
       expect(query).toContain(field);
   });

@@ -69,7 +69,7 @@ describe('adminPeople', () => {
       { pk: 'USER#sam', sk: `UPLOADS#${String(hour)}`, count: 3, expiresAt: later },
       { pk: 'USER#sam', sk: `UPLOADS#${String(hour - 1)}`, count: 9, expiresAt: later },
       { pk: 'USER#sam', sk: `REPORTS#${String(hour)}`, count: 1, expiresAt: later },
-      { pk: 'USER#sam', sk: `REPORTS#${String(hour - 23)}`, count: 2, expiresAt: later },
+      { pk: 'USER#sam', sk: `REPORTS#${String(hour - 23)}`, count: 1, expiresAt: later },
       { pk: 'USER#sam', sk: `REPORTS#${String(hour - 24)}`, count: 5, expiresAt: later },
     );
     const signIns = [
@@ -95,6 +95,7 @@ describe('adminPeople', () => {
         photosThisHour: 0,
         codesThisHour: 0,
         errorReportsToday: 0,
+        flags: [],
       },
       {
         id: 'sam',
@@ -109,7 +110,8 @@ describe('adminPeople', () => {
         invitesSent: 1,
         photosThisHour: 3,
         codesThisHour: 2,
-        errorReportsToday: 3,
+        errorReportsToday: 2,
+        flags: [],
       },
     ]);
     expect(JSON.stringify(people)).not.toMatch(/Secret plans|Costco/);
@@ -127,6 +129,40 @@ describe('adminPeople', () => {
     const [person] = await adminPeople(new FakeDb(), directory([alex], marks), NOW);
 
     expect(person?.signIn).toBe('google');
+  });
+
+  it('flags anyone near a limit, and puts them first', async () => {
+    const db = new FakeDb();
+    db.put(
+      { pk: 'USER#sam', sk: 'PROFILE', displayName: 'Sam', listCount: 40 },
+      { pk: 'LIST#big', sk: 'META', ownerId: 'sam', activeCount: 400, memberCount: 16 },
+      { pk: 'LIST#bigger', sk: 'META', ownerId: 'sam', activeCount: 450, memberCount: 2 },
+      { pk: 'USER#sam', sk: `UPLOADS#${String(hour)}`, count: 24, expiresAt: later },
+      { pk: 'USER#alex', sk: 'PROFILE', displayName: 'Alex', listCount: 39 },
+      { pk: 'LIST#fine', sk: 'META', ownerId: 'alex', activeCount: 399, memberCount: 15 },
+      { pk: 'USER#alex', sk: `UPLOADS#${String(hour)}`, count: 23, expiresAt: later },
+      { pk: 'USER#alex', sk: `REPORTS#${String(hour)}`, count: 2, expiresAt: later },
+    );
+    const signIns = [
+      { pk: 'USER#name-sam', sk: `HOUR#${String(hour)}`, count: 5, expiresAt: later },
+      { pk: 'USER#name-alex', sk: `HOUR#${String(hour)}`, count: 4, expiresAt: later },
+    ];
+
+    const people = await adminPeople(db, directory([sam, alex], signIns), NOW);
+
+    expect(people.map(({ id, flags }) => ({ id, flags }))).toEqual([
+      {
+        id: 'sam',
+        flags: [
+          'Near the list limit (40 of 50)',
+          'A list of theirs is near the item limit (450 of 500)',
+          'A list of theirs is near the member limit (16 of 20)',
+          'Near the photo limit (24 of 30 this hour)',
+          'At the sign-in code limit (5 this hour)',
+        ],
+      },
+      { id: 'alex', flags: [] },
+    ]);
   });
 
   it('is empty when nobody has an account', async () => {

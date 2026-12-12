@@ -16,7 +16,7 @@ type Query {
   or never was.
   """
   invite(token: String!): ReceivedInvite!
-  "Everyone who has an account. For admins only: anyone else is refused."
+  "Everyone who has an account, flagged people first, then newest. For admins only."
   adminPeople: [AdminPerson!]! @aws_cognito_user_pools(cognito_groups: ["admins"])
 }
 
@@ -313,4 +313,6 @@ type AdminPerson {
   codesThisHour: Int!
   "Errors the app reported for them in the last 24 hours."
   errorReportsToday: Int!
+  "Why they might need a look, such as nearing a limit, in words. Empty if nothing stands out."
+  flags: [String!]!
 }

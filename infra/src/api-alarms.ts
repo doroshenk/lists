@@ -28,6 +28,9 @@ export interface ApiAlarmsProps {
   deadLetters: IQueue[];
 }
 
+/** What a refusal for reaching a limit counts towards, from any log. */
+export const LIMIT_REACHED_METRIC = 'LimitReached';
+
 const HOUR = Duration.hours(1);
 const FIVE_MINUTES = Duration.minutes(5);
 
@@ -123,6 +126,14 @@ export const addApiAlarms = (stack: Stack, props: ApiAlarmsProps): void => {
     'Unusually many sign-in codes were emailed.',
     new Metric({ namespace: 'AWS/SES', metricName: 'Send', statistic: 'Sum', period: HOUR }),
     30,
+  );
+  // Both the resolver and the sign-in trigger (infra/src/auth-stack.ts) count into this metric.
+  // The alarm emails when it goes off, not at each refusal, so nobody can flood the inbox with it.
+  alarm(
+    'limit-reached',
+    'Someone was refused for reaching a limit. The resolver and PreAuthentication logs have LIMIT_REACHED lines saying who; the admin panel flags them.',
+    counted(LIMIT_REACHED_METRIC, '"LIMIT_REACHED"', HOUR),
+    1,
   );
   alarm(
     'app-errors',

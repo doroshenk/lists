@@ -1,5 +1,5 @@
 import type { PreAuthenticationTriggerEvent } from 'aws-lambda';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeDb } from '../graphql/fake-db';
 import { MAX_SIGN_INS_AN_HOUR, makePreAuthentication } from './pre-authentication';
 
@@ -18,9 +18,17 @@ describe('the pre-authentication trigger', () => {
     const now = Date.UTC(2030, 0, 1, 10, 0);
     const trigger = makePreAuthentication(db, () => now);
 
+    const log = vi.spyOn(console, 'log').mockReturnValue();
+
     expect(MAX_SIGN_INS_AN_HOUR).toBe(5);
     for (let i = 0; i < 5; i += 1) await expect(trigger(event('ann'))).resolves.toBeDefined();
+    expect(log).not.toHaveBeenCalled();
     await expect(trigger(event('ann'))).rejects.toThrow('TOO_MANY_CODES');
+    // For the alarm when anyone reaches a limit.
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'LIMIT_REACHED {"limit":"TOO_MANY_CODES","user":"ann"}',
+    );
+    log.mockRestore();
   });
 
   it('counts each person apart', async () => {

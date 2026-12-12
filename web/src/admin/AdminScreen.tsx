@@ -47,7 +47,10 @@ export function AdminScreen({ admin }: { admin: AdminClient }) {
           </>
         ) : (
           <>
-            <p>{count(loaded.people.length, 'person', 'people')}</p>
+            <p>
+              {count(loaded.people.length, 'person', 'people')}
+              {flagged(loaded.people) > 0 && ` · ${String(flagged(loaded.people))} flagged`}
+            </p>
             <ul className="people">
               {loaded.people.map((person) => (
                 <Person key={person.id} person={person} />
@@ -68,6 +71,13 @@ function Person({ person }: { person: AdminPerson }) {
   return (
     <li className="person" aria-labelledby={nameId}>
       <h2 id={nameId}>{p.displayName ?? 'No name yet'}</h2>
+      {p.flags.length > 0 && (
+        <ul className="flags" aria-label="Flags">
+          {p.flags.map((flag) => (
+            <li key={flag}>{flag}</li>
+          ))}
+        </ul>
+      )}
       <p className="email">{p.email}</p>
       <p>
         Signed up {dayText(p.signedUpAt)} · {SIGN_INS[p.signIn]}
@@ -84,6 +94,9 @@ function Person({ person }: { person: AdminPerson }) {
     </li>
   );
 }
+
+const flagged = (people: AdminPerson[]): number =>
+  people.filter(({ flags }) => flags.length > 0).length;
 
 /** "1 item", "2 items". */
 const count = (n: number, one: string, many = `${one}s`): string =>
