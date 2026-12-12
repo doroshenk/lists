@@ -104,6 +104,27 @@ There is no read-only viewer role in v1.
 - They are removed from lists they belong to. Their items on shared lists **stay**, attributed to **"Former member"**.
 - Pending invites they sent are revoked.
 
+### Admin panel
+
+Lets John see who has signed up, who is using Lists, and whether anyone is misusing it, and act on it.
+
+- **Access:** only accounts in the Cognito group `admins`, which nobody can join from the app. John's is the only one. The server checks the group on every admin operation, and there is no separate password. The panel is at `/admin` in the same app, and anyone else gets "Not found" there.
+- **People:** one row per person, with:
+  - their email, display name, sign-up date and how they sign in (Google, code or both);
+  - when they were last active, recorded at most once an hour;
+  - counts: lists owned, lists joined, active items they added, invites sent, photos uploaded this hour, sign-in codes this hour, and error reports today.
+  - List names and items are never shown.
+- **Flags:** a person is flagged at 80% of a per-user limit (lists, items on a list, members, photo uploads), on reaching the limit of 5 sign-in codes an hour, or with 3 or more error reports in a day. Flagged and blocked people sort first.
+- **Limit alarm:** when the server refuses anyone for reaching a limit, an alarm emails John, alongside the existing alarms. It emails when it goes off, not for every refusal, so nobody can flood the inbox with it.
+- **Photos:** **View photos** shows one person's photos, the ones on items they added, through the usual 15-minute signed URLs. It is for checking a person flagged as suspicious.
+- **Actions:**
+  - **Block:** turns the account off, signs them out everywhere, and makes the server refuse their requests at once. Their lists stay.
+  - **Unblock:** reverses a block.
+  - **Delete:** works as account deletion, after John types the person's email to confirm. It cannot be undone.
+  - John cannot block or delete himself.
+- **Admin log:** every photo view and action is recorded (what, whose email, when), shown in the panel, and kept 90 days. Rows keep the email after that person's account is deleted, as the record of what was done.
+- **Telling people:** the how-to says John can see account details and, if he needs to, photos.
+
 ## Offline and sync
 
 The app works fully offline from an on-device cache and merges changes field by field when back online; live updates arrive within 1 to 2 seconds when connected.
@@ -171,7 +192,7 @@ Security relies on free built-in controls; AWS WAF is added only if an alarm eve
 - **Invite links:** unguessable random tokens, single-use, 7-day expiry, revocable.
 - **Throttling:** AppSync and Lambda rate limits.
 - **Per-user limits:** 50 lists, 500 active items per list, 20 members per list, 30 photo uploads per hour, 5 email codes per hour per address.
-- **Privacy:** members never see each other's email; no analytics or third-party scripts; client error reports carry no personal data.
+- **Privacy:** members never see each other's email; no analytics or third-party scripts; client error reports carry no personal data, though the server counts them per person, to limit them and for the admin panel. Only the admin panel shows people's details, to John alone (see Admin panel).
 - **Account isolation:** separate dev and prod AWS accounts, apart from Within Means.
 - **Billing alarm** at $5 per month in each account as the backstop.
 
@@ -203,7 +224,7 @@ Every change starts with a failing test, goes through an automated PR, and merge
 
 ### Monitoring
 
-- Email alerts via SNS for: bill over $5 per month, API or Lambda error spikes, cleanup failures, unusual sign-in or traffic volume.
+- Email alerts via SNS for: bill over $5 per month, API or Lambda error spikes, cleanup failures, unusual sign-in or traffic volume, and anyone reaching a per-user limit.
 - CloudWatch logs kept 14 days. No analytics.
 
 ## UI design
@@ -239,7 +260,7 @@ Plus an **Offline / Syncing / Synced** status pill shown across screens.
 
 ## Build plan
 
-The build runs in 10 phases, online basics first and offline sync after the API is stable; John and his wife can start using Lists after phase 3, when it is first promoted to prod.
+The build runs in 11 phases, online basics first and offline sync after the API is stable; John and his wife can start using Lists after phase 3, when it is first promoted to prod.
 
 | Phase | Name | Delivers |
 | --- | --- | --- |
@@ -253,6 +274,7 @@ The build runs in 10 phases, online basics first and offline sync after the API 
 | 7 | Notifications | Web push when someone joins, batched items added (on by default), per-list mute |
 | 8 | Cleanup and accounts | 48-hour TTL with stream photo cleanup, orphan lifecycle rule, account deletion |
 | 9 | Prod launch | Security review, full prod deploy after approval, invite family and friends |
+| 10 | Admin | Admin panel for John: people, activity, flags, photo checks, block and delete, admin log; a security review of the admin surface before it reaches prod |
 
 Each phase is broken into TDD-sized tickets after the UI mockups are reviewed.
 
