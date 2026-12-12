@@ -98,6 +98,19 @@ describe.each(['dev', 'prod'] as const)('alarms (%s)', (stage) => {
     });
   });
 
+  it('alerts when the API refuses anyone for reaching a limit, once an hour at most', () => {
+    expect(alarm('limit-reached')).toMatchObject({
+      Namespace: `Lists/${stage}`,
+      MetricName: 'LimitReached',
+      Period: 3600,
+      Threshold: 1,
+    });
+    built.hasResourceProperties('AWS::Logs::MetricFilter', {
+      FilterPattern: '"LIMIT_REACHED"',
+      MetricTransformations: [Match.objectLike({ MetricName: 'LimitReached' })],
+    });
+  });
+
   it('ignores quiet times, when nothing is measured', () => {
     for (const [, { Properties }] of Object.entries(
       built.findResources('AWS::CloudWatch::Alarm'),

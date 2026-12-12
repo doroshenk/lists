@@ -24,6 +24,7 @@ const person = (id: string, more: Partial<AdminPerson> = {}): AdminPerson => ({
   photosThisHour: 0,
   codesThisHour: 0,
   errorReportsToday: 0,
+  flags: [],
   ...more,
 });
 
@@ -83,6 +84,32 @@ describe('AdminScreen', () => {
     expect(alex.getByText('Signed up Jan 1, 2030 · Google')).toBeInTheDocument();
     expect(alex.getByText('Never active')).toBeInTheDocument();
     expect(alex.getByText('0 lists owned · 0 joined · 0 items · 0 invites')).toBeInTheDocument();
+  });
+
+  it('shows why anyone is flagged', async () => {
+    show(
+      fakeAdmin({
+        people: () =>
+          Promise.resolve([
+            person('sam', {
+              displayName: 'Sam',
+              flags: ['Near the list limit (40 of 50)', '3 error reports today'],
+            }),
+            person('alex', { displayName: 'Alex' }),
+          ]),
+      }),
+    );
+
+    const sam = within(await screen.findByRole('listitem', { name: 'Sam' }));
+    const flags = within(sam.getByRole('list', { name: 'Flags' }));
+    expect(flags.getAllByRole('listitem').map((flag) => flag.textContent)).toEqual([
+      'Near the list limit (40 of 50)',
+      '3 error reports today',
+    ]);
+    expect(
+      within(screen.getByRole('listitem', { name: 'Alex' })).queryByRole('list', { name: 'Flags' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('2 people · 1 flagged')).toBeInTheDocument();
   });
 
   it('says when someone signs in with an email code', async () => {

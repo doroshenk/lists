@@ -227,6 +227,15 @@ describe.each(['dev', 'prod'] as const)('AuthStack (%s)', (stage) => {
 });
 
 describe('the limit on sign-in codes', () => {
+  it('counts each refusal for too many codes towards the alarm for limits', () => {
+    synth('dev').hasResourceProperties('AWS::Logs::MetricFilter', {
+      FilterPattern: '"LIMIT_REACHED"',
+      MetricTransformations: [
+        Match.objectLike({ MetricNamespace: 'Lists/dev', MetricName: 'LimitReached' }),
+      ],
+    });
+  }, 120_000);
+
   it('emails the alert topic if sign-ins cannot be counted, as the limit is then off', () => {
     const built = synth('dev');
 
