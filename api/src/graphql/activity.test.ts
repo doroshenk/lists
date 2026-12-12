@@ -70,4 +70,18 @@ describe('noting who is active', () => {
 
     expect(log).toHaveBeenCalledWith('Could not note activity', failure);
   });
+
+  it('tries again on the next request after a write that failed', async () => {
+    const db = new FakeDb();
+    let now = NOW;
+    const note = makeNoteActive(() => now);
+    vi.spyOn(db.client, 'send').mockRejectedValueOnce(new Error('throttled'));
+    vi.spyOn(console, 'error').mockReturnValue();
+
+    await note(db, 'u1');
+    now += 60_000;
+    await note(db, 'u1');
+
+    expect(db.get({ pk: 'USER#u1', sk: 'ACTIVE' })?.at).toBe(NOW + 60_000);
+  });
 });
