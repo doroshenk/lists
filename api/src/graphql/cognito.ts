@@ -1,7 +1,12 @@
 import {
   AdminDeleteUserCommand,
+  ListUsersCommand,
   type CognitoIdentityProviderClient,
+  type UserType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { ScanCommand } from '@aws-sdk/lib-dynamodb';
+import type { Account, Directory } from './admin';
+import type { Row } from './db';
 
 /** Makes a function that deletes whoever has this Cognito user name. It is fine if nobody does. */
 export const makeDeleteUser =
@@ -13,3 +18,61 @@ export const makeDeleteUser =
       if ((error as Error).name !== 'UserNotFoundException') throw error;
     }
   };
+
+/**
+ * Makes the admin panel's view of accounts: every email account in the pool, and the sign-ins
+ * table's rows. A Google sign-in is linked to an email account, and the stand-in Cognito keeps for
+ * it is left out.
+ */
+export function makeDirectory(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  dynamo: { send(command: ScanCommand): Promise<{ Items?: Row[]; LastEvaluatedKey?: Row }> },
+  signInsTable: string,
+): Directory {
+  return {
+    async accounts() {
+      const accounts: Account[] = [];
+      let next: string | undefined;
+      do {
+        const page = await client.send(
+          new ListUsersCommand({ UserPoolId: userPoolId, ...(next && { PaginationToken: next }) }),
+        );
+        for (const user of page.Users ?? []) {
+          const account = accountOf(user);
+          if (account) accounts.push(account);
+        }
+        next = page.PaginationToken;
+      } while (next);
+      return accounts;
+    },
+
+    async signIns() {
+      const rows: Row[] = [];
+      let next: Row | undefined;
+      do {
+        const page = await dynamo.send(
+          new ScanCommand({ TableName: signInsTable, ...(next && { ExclusiveStartKey: next }) }),
+        );
+        rows.push(...(page.Items ?? []));
+        next = page.LastEvaluatedKey;
+      } while (next);
+      return rows;
+    },
+  };
+}
+
+function accountOf(user: UserType): Account | undefined {
+  if (user.UserStatus === 'EXTERNAL_PROVIDER') return undefined;
+  const attribute = (name: string) => user.Attributes?.find((a) => a.Name === name)?.Value;
+  const id = attribute('sub');
+  if (!user.Username || !id) return undefined;
+  return {
+    username: user.Username,
+    id,
+    email: attribute('email') ?? '',
+    createdAt: user.UserCreateDate?.getTime() ?? 0,
+    google: (attribute('identities') ?? '').includes('"providerName":"Google"'),
+    enabled: user.Enabled !== false,
+  };
+}

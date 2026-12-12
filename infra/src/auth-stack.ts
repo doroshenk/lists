@@ -21,7 +21,7 @@ import {
 } from 'aws-cdk-lib/aws-cognito';
 import { Alarm, ComparisonOperator, Metric, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import { SnsAction } from 'aws-cdk-lib/aws-cloudwatch-actions';
-import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
+import { AttributeType, BillingMode, Table, type ITable } from 'aws-cdk-lib/aws-dynamodb';
 import { Policy, PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
@@ -64,6 +64,8 @@ export interface AuthStackProps extends StackProps {
 export class AuthStack extends Stack {
   readonly userPool: IUserPool;
   readonly userPoolClient: IUserPoolClient;
+  /** How many sign-ins each person started, and whether they use codes. */
+  readonly signIns: ITable;
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     super(scope, id, props);
@@ -93,8 +95,8 @@ export class AuthStack extends Stack {
       'AdminSetUserPassword',
       'ListUsers',
     ]);
-    // How many sign-ins each person has started this hour, so codes can be limited. Rows go a day
-    // later.
+    // How many sign-ins each person has started this hour, so codes can be limited; those rows go a
+    // day later. Also whether each person uses codes at all, for the admin panel, kept a year.
     const signIns = new Table(this, 'SignIns', {
       partitionKey: { name: 'pk', type: AttributeType.STRING },
       sortKey: { name: 'sk', type: AttributeType.STRING },
@@ -136,6 +138,7 @@ export class AuthStack extends Stack {
       comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
       treatMissingData: TreatMissingData.NOT_BREACHING,
     }).addAlarmAction(new SnsAction(alerts));
+    this.signIns = signIns;
     preAuthentication.addEnvironment('TABLE_NAME', signIns.tableName);
     signIns.grant(preAuthentication, 'dynamodb:UpdateItem');
     const postConfirmation = trigger('PostConfirmation', 'post-confirmation', [

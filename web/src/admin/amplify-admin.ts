@@ -5,7 +5,25 @@ import { AdminRefused, type AdminClient, type AdminPerson } from './admin';
 export const amplifyAdmin: AdminClient = {
   async people() {
     const { adminPeople } = await refusedIfNotAdmin(() =>
-      graphql<{ adminPeople: AdminPerson[] }>('query AdminPeople { adminPeople { id } }'),
+      graphql<{ adminPeople: AdminPerson[] }>(`
+        query AdminPeople {
+          adminPeople {
+            id
+            email
+            displayName
+            signedUpAt
+            signIn
+            lastActiveAt
+            listsOwned
+            listsJoined
+            activeItems
+            invitesSent
+            photosThisHour
+            codesThisHour
+            errorReportsToday
+          }
+        }
+      `),
     );
     return adminPeople;
   },

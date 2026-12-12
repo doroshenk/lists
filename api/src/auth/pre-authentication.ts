@@ -7,6 +7,7 @@ export const MAX_SIGN_INS_AN_HOUR = 5;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+const YEAR = 366 * DAY;
 
 interface Counts {
   tableName: string;
@@ -20,7 +21,7 @@ const isConditionFailure = (error: unknown): boolean =>
  * Pre-authentication trigger. Each sign-in with an emailed code starts here, before the code is
  * sent, so counting sign-ins counts codes. A person (and so an address) gets 5 an hour; after
  * that the sign-in is refused with TOO_MANY_CODES and no email goes out. Only Cognito's user name
- * is kept, never the address, and only for a day.
+ * is kept, never the address: the count for a day, and that they use codes for a year.
  *
  * If the count cannot be kept, people are let in: the limit is there to spare inboxes, and
  * locking everyone out while DynamoDB is down would be worse.
@@ -43,6 +44,15 @@ export const makePreAuthentication =
             ':max': MAX_SIGN_INS_AN_HOUR,
             ':expiresAt': Math.floor((at + DAY) / 1000),
           },
+        }),
+      );
+      // So the admin panel can tell someone who also signs in with Google uses codes too.
+      await counts.client.send(
+        new UpdateCommand({
+          TableName: counts.tableName,
+          Key: { pk: `USER#${event.userName}`, sk: 'CODE' },
+          UpdateExpression: 'SET lastAt = :at, expiresAt = :expiresAt',
+          ExpressionAttributeValues: { ':at': at, ':expiresAt': Math.floor((at + YEAR) / 1000) },
         }),
       );
     } catch (error) {

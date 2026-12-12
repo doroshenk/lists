@@ -45,7 +45,7 @@ describe('GraphQL handler', () => {
     await handler(request('Query', 'lists'));
     await expect(handler(request('Query', 'items', { listId: 'nope' }, 'u2'))).rejects.toThrow();
 
-    expect(db.get({ pk: 'USER#u1', sk: 'ACTIVE' })).toMatchObject({ at: expect.any(Number) });
+    expect(typeof db.get({ pk: 'USER#u1', sk: 'ACTIVE' })?.at).toBe('number');
     expect(db.get({ pk: 'USER#u2', sk: 'ACTIVE' })).toBeUndefined();
   });
 
@@ -266,9 +266,11 @@ describe('GraphQL handler', () => {
 
     expect(await handler(request('Query', 'pushKey'))).toBe('the-public-key');
     await handler(request('Mutation', 'savePushSubscription', { endpoint, p256dh, auth }));
-    expect(db.rows.size).toBe(2);
+    // Besides the note that they were active.
+    const pushRows = () => db.keys().filter((key) => !key.endsWith(' ACTIVE'));
+    expect(pushRows()).toHaveLength(2);
     await handler(request('Mutation', 'removePushSubscription', { endpoint }));
-    expect(db.rows.size).toBe(0);
+    expect(pushRows()).toHaveLength(0);
   });
 
   it("lets people hear about changes to their own lists, and nobody else's", async () => {

@@ -284,7 +284,23 @@ function pretendApi(displayName: string | null): PretendApi {
       return item;
     },
     // The pretend person is an admin, so the admin page can be checked.
-    adminPeople: () => [{ id: USER }],
+    adminPeople: () => [
+      {
+        id: USER,
+        email: 'alex@example.com',
+        displayName,
+        signedUpAt: Date.UTC(2030, 10, 1),
+        signIn: 'both',
+        lastActiveAt: Date.UTC(2030, 10, 2),
+        listsOwned: 1,
+        listsJoined: 1,
+        activeItems: 3,
+        invitesSent: 1,
+        photosThisHour: 0,
+        codesThisHour: 1,
+        errorReportsToday: 0,
+      },
+    ],
     startPhotoUpload: () => ({ id: crypto.randomUUID(), url: PHOTO_URL, fields: [] }),
     setItemPhoto: (variables) => {
       const { itemId, photoId, at } = variables as { itemId: string; photoId: unknown; at: number };

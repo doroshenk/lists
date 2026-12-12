@@ -10,7 +10,13 @@ import {
   UserPoolDefaultAction,
 } from 'aws-cdk-lib/aws-appsync';
 import type { IUserPool, IUserPoolClient } from 'aws-cdk-lib/aws-cognito';
-import { AttributeType, BillingMode, StreamViewType, Table } from 'aws-cdk-lib/aws-dynamodb';
+import {
+  AttributeType,
+  BillingMode,
+  StreamViewType,
+  Table,
+  type ITable,
+} from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
 import {
   Architecture,
@@ -96,6 +102,8 @@ export interface ApiStackProps extends StackProps {
   stage: Stage;
   userPool: IUserPool;
   userPoolClient: IUserPoolClient;
+  /** How many codes each person has asked for, which the admin panel shows. */
+  signIns: ITable;
   /** Where photos are kept. */
   photos: IBucket;
   /** Where alarms email John. */
@@ -111,7 +119,7 @@ export interface ApiStackProps extends StackProps {
 export class ApiStack extends Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
-    const { stage, userPool, userPoolClient, photos, alerts, resolverConcurrency } = props;
+    const { stage, userPool, userPoolClient, signIns, photos, alerts, resolverConcurrency } = props;
     const isProd = stage === 'prod';
 
     // docs/data-model.md explains what is in it.
@@ -189,6 +197,7 @@ export class ApiStack extends Stack {
         PUSH_KEY: pushKeys.publicKey,
         PUSH_QUEUE_URL: pushQueue.queueUrl,
         USER_POOL_ID: userPool.userPoolId,
+        SIGN_INS_TABLE: signIns.tableName,
       },
     });
     table.grant(
@@ -200,12 +209,15 @@ export class ApiStack extends Stack {
       'dynamodb:GetItem',
       'dynamodb:PutItem',
       'dynamodb:Query',
+      // Only the admin panel reads the whole table.
+      'dynamodb:Scan',
       'dynamodb:UpdateItem',
     );
+    signIns.grant(resolver, 'dynamodb:Scan');
 
     pushQueue.grantSendMessages(resolver);
-    // When people delete their accounts.
-    userPool.grant(resolver, 'cognito-idp:AdminDeleteUser');
+    // When people delete their accounts, and for the admin panel's list of people.
+    userPool.grant(resolver, 'cognito-idp:AdminDeleteUser', 'cognito-idp:ListUsers');
     const inBucket = Object.values(PHOTO_PREFIXES).map((name) => photos.arnForObjects(`${name}*`));
     for (const statement of [
       { actions: ['s3:PutObject', 's3:DeleteObject'], resources: inBucket },

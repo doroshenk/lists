@@ -121,6 +121,7 @@ export function buildApp(
     stage,
     userPool: auth.userPool,
     userPoolClient: auth.userPoolClient,
+    signIns: auth.signIns,
     photos: photos.bucket,
     alerts,
     resolverConcurrency: resolverConcurrencyFor(concurrencyLimit),

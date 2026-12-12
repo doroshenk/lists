@@ -69,7 +69,8 @@ async function counted(db: Db, userId: string, now: number): Promise<boolean> {
         ExpressionAttributeValues: {
           ':one': 1,
           ':max': REPORTS_PER_HOUR,
-          ':end': (hour + 1) * HOUR_SECONDS,
+          // Kept a day after its hour, for the admin panel to add up.
+          ':end': (hour + 25) * HOUR_SECONDS,
         },
       }),
     );
