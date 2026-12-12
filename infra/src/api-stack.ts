@@ -59,6 +59,7 @@ const FIELDS = [
   ['Mutation', 'createList'],
   ['Mutation', 'renameList'],
   ['Mutation', 'setListIcon'],
+  ['Mutation', 'setListMuted'],
   ['Mutation', 'deleteList'],
   ['Query', 'items'],
   ['Mutation', 'addItem'],

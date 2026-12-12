@@ -31,6 +31,11 @@ type Mutation {
   renameList(listId: ID!, name: String!): List!
   "The icon is one emoji."
   setListIcon(listId: ID!, icon: String!): List!
+  """
+  Turns push notifications about new items off or on, for this list and the signed-in person only.
+  Fails with LIST_NOT_FOUND.
+  """
+  setListMuted(listId: ID!, muted: Boolean!): List!
   "For the owner only: others get NOT_ALLOWED. Deletes everything on the list, for everyone. Gives back its id."
   deleteList(listId: ID!): ID!
   """
@@ -153,6 +158,8 @@ type List {
   activeCount: Int!
   "How many of those are starred."
   starredCount: Int!
+  "Whether the signed-in person has turned off push notifications about new items."
+  muted: Boolean!
   members: [Member!]!
 }
 

@@ -12,6 +12,7 @@ import type { List, ListsClient } from './lists';
 import { ListActions } from './ListActions';
 import { listsCss } from './lists-css';
 import { Members } from './Members';
+import { Notifications } from './Notifications';
 
 type Loaded = { is: 'loading' | 'failed' | 'gone' } | { is: 'ready'; list: List };
 
@@ -94,6 +95,13 @@ export function ListSettingsScreen({ lists, invites }: ListSettingsScreenProps) 
                 setLoaded({ is: 'gone' });
               }}
               onStale={reload}
+            />
+            <Notifications
+              lists={lists}
+              list={loaded.list}
+              onGone={() => {
+                setLoaded({ is: 'gone' });
+              }}
             />
             <ListActions lists={lists} list={loaded.list} onChanged={show} onStale={reload} />
           </>

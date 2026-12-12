@@ -2,7 +2,7 @@ import { DeleteCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeDb } from './fake-db';
 import { byUser, inviteKey, itemKey, listInvites, listKey, memberKey, profileKey } from './keys';
-import { createList, deleteList, listMine, renameList, setListIcon } from './lists';
+import { createList, deleteList, listMine, renameList, setListIcon, setListMuted } from './lists';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const OTHER_ID = '00000000-0000-4000-8000-000000000002';
@@ -35,6 +35,7 @@ describe('createList', () => {
       role: 'owner',
       activeCount: 0,
       starredCount: 0,
+      muted: false,
       members: [
         { id: 'ann', displayName: 'Ann', role: 'owner', joinedAt: expect.any(Number) as unknown },
       ],
@@ -200,6 +201,44 @@ describe.each([
 
     await expect(change()).rejects.toThrow('LIST_NOT_FOUND');
     expect(db.get(listKey(ID))).toBeUndefined();
+  });
+});
+
+describe('setListMuted', () => {
+  it('is only for whoever asks', async () => {
+    await create();
+    join('bob');
+
+    expect(await setListMuted(db, 'bob', ID, true)).toMatchObject({ id: ID, muted: true });
+    expect(await listMine(db, 'ann')).toMatchObject([{ muted: false }]);
+    expect(await setListMuted(db, 'bob', ID, false)).toMatchObject({ muted: false });
+    expect(db.get(memberKey(ID, 'bob'))).toMatchObject({ role: 'member' });
+  });
+
+  it('does not tell anyone else the list exists', async () => {
+    await create();
+
+    await expect(setListMuted(db, 'bob', ID, true)).rejects.toThrow('LIST_NOT_FOUND');
+    expect(db.get(memberKey(ID, 'bob'))).toBeUndefined();
+  });
+
+  it('does not bring back someone who is being taken off the list', async () => {
+    await create();
+    join('bob');
+    db.fail = (command) => {
+      if (command.constructor.name === 'UpdateCommand') db.rows.delete(`LIST#${ID} MEMBER#bob`);
+      return false;
+    };
+
+    await expect(setListMuted(db, 'bob', ID, true)).rejects.toThrow('LIST_NOT_FOUND');
+    expect(db.get(memberKey(ID, 'bob'))).toBeUndefined();
+  });
+
+  it('fails if the database does', async () => {
+    await create();
+    db.fail = (command) => command.constructor.name === 'UpdateCommand';
+
+    await expect(setListMuted(db, 'ann', ID, true)).rejects.toThrow('DynamoDB is down');
   });
 });
 

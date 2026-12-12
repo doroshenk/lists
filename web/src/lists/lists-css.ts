@@ -325,4 +325,43 @@ export const listsCss = `
   opacity: 0;
   cursor: pointer;
 }
+.list-settings .toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: 400;
+  cursor: pointer;
+}
+.list-settings .toggle input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 32px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--color-control);
+  border-radius: var(--radius-pill);
+  background: var(--color-control);
+  cursor: pointer;
+}
+.list-settings .toggle input::before {
+  content: '';
+  position: absolute;
+  inset: 1px auto 1px 1px;
+  width: 26px;
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+.list-settings .toggle input:checked {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+.list-settings .toggle input:checked::before {
+  left: 21px;
+}
 `;

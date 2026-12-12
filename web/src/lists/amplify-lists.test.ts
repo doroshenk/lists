@@ -44,6 +44,16 @@ describe('amplifyLists', () => {
     });
   });
 
+  it('mutes a list', async () => {
+    graphql.mockResolvedValue({ setListMuted: GROCERIES });
+
+    expect(await amplifyLists.setMuted('l1', true)).toEqual(GROCERIES);
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('setListMuted('), {
+      listId: 'l1',
+      muted: true,
+    });
+  });
+
   it('removes someone', async () => {
     graphql.mockResolvedValue({ removeMember: 'u2' });
     await amplifyLists.removeMember('l1', 'u2');

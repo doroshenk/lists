@@ -38,6 +38,8 @@ export interface List {
   role: Role;
   activeCount: number;
   starredCount: number;
+  /** Whether whoever is asking has muted it. */
+  muted: boolean;
   members: Member[];
 }
 
@@ -129,7 +131,7 @@ export async function renameList(
 ): Promise<List> {
   const name = checkName(input);
   await allow(db, userId, listId, { type: 'renameList' });
-  await changeList(db, listId, 'name', name);
+  await changeRow(db, listKey(listId), 'name', name);
   return loadList(db, userId, listId);
 }
 
@@ -141,7 +143,19 @@ export async function setListIcon(
 ): Promise<List> {
   const icon = checkIcon(input);
   await allow(db, userId, listId, { type: 'changeListIcon' });
-  await changeList(db, listId, 'icon', icon);
+  await changeRow(db, listKey(listId), 'icon', icon);
+  return loadList(db, userId, listId);
+}
+
+/** Stops telling this person, and nobody else, when items are added to a list, or starts again. */
+export async function setListMuted(
+  db: Db,
+  userId: string,
+  listId: string,
+  muted: boolean,
+): Promise<List> {
+  await allow(db, userId, listId);
+  await changeRow(db, memberKey(listId, userId), 'muted', muted);
   return loadList(db, userId, listId);
 }
 
@@ -220,17 +234,17 @@ async function removeFromList(db: Db, listId: string, userId: string): Promise<v
   }
 }
 
-async function changeList(
+async function changeRow(
   db: Db,
-  listId: string,
-  field: 'name' | 'icon',
-  value: string,
+  key: { pk: string; sk: string },
+  field: 'name' | 'icon' | 'muted',
+  value: string | boolean,
 ): Promise<void> {
   try {
     await db.client.send(
       new UpdateCommand({
         TableName: db.tableName,
-        Key: listKey(listId),
+        Key: key,
         UpdateExpression: 'SET #field = :value',
         ConditionExpression: 'attribute_exists(pk)',
         ExpressionAttributeNames: { '#field': field },
@@ -257,7 +271,7 @@ async function loadLists(db: Db, userId: string, listIds: string[]): Promise<Lis
       const me = members.find((row) => memberId(row) === userId);
       const role = roleIn(me);
       return details && me && role
-        ? [{ id, details, members, role, joinedAt: Number(me.joinedAt) }]
+        ? [{ id, details, members, role, muted: me.muted === true, joinedAt: Number(me.joinedAt) }]
         : [];
     }),
   );
@@ -267,13 +281,14 @@ async function loadLists(db: Db, userId: string, listIds: string[]): Promise<Lis
     db,
     lists.flatMap(({ members }) => members.map(memberId)),
   );
-  return lists.map(({ id, details, members, role }) => ({
+  return lists.map(({ id, details, members, role, muted }) => ({
     id,
     name: String(details.name),
     icon: String(details.icon),
     role,
     activeCount: Number(details.activeCount),
     starredCount: Number(details.starredCount),
+    muted,
     members: membersForApp(members, names),
   }));
 }

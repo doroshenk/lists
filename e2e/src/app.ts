@@ -163,6 +163,7 @@ interface PretendList {
   role: 'owner' | 'member';
   activeCount: number;
   starredCount: number;
+  muted: boolean;
   members: { id: string; displayName: string | null; role: 'owner' | 'member'; joinedAt: number }[];
 }
 
@@ -210,6 +211,7 @@ function pretendApi(displayName: string | null): PretendApi {
       role: 'owner',
       activeCount: 1,
       starredCount: 0,
+      muted: false,
       members: [
         me(),
         { id: 'user-2', displayName: 'Sam Jones', role: 'member', joinedAt: Date.UTC(2030, 10, 2) },
@@ -312,6 +314,11 @@ function pretendApi(displayName: string | null): PretendApi {
       list.icon = variables.icon as string;
       return list;
     },
+    setListMuted: (variables) => {
+      const list = findList(variables);
+      list.muted = variables.muted as boolean;
+      return list;
+    },
     deleteList: (variables) => {
       lists.splice(lists.indexOf(findList(variables)), 1);
       return variables.listId;
@@ -356,7 +363,7 @@ function pretendApi(displayName: string | null): PretendApi {
     }),
     acceptInvite: () => {
       const { listId: id, listName: name, icon, activeCount } = COSTCO_INVITE;
-      const counts = { activeCount, starredCount: 0 };
+      const counts = { activeCount, starredCount: 0, muted: false };
       const list: PretendList = { id, name, icon, role: 'member', ...counts, members: [me()] };
       lists.push(list);
       return list;
@@ -367,7 +374,7 @@ function pretendApi(displayName: string | null): PretendApi {
     removePushSubscription: () => true,
     createList: (variables) => {
       const { id, name, icon } = variables as { id: string; name: string; icon: string };
-      const counts = { activeCount: 0, starredCount: 0 };
+      const counts = { activeCount: 0, starredCount: 0, muted: false };
       const list: PretendList = { id, name, icon, role: 'owner', ...counts, members: [me()] };
       lists.push(list);
       return list;

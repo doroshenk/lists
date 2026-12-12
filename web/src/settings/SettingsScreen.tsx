@@ -35,6 +35,7 @@ export function SettingsScreen() {
             <dd>{isInstalled() ? 'Installed' : 'Not installed'}</dd>
           </div>
         </dl>
+        <p className="note">Mute a single list from its List settings.</p>
         <SignOut />
       </main>
     </div>
