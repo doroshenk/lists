@@ -1,11 +1,14 @@
+import { PutCommand } from '@aws-sdk/lib-dynamodb';
 import { roleIn } from './access';
 import { deleteAll, keyOf, queryAll, type Db } from './db';
 import { UserError } from './errors';
-import { profileKey } from './keys';
+import { deletedKey, profileKey } from './keys';
 import { deleteList, listIdsOf, memberId, readList, removeFromList } from './lists';
 import { deleteInvitesFrom, leaveList, transferOwnership } from './members';
 
 const ATTEMPTS = 3;
+/** Longer than a sign-in lasts (infra/src/auth-stack.ts), which deleting the account does not end. */
+const REMEMBER_SECONDS = 24 * 60 * 60;
 
 /**
  * Deletes someone's account, and everything about them but the items they added to lists that
@@ -15,14 +18,23 @@ export async function deleteAccount(
   db: Db,
   userId: string,
   deleteUser: () => Promise<void>,
+  now = Date.now(),
 ): Promise<boolean> {
+  // First, so that nothing new of theirs is made meanwhile: the handler refuses them.
+  const deleted = deletedKey(userId);
+  await db.client.send(
+    new PutCommand({
+      TableName: db.tableName,
+      Item: { ...deleted, expiresAt: Math.floor(now / 1000) + REMEMBER_SECONDS },
+    }),
+  );
   for (const listId of await listIdsOf(db, userId)) await leave(db, userId, listId);
   const rows = await queryAll(db, {
     KeyConditionExpression: 'pk = :user',
     ExpressionAttributeValues: { ':user': profileKey(userId).pk },
     ConsistentRead: true,
   });
-  await deleteAll(db, rows.map(keyOf));
+  await deleteAll(db, rows.filter(({ sk }) => sk !== deleted.sk).map(keyOf));
   await deleteUser();
   return true;
 }

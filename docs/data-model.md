@@ -13,6 +13,7 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Profile | `USER#<user>` | `PROFILE` | | | `displayName`, `listCount` | |
 | Phone for push | `USER#<user>` | `PUSH#<phone>` | `PUSH#<phone>` | `USER#<user>` | `endpoint`, `p256dh`, `auth`, `savedAt` | |
 | Who is signed in on a phone | `PHONE#<phone>` | `OWNER` | | | `userId` | |
+| Account deleted | `USER#<user>` | `DELETED` | | | | after a day |
 | Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
 | List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
@@ -28,6 +29,8 @@ one group, or a run of neighbours within it, so things that are read together sh
 - An item's `created` and `fields` are `ItemState` from `shared/src/merge.ts`: each field keeps
   when it was last changed and by whom. `version` goes up with every change, and a change is saved
   only if it has not moved since the item was read.
+- Deleting an account does not end its sign-in, which lasts an hour, so the `DELETED` row makes
+  the API refuse any change from it until the row expires.
 - Nobody's email is in the table.
 
 ## The index
