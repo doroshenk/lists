@@ -21,6 +21,8 @@ export default defineConfig({
         globPatterns: ['**/*.{html,js,css,svg,png}'],
         navigateFallbackDenylist: [FILE_PATH],
         cleanupOutdatedCaches: true,
+        // Push notifications.
+        importScripts: ['push.js'],
       },
     }),
   ],

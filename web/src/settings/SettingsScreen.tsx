@@ -5,6 +5,8 @@ import { AuthProblem } from '../auth/client';
 import { useSession } from '../auth/session-context';
 import { isInstalled } from '../first-run/phone';
 import { useProfile } from '../first-run/profile-context';
+import { usePush } from '../push/push-context';
+import { PushSetting } from '../push/PushSetting';
 import { TopBar } from '../ui/TopBar';
 import { useSavedField } from '../ui/use-saved-field';
 import { settingsCss } from './settings-css';
@@ -27,8 +29,11 @@ export function SettingsScreen() {
         {signedInWith && <p className="note">{SIGNED_IN_WITH[signedInWith]}</p>}
         <h2>This phone</h2>
         <dl className="card">
-          <dt>Home Screen app</dt>
-          <dd>{isInstalled() ? 'Installed' : 'Not installed'}</dd>
+          <PushSetting />
+          <div>
+            <dt>Home Screen app</dt>
+            <dd>{isInstalled() ? 'Installed' : 'Not installed'}</dd>
+          </div>
         </dl>
         <SignOut />
       </main>
@@ -81,6 +86,7 @@ function DisplayName() {
 
 function SignOut() {
   const { signOut } = useSession();
+  const push = usePush();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -88,8 +94,15 @@ function SignOut() {
   const leave = async () => {
     setBusy(true);
     setProblem(undefined);
+    // Whoever signs in here next should not get this person's. The API can be
+    // told only while they are signed in; if it cannot be, it finds out when it
+    // next sends one.
+    await push.forget().catch(() => undefined);
     try {
       await signOut();
+      // Only now, as a failed sign-out leaves the same person here, and
+      // turning them back on would need a connection. Unsubscribing needs none.
+      await push.turnOff().catch(() => undefined);
       // Whoever signs in next starts at their lists.
       await navigate('/', { replace: true });
     } catch (error) {

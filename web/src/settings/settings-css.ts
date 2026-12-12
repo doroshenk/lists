@@ -79,13 +79,33 @@ export const settingsCss = `
 .settings .note.problem {
   color: var(--color-danger);
 }
-.settings dl {
+.settings dl.card {
+  padding-block: 0;
+}
+.settings dl > div {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+  gap: 4px 12px;
+  padding: 14px 0;
+}
+.settings dl > div + div {
+  border-top: 1px solid var(--color-border);
 }
 .settings dd {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   margin: 0;
   color: var(--color-text-secondary);
+}
+.settings dd.why {
+  width: 100%;
+  font-size: var(--font-size-footnote);
+}
+.settings dd.problem {
+  color: var(--color-danger);
 }
 .settings .actions {
   margin-top: auto;
@@ -104,6 +124,15 @@ export const settingsCss = `
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+.settings dd button {
+  width: auto;
+  min-height: 44px;
+  margin-block: -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
 }
 .settings button:disabled {
   opacity: 0.6;

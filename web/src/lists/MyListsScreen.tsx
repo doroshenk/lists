@@ -4,6 +4,7 @@ import { useProfile, type ProfileInApp } from '../first-run/profile-context';
 import { InstallBanner } from '../install/InstallBanner';
 import { arrange } from '../items/arrange';
 import type { LiveClient } from '../live/live';
+import { PushBanner } from '../push/PushBanner';
 import type { OpenList } from '../store/store';
 import { withPending } from '../sync/pending';
 import { StatusPill } from '../sync/StatusPill';
@@ -76,7 +77,7 @@ export function MyListsScreen({ live }: MyListsScreenProps) {
           </svg>
         </Link>
       </PageHeader>
-      <InstallBanner />
+      <InstallBanner otherwise={<PushBanner />} />
       {failed && (
         <div className="message">
           <p role="alert">Your lists could not be loaded. Check your connection.</p>
