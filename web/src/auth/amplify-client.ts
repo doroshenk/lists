@@ -4,7 +4,6 @@ import {
   confirmSignIn,
   confirmSignUp,
   getCurrentUser,
-  resendSignUpCode,
   signIn,
   signInWithRedirect,
   signOut,
@@ -204,28 +203,25 @@ async function hasSession(): Promise<boolean> {
 }
 
 /** Emails a code that finishes a sign-up. False if the address already has a finished account. */
+/**
+ * Signs someone new up, or says the address already has an account. The sign-up trigger
+ * (api/src/auth/pre-signup.ts) deletes an unfinished sign-up with the same address, which a
+ * stranger may have started with a password of their own; the second try then takes its place.
+ * An account that is still there after that is a finished one, to sign in to with a code.
+ */
 async function startSignUp(email: string): Promise<boolean> {
-  try {
-    await signUp({
-      username: email,
-      options: { userAttributes: { email }, autoSignIn: WITH_CODE },
-    });
-    return true;
-  } catch (error) {
-    if (nameOf(error) !== 'UsernameExistsException') throw error;
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      await signUp({
+        username: email,
+        options: { userAttributes: { email }, autoSignIn: WITH_CODE },
+      });
+      return true;
+    } catch (error) {
+      if (nameOf(error) !== 'UsernameExistsException') throw error;
+    }
   }
-
-  // Someone may have started signing up with this address, and set a password, without owning it.
-  // Confirming the sign-up replaces that password (api/src/auth/post-confirmation.ts). A sign-in
-  // code would confirm the account too, so finish the sign-up rather than risk keeping it.
-  try {
-    await resendSignUpCode({ username: email });
-    return true;
-  } catch (error) {
-    // Cognito's answer when the account is already confirmed.
-    if (nameOf(error) === 'InvalidParameterException') return false;
-    throw error;
-  }
+  return false;
 }
 
 async function sendSignInCode(email: string): Promise<CodeSent> {
