@@ -7,6 +7,7 @@ export function fakePush(status: PushStatus, parts: Partial<PushClient> = {}): P
     status: vi.fn<PushClient['status']>(() => Promise.resolve(status)),
     turnOn: vi.fn<PushClient['turnOn']>(() => Promise.resolve('on')),
     turnOff: vi.fn<PushClient['turnOff']>(() => Promise.resolve()),
+    forget: vi.fn<PushClient['forget']>(() => Promise.resolve()),
     ...parts,
   };
 }

@@ -179,6 +179,26 @@ describe('sign out', () => {
     );
   });
 
+  it('first tells the API to stop sending them here, while it still can', async () => {
+    const push = fakePush('on');
+    const { signOut } = open({}, push);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(push.forget).toHaveBeenCalledOnce();
+    expect(vi.mocked(push.forget).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(signOut).mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('signs out even if the API cannot be told', async () => {
+    const push = fakePush('on', { forget: vi.fn(() => Promise.reject(new Error('OFFLINE'))) });
+    const { signOut } = open({}, push);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(push.turnOff).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ['before it knows whether they are on', () => new Promise<never>(() => undefined)],
     ['when it could not tell whether they are on', () => Promise.reject(new Error('No worker'))],

@@ -168,6 +168,24 @@ describe('turning them on', () => {
   });
 });
 
+describe('forgetting this phone at the API', () => {
+  it('tells the API, but leaves them on here', async () => {
+    subscribed = true;
+    await push.forget();
+
+    expect(api.remove).toHaveBeenCalledExactlyOnceWith(ENDPOINT);
+    expect(subscribed).toBe(true);
+  });
+
+  it('does nothing if they are off, or there is no such thing', async () => {
+    await push.forget();
+    vi.stubGlobal('navigator', {});
+    await push.forget();
+
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+});
+
 describe('turning them off', () => {
   it('stops them, here and at the API', async () => {
     subscribed = true;

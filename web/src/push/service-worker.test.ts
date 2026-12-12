@@ -68,6 +68,19 @@ describe('a push', () => {
       expect.objectContaining({ data: { path: '/' } }),
     );
   });
+
+  it.each([
+    ['no title or path', {}],
+    ['an empty title', { title: '', path: '/lists/1' }],
+    ['a title and path that are not text', { title: 7, path: ['/lists/1'] }],
+  ])('is shown even with %s, and opens the app', async (_, push) => {
+    await happens('push', { data: { json: () => push } });
+
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith(
+      'Something changed on your lists',
+      expect.objectContaining({ data: { path: '/' } }),
+    );
+  });
 });
 
 describe('tapping one', () => {
