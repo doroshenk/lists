@@ -282,6 +282,24 @@ describe('delete account', () => {
     expect(signOut).toHaveBeenCalledOnce();
   });
 
+  it('says the account is gone if signing out after it fails, and lets them try again', async () => {
+    const signOut = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new AuthProblem('offline'))
+      .mockResolvedValue();
+    const { deleteAccount } = open({ signOut });
+    await ask();
+    await confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your account is deleted. No connection. You need a signal to sign out.',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(signOut).toHaveBeenCalledTimes(2);
+    expect(deleteAccount).toHaveBeenCalledOnce();
+  });
+
   it('leaves them signed in if it could not be deleted', async () => {
     const { signOut } = open({
       deleteAccount: () => Promise.reject(new ApiProblem('OFFLINE')),

@@ -12,9 +12,11 @@ const OTHER = '00000000-0000-4000-8000-000000000002';
 const ITEM = '00000000-0000-4000-8000-000000000003';
 
 const deleteUser = vi.fn<() => Promise<void>>();
+const wait = vi.fn<() => Promise<void>>();
 let db: FakeDb;
 beforeEach(() => {
   deleteUser.mockReset().mockResolvedValue();
+  wait.mockReset().mockResolvedValue();
   db = new FakeDb();
   for (const id of ['ann', 'bob', 'cat'])
     db.put({ ...profileKey(id), displayName: id, listCount: 0 });
@@ -31,7 +33,18 @@ const join = (id: string, joinedAt: number, listId = LIST) => {
   );
 };
 const NOW = 1_800_000_000_000;
-const remove = (who = 'ann') => deleteAccount(db, who, deleteUser, NOW);
+const remove = (who = 'ann') => deleteAccount(db, who, deleteUser, NOW, wait);
+/** Puts them on a list where the index cannot see it yet. */
+const joinUnseen = (who: string) => {
+  db.put(
+    { ...memberKey(LIST, who), role: 'member', joinedAt: 5 },
+    { ...db.get(listKey(LIST)), ...listKey(LIST), memberCount: 2 },
+    { ...db.get(profileKey(who)), ...profileKey(who), listCount: 1 },
+  );
+  return () => {
+    db.put({ ...db.get(memberKey(LIST, who)), ...memberKey(LIST, who), ...byUser(who, LIST) });
+  };
+};
 const people = async (as: string) =>
   (await listMine(db, as)).map(({ members }) => members.map(({ id, role }) => `${id} ${role}`));
 /** Every row but those with this sort key. */
@@ -202,6 +215,29 @@ describe('deleting an account', () => {
 
     expect(rowsAbout('ann')).toEqual([]);
     expect(await people('bob')).toEqual([['bob owner']]);
+  });
+
+  it('waits for a list the index has not shown yet', async () => {
+    await create(LIST, 'bob');
+    const seen = joinUnseen('ann');
+    wait.mockImplementation(() => {
+      seen();
+      return Promise.resolve();
+    });
+    await remove();
+
+    expect(wait).toHaveBeenCalledOnce();
+    expect(rowsAbout('ann')).toEqual([]);
+    expect(await people('bob')).toEqual([['bob owner']]);
+  });
+
+  it('stops before deleting them if the index never shows it', async () => {
+    await create(LIST, 'bob');
+    joinUnseen('ann');
+
+    await expect(remove()).rejects.toThrow('not shown');
+    expect(wait).toHaveBeenCalledTimes(4);
+    expect(deleteUser).not.toHaveBeenCalled();
   });
 
   it('trusts the list over their place on it about who owns it', async () => {
