@@ -19,6 +19,12 @@ type Query {
 }
 
 type Mutation {
+  """
+  Deletes the signed-in person's account at once, for good. Lists they own go to whoever has been
+  on them longest, or are deleted if nobody else is on them. The items they added to other lists
+  stay. If it fails, it can be sent again.
+  """
+  deleteAccount: Boolean!
   "Fails with DISPLAY_NAME_REQUIRED or DISPLAY_NAME_TOO_LONG if the name breaks the rules."
   updateDisplayName(displayName: String!): Me!
   """

@@ -268,24 +268,8 @@ export const listsCss = `
 .list-settings .pending-failed button {
   margin-top: 8px;
 }
-.list-settings .actions {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .list-settings .actions > .choice {
   border-style: dashed;
-}
-.list-settings .actions > .danger {
-  border-color: var(--color-danger);
-  color: var(--color-danger);
-}
-.list-settings .confirm h2 {
-  margin: 0;
-  font-size: var(--font-size-body);
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--color-text);
 }
 .icon-picker {
   min-width: 0;

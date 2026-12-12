@@ -19,7 +19,14 @@ const NO_PHOTOS = fakePhotos();
 /** For tests: what a screen of the app has around it, for John. Tests import fake-indexeddb. */
 export function WithSync({ lists, items, photos = NO_PHOTOS, children }: WithSyncProps) {
   return (
-    <ProfileContext value={{ id: 'u1', displayName: 'John', save: () => Promise.resolve() }}>
+    <ProfileContext
+      value={{
+        id: 'u1',
+        displayName: 'John',
+        save: () => Promise.resolve(),
+        deleteAccount: () => Promise.resolve(),
+      }}
+    >
       <SyncGate lists={lists} items={items} photos={photos}>
         {children}
       </SyncGate>

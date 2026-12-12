@@ -16,6 +16,10 @@ import { SettingsScreen } from './SettingsScreen';
 vi.mock('../first-run/phone', () => ({ isInstalled: vi.fn() }));
 
 beforeEach(() => {
+  // In case jsdom cannot show dialogs.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
   vi.mocked(isInstalled).mockReturnValue(false);
 });
 afterEach(cleanup);
@@ -25,6 +29,7 @@ const open = (parts: Partial<ProfileInApp & Session> = {}, push = fakePush('unav
     id: 'u1',
     displayName: 'Alex Smith',
     save: vi.fn(() => Promise.resolve()),
+    deleteAccount: vi.fn(() => Promise.resolve()),
     signedInWith: 'google' as const,
     signOut: vi.fn(() => Promise.resolve()),
     ...parts,
@@ -89,7 +94,7 @@ describe('display name', () => {
     const withName = (displayName: string) => (
       <MemoryRouter>
         <SessionContext value={session}>
-          <ProfileContext value={{ id: 'u1', displayName, save }}>
+          <ProfileContext value={{ id: 'u1', displayName, save, deleteAccount: save }}>
             <SettingsScreen />
           </ProfileContext>
         </SessionContext>
@@ -248,5 +253,65 @@ describe('sign out', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+  });
+});
+
+describe('delete account', () => {
+  const ask = () => userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+  const confirm = () => userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+  it('asks first', async () => {
+    const { deleteAccount } = open();
+    await ask();
+    expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(deleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('deletes the account, then signs out', async () => {
+    const push = fakePush('on');
+    const { deleteAccount, signOut } = open({}, push);
+    await screen.findByText('On');
+    await ask();
+    await confirm();
+
+    expect(deleteAccount).toHaveBeenCalledOnce();
+    expect(push.turnOff).toHaveBeenCalledOnce();
+    expect(signOut).toHaveBeenCalledOnce();
+  });
+
+  it('says the account is gone if signing out after it fails, and lets them try again', async () => {
+    const signOut = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new AuthProblem('offline'))
+      .mockResolvedValue();
+    const { deleteAccount } = open({ signOut });
+    await ask();
+    await confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your account is deleted. No connection. You need a signal to sign out.',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(signOut).toHaveBeenCalledTimes(2);
+    expect(deleteAccount).toHaveBeenCalledOnce();
+  });
+
+  it('leaves them signed in if it could not be deleted', async () => {
+    const { signOut } = open({
+      deleteAccount: () => Promise.reject(new ApiProblem('OFFLINE')),
+    });
+    await ask();
+    await confirm();
+
+    // The words for this, not the ones for signing out.
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^No connection\. Try again when you have a signal\.$/,
+    );
+    expect(signOut).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Delete account' })).toBeEnabled();
   });
 });

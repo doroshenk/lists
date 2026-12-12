@@ -5,6 +5,8 @@ export interface ProfileInApp {
   id: string;
   displayName: string;
   save: (displayName: string) => Promise<void>;
+  /** Deletes their account. They should be signed out after that. */
+  deleteAccount: () => Promise<void>;
 }
 
 export const ProfileContext = createContext<ProfileInApp | null>(null);

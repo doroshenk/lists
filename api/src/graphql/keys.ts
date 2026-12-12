@@ -11,6 +11,9 @@ const listPk = (listId: string) => `LIST#${safe(listId)}`;
 
 export const profileKey = (userId: string) => ({ pk: userPk(userId), sk: 'PROFILE' });
 
+/** Says someone's account was deleted, while their last sign-in may still work. */
+export const deletedKey = (userId: string) => ({ pk: userPk(userId), sk: 'DELETED' });
+
 /** A list's own details. */
 export const listKey = (listId: string) => ({ pk: listPk(listId), sk: 'META' });
 

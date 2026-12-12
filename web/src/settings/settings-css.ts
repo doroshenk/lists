@@ -112,7 +112,7 @@ export const settingsCss = `
   padding-top: 24px;
 }
 .settings .actions .note {
-  margin-bottom: 8px;
+  margin-block: 0;
 }
 .settings button {
   width: 100%;
@@ -133,6 +133,22 @@ export const settingsCss = `
   border: 0;
   background: none;
   color: var(--color-accent);
+}
+.settings .actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings .actions > .danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+.settings .confirm h2 {
+  margin: 0;
+  font-size: var(--font-size-body);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--color-text);
 }
 .settings button:disabled {
   opacity: 0.6;

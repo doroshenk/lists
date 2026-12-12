@@ -13,6 +13,7 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Profile | `USER#<user>` | `PROFILE` | | | `displayName`, `listCount` | |
 | Phone for push | `USER#<user>` | `PUSH#<phone>` | `PUSH#<phone>` | `USER#<user>` | `endpoint`, `p256dh`, `auth`, `savedAt` | |
 | Who is signed in on a phone | `PHONE#<phone>` | `OWNER` | | | `userId` | |
+| Account deleted | `USER#<user>` | `DELETED` | | | | after a day |
 | Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
 | List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
@@ -28,6 +29,8 @@ one group, or a run of neighbours within it, so things that are read together sh
 - An item's `created` and `fields` are `ItemState` from `shared/src/merge.ts`: each field keeps
   when it was last changed and by whom. `version` goes up with every change, and a change is saved
   only if it has not moved since the item was read.
+- Deleting an account does not end its sign-in, which lasts an hour, so the `DELETED` row makes
+  the API refuse any change from it until the row expires.
 - Nobody's email is in the table.
 
 ## The index
@@ -72,6 +75,7 @@ item no longer has.
 | Show a list's pending invites | Query `gsi1` for `LIST#<list>`, `sk` beginning `INVITE#` |
 | Find someone's invites, when deleting their account | As above, for each list they are on, keeping the ones they sent |
 | Name who added an item | Get their profile. If there is none, they are a "Former member" |
+| Delete an account | For each list they are on (the index), give it away or delete it, then leave it; then delete everything in `USER#<user>`, and last of all the Cognito user, so that they can try again if it stops half way |
 | Delete a list | Delete its `META` row first, which stops new items, members and invites; then query and delete everything in `LIST#<list>`, and its invites. The owner's member row goes last, so that they can try again if it stops half way |
 
 ## Limits

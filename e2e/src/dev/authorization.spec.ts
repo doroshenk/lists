@@ -149,6 +149,8 @@ test('someone who is not signed in is denied everything', async () => {
 
   for (const [name, query] of Object.entries(operations))
     expect((await post(owner.graphqlUrl, query())).status, name).toBe(401);
+  // It acts only on whoever asks, so it is tested here and not with the list operations.
+  expect((await post(owner.graphqlUrl, 'mutation { deleteAccount }')).status).toBe(401);
 
   expect(await testList()).toEqual(before);
 });

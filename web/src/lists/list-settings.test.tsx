@@ -29,7 +29,14 @@ const open = async (
   const invites = fakeInvites(inviteParts);
   const list = `/lists/${GROCERIES.id}`;
   render(
-    <ProfileContext value={{ id: me, displayName: 'John', save: () => Promise.resolve() }}>
+    <ProfileContext
+      value={{
+        id: me,
+        displayName: 'John',
+        save: () => Promise.resolve(),
+        deleteAccount: () => Promise.resolve(),
+      }}
+    >
       <MemoryRouter initialEntries={[`${list}/settings`]}>
         <Routes>
           <Route path="/" element={<p>My Lists</p>} />

@@ -56,6 +56,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Mutation', 'renameList'],
     ['Mutation', 'setListIcon'],
     ['Mutation', 'setListMuted'],
+    ['Mutation', 'deleteAccount'],
     ['Mutation', 'deleteList'],
     ['Query', 'items'],
     ['Mutation', 'addItem'],
@@ -122,6 +123,14 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     built.hasResourceProperties('AWS::DynamoDB::Table', {
       StreamSpecification: { StreamViewType: 'NEW_AND_OLD_IMAGES' },
     });
+  });
+
+  it('lets the function delete people, and nothing else to do with signing in', () => {
+    const actions = Object.values(built.findResources('AWS::IAM::Policy')).flatMap(
+      (p) => JSON.stringify(p).match(/cognito-idp:\w+/g) ?? [],
+    );
+
+    expect(actions).toEqual(['cognito-idp:AdminDeleteUser']);
   });
 
   it('lets the function do only what it needs, on that table', () => {

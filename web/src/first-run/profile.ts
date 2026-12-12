@@ -12,6 +12,8 @@ export interface ProfileClient {
   userId: () => Promise<string | undefined>;
   load: () => Promise<Profile>;
   save: (displayName: string) => Promise<NamedProfile>;
+  /** Deletes the account, for good. */
+  deleteAccount: () => Promise<void>;
   /** A name to start from, or an empty string. */
   suggestedName: () => Promise<string>;
 }
