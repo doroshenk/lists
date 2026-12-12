@@ -1,5 +1,8 @@
 import { useCallback, useEffect } from 'react';
-import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router';
+import { BrowserRouter, Route, Routes, useNavigate } from 'react-router';
+import type { AdminClient } from './admin/admin';
+import { ADMIN_PATH, AdminScreen } from './admin/AdminScreen';
+import { amplifyAdmin } from './admin/amplify-admin';
 import { createAmplifyAuth } from './auth/amplify-client';
 import { AuthGate } from './auth/AuthGate';
 import type { AuthClient } from './auth/client';
@@ -30,7 +33,7 @@ import { eraseMarked, markForErasing } from './store/erase';
 import { useSync } from './sync/sync-context';
 import { SyncGate } from './sync/SyncGate';
 import { themeCss } from './theme/tokens';
-import { PageHeader } from './ui/PageHeader';
+import { NotFoundPage } from './ui/NotFoundPage';
 
 const baseCss = `
 body {
@@ -188,15 +191,6 @@ a {
 }
 `;
 
-function NotFoundPage() {
-  return (
-    <main>
-      <PageHeader title="Page not found" />
-      <Link to="/">Back to My Lists</Link>
-    </main>
-  );
-}
-
 /** Forgets whoever is signing out. Gives back a way to undo that. */
 function forgetPerson(): () => void {
   const id = recallProfile(undefined)?.id;
@@ -217,6 +211,7 @@ export function AppRoutes({
   invites,
   live,
   push,
+  admin,
 }: {
   auth: AuthClient;
   profile: ProfileClient;
@@ -226,6 +221,7 @@ export function AppRoutes({
   invites: InvitesClient;
   live: LiveClient;
   push: PushClient;
+  admin: AdminClient;
 }) {
   const navigate = useNavigate();
   const goTo = useCallback(
@@ -247,7 +243,7 @@ export function AppRoutes({
         <FirstRunGate profile={profile}>
           <SyncGate lists={lists} items={items} photos={photos}>
             <PushGate push={push}>
-              <Screens invites={invites} live={live} />
+              <Screens invites={invites} live={live} admin={admin} />
             </PushGate>
           </SyncGate>
         </FirstRunGate>
@@ -256,7 +252,15 @@ export function AppRoutes({
   );
 }
 
-function Screens({ invites, live }: { invites: InvitesClient; live: LiveClient }) {
+function Screens({
+  invites,
+  live,
+  admin,
+}: {
+  invites: InvitesClient;
+  live: LiveClient;
+  admin: AdminClient;
+}) {
   const { lists } = useSync();
   return (
     <Routes>
@@ -270,6 +274,7 @@ function Screens({ invites, live }: { invites: InvitesClient; live: LiveClient }
       <Route path={INVITE_PATH} element={<InviteScreen invites={invites} lists={lists} />} />
       <Route path="/settings" element={<SettingsScreen />} />
       <Route path="/install" element={<InstallScreen />} />
+      <Route path={ADMIN_PATH} element={<AdminScreen admin={admin} />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
@@ -290,6 +295,7 @@ export function App() {
         invites={amplifyInvites}
         live={live}
         push={amplifyPush}
+        admin={amplifyAdmin}
       />
     </BrowserRouter>
   );

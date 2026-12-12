@@ -7,6 +7,7 @@ import { noteAdd } from '../push/adds';
 import { QUIET_SECONDS, type PushMessage } from '../push/messages';
 import { makeTell } from '../push/tell';
 import { allow } from './access';
+import { ADMIN_FIELDS, adminPeople, requireAdmin } from './admin';
 import { deleteAccount } from './account';
 import { type ErrorReport, reportError } from './client-errors';
 import { makeDeleteUser } from './cognito';
@@ -49,7 +50,7 @@ import { removePushSubscription, savePushSubscription, type PushSubscription } f
 export interface GraphqlRequest {
   info: { parentTypeName: string; fieldName: string };
   arguments: unknown;
-  identity: { sub?: string; username?: string } | null;
+  identity: { sub?: string; username?: string; groups?: string[] | null } | null;
 }
 
 /** What the API uses besides the table. */
@@ -74,6 +75,7 @@ type Resolver = (
 // AppSync has checked each request's arguments against api/schema.graphql before it gets here.
 const resolvers = new Map<string, Resolver>([
   ['Query.me', (db, userId) => getMe(db, userId)],
+  ['Query.adminPeople', () => adminPeople()],
   [
     'Mutation.updateDisplayName',
     (db, userId, args) =>
@@ -250,6 +252,7 @@ export const makeHandler =
       if (!identity?.sub) throw new UserError('NOT_SIGNED_IN');
       const resolve = resolvers.get(field);
       if (!resolve) throw new Error('No resolver for this field');
+      if (ADMIN_FIELDS.has(field)) requireAdmin(identity.groups);
       if (info.parentTypeName === 'Mutation' && field !== 'Mutation.deleteAccount')
         await refuseIfDeleted(db, identity.sub);
       return await resolve(db, identity.sub, args, backend, identity.username);

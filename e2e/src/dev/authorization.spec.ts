@@ -41,6 +41,11 @@ const operations = {
   deleteList: () => `mutation { deleteList(${list}) }`,
 };
 
+/** Every operation only admins may use. The test users are never admins. */
+const adminOperations = {
+  adminPeople: () => '{ adminPeople { id } }',
+};
+
 /** These have tests of their own. */
 const LIVE = ['listChanged', 'publishListChange', 'publishRemoval'];
 const listChanged = `subscription { listChanged(${list}) { listId } }`;
@@ -130,6 +135,21 @@ test('every operation on a list is tested here', () => {
   const names = [...schema.matchAll(/^ {2}(\w+)\([^)]*\blistId:/gm)].map(([, name]) => name);
 
   expect(names.sort()).toEqual([...Object.keys(operations), ...LIVE].sort());
+});
+
+test('every admin operation is tested here', () => {
+  const schema = readFileSync(new URL('../../../api/schema.graphql', import.meta.url), 'utf8');
+  const names = [...schema.matchAll(/^ {2}(admin\w*)/gm)].map(([, name]) => name);
+
+  expect(names.sort()).toEqual(Object.keys(adminOperations).sort());
+});
+
+test('admin operations are refused to anyone who is not an admin', async () => {
+  for (const [name, query] of Object.entries(adminOperations)) {
+    // AppSync refuses them before the resolver, which would refuse them too.
+    expect(await problemWith(owner, query()), name).toMatch(/^Not Authorized/);
+    expect((await post(owner.graphqlUrl, query())).status, name).toBe(401);
+  }
 });
 
 test('someone who is not on a list is denied everything, and told nothing', async () => {

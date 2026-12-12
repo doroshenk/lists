@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import indexHtml from '../index.html?raw';
+import { fakeAdmin } from './admin/fake-admin';
 import { AppRoutes } from './App';
 import type { AuthClient } from './auth/client';
 import { fakeAuth } from './auth/fake-client';
@@ -38,6 +39,7 @@ const renderAt = async (path: string, parts: Partial<AuthClient> = {}) => {
         invites={fakeInvites()}
         live={fakeLive()}
         push={fakePush('off')}
+        admin={fakeAdmin()}
       />
     </MemoryRouter>,
   );
@@ -83,6 +85,14 @@ describe('app shell', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to My Lists' })).toHaveAttribute('href', '/');
+  });
+
+  it('hides the admin page from anyone who is not an admin', async () => {
+    await renderAt('/admin');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
+    ).toBeInTheDocument();
   });
 
   it('puts the theme on the page', async () => {

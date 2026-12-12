@@ -92,6 +92,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Mutation', 'removePushSubscription'],
     ['Subscription', 'listChanged'],
     ['Subscription', 'myListsChanged'],
+    ['Query', 'adminPeople'],
   ])('answers %s.%s', (TypeName, FieldName) => {
     built.hasResourceProperties('AWS::AppSync::Resolver', { TypeName, FieldName });
     built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {

@@ -181,6 +181,13 @@ export class AuthStack extends Stack {
 
     this.userPool = pool;
 
+    // Members may use the admin panel (api/src/graphql/admin.ts). People are put in it by hand,
+    // in the console or CLI: no function here has the right to.
+    pool.addGroup('Admins', {
+      groupName: 'admins',
+      description: 'May use the admin panel. Add people only by hand.',
+    });
+
     const google = new UserPoolIdentityProviderGoogle(this, 'Google', {
       userPool: pool,
       clientId: SecretValue.secretsManager(GOOGLE_OAUTH_SECRET, {

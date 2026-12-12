@@ -16,6 +16,8 @@ type Query {
   or never was.
   """
   invite(token: String!): ReceivedInvite!
+  "Everyone who has an account. For admins only: anyone else is refused."
+  adminPeople: [AdminPerson!]! @aws_cognito_user_pools(cognito_groups: ["admins"])
 }
 
 type Mutation {
@@ -287,4 +289,9 @@ schema {
   query: Query
   mutation: Mutation
   subscription: Subscription
+}
+
+"One person, as the admin panel shows them."
+type AdminPerson {
+  id: ID!
 }
