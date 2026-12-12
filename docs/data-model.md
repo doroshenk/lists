@@ -12,6 +12,9 @@ one group, or a run of neighbours within it, so things that are read together sh
 | --- | --- | --- | --- | --- | --- | --- |
 | Profile | `USER#<user>` | `PROFILE` | | | `displayName`, `listCount` | |
 | Phone for push | `USER#<user>` | `PUSH#<phone>` | `PUSH#<phone>` | `USER#<user>` | `endpoint`, `p256dh`, `auth`, `savedAt` | |
+| Who is signed in on a phone | `PHONE#<phone>` | `OWNER` | | | `userId` | |
+| Account deleted | `USER#<user>` | `DELETED` | | | | after a day |
+| Errors the app reported this hour | `USER#<user>` | `REPORTS#<hour>` | | | `count` | after the hour |
 | Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
 | List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
@@ -20,12 +23,15 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Invite | `INVITE#<token hash>` | `INVITE` | `LIST#<list>` | `INVITE#<token hash>` | `sentBy`, `createdAt` | 7 days |
 
 - `<phone>` is the hash of the address push notifications are sent to. Whoever signs in on a phone
-  takes it over from anyone who did not sign out of it, which the index finds.
+  takes it over from anyone who did not sign out of it. The owner row says who that was at once;
+  the index, a moment behind, also finds phones saved before there were owner rows.
 - `<user>` is the person's Cognito id (`sub`). `<list>` and `<item>` are random ids. The app makes
   them itself, so it can add things with no signal, and send them again if no answer came.
 - An item's `created` and `fields` are `ItemState` from `shared/src/merge.ts`: each field keeps
   when it was last changed and by whom. `version` goes up with every change, and a change is saved
   only if it has not moved since the item was read.
+- Deleting an account does not end its sign-in, which lasts an hour, so the `DELETED` row makes
+  the API refuse any change from it until the row expires.
 - Nobody's email is in the table.
 
 ## The index

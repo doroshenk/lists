@@ -11,6 +11,9 @@ const listPk = (listId: string) => `LIST#${safe(listId)}`;
 
 export const profileKey = (userId: string) => ({ pk: userPk(userId), sk: 'PROFILE' });
 
+/** Says someone's account was deleted, while their last sign-in may still work. */
+export const deletedKey = (userId: string) => ({ pk: userPk(userId), sk: 'DELETED' });
+
 /** A list's own details. */
 export const listKey = (listId: string) => ({ pk: listPk(listId), sk: 'META' });
 
@@ -31,12 +34,20 @@ export const uploadsKey = (userId: string, hour: number) => ({
   sk: `UPLOADS#${String(hour)}`,
 });
 
+/** How many errors someone's app has reported this hour. */
+export const reportsKey = (userId: string, hour: number) => ({
+  pk: userPk(userId),
+  sk: `REPORTS#${String(hour)}`,
+});
+
 /** A phone someone gets push notifications on, by the hash of where they are sent. */
 export const pushKey = (userId: string, phone: string) => ({
   pk: userPk(userId),
   sk: pushPk(phone),
 });
 export const pushPk = (phone: string) => `PUSH#${safe(phone)}`;
+/** Who is signed in on a phone now, read consistently, unlike the index. */
+export const phoneOwnerKey = (phone: string) => ({ pk: `PHONE#${safe(phone)}`, sk: 'OWNER' });
 
 /** Goes on that row, so the index finds whoever else is signed in on the phone. */
 export const byPhone = (userId: string, phone: string) => ({

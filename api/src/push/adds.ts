@@ -6,21 +6,40 @@ const KEPT_SECONDS = 24 * 60 * 60;
 /** How the names of the counts start. A person's id comes after. */
 const COUNT = 'by#';
 
-/** Notes that someone added an item, for people to hear about later. */
+/**
+ * Notes that someone added an item, for people to hear about later. Two adds at once may get here
+ * in either order. Each either counts itself and says it was the last, in one write, or, if a later
+ * one already has, only counts itself, while that later one is still waiting to be told.
+ */
 export async function noteAdd(db: Db, listId: string, userId: string, at: number): Promise<void> {
-  await db.client.send(
-    new UpdateCommand({
-      TableName: db.tableName,
-      Key: addsKey(listId),
-      UpdateExpression: 'ADD #count :one SET lastAt = :at, expiresAt = :later',
-      ExpressionAttributeNames: { '#count': `${COUNT}${userId}` },
-      ExpressionAttributeValues: {
-        ':one': 1,
-        ':at': at,
-        ':later': Math.floor(at / 1000) + KEPT_SECONDS,
-      },
-    }),
-  );
+  const write = (last: boolean) =>
+    db.client.send(
+      new UpdateCommand({
+        TableName: db.tableName,
+        Key: addsKey(listId),
+        UpdateExpression: `ADD #count :one SET expiresAt = :later${last ? ', lastAt = :at' : ''}`,
+        ConditionExpression: last
+          ? 'attribute_not_exists(lastAt) OR lastAt < :at'
+          : 'lastAt >= :at',
+        ExpressionAttributeNames: { '#count': `${COUNT}${userId}` },
+        ExpressionAttributeValues: {
+          ':one': 1,
+          ':at': at,
+          ':later': Math.floor(at / 1000) + KEPT_SECONDS,
+        },
+      }),
+    );
+  // Each try fails only if another write got in first, so this ends.
+  for (;;) {
+    for (const last of [true, false]) {
+      try {
+        await write(last);
+        return;
+      } catch (error) {
+        if (!conditionFailed(error)) throw error;
+      }
+    }
+  }
 }
 
 /** How many items each person has added since people last heard, if none has been since `at`. */

@@ -54,7 +54,8 @@ describe.each(['dev', 'prod'] as const)('alarms (%s)', (stage) => {
       MetricName: 'ResolverFailures',
     });
     built.hasResourceProperties('AWS::Logs::MetricFilter', {
-      FilterPattern: '"ERROR" -"Invoke Error"',
+      // The app's reports are not the resolver's failures, whatever is in them.
+      FilterPattern: '"ERROR" -"Invoke Error" -"CLIENT_ERROR"',
       MetricTransformations: [Match.objectLike({ MetricName: 'ResolverFailures' })],
     });
   });
