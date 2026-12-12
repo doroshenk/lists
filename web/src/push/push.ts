@@ -10,4 +10,9 @@ export interface PushClient {
   /** Call it as soon as something is tapped, as it may ask for permission. */
   turnOn: () => Promise<PushStatus>;
   turnOff: () => Promise<void>;
+  /**
+   * Tells the API to stop sending them to this phone, which needs the person signed in, but leaves
+   * them on here. Opening the app signed in tells the API again.
+   */
+  forget: () => Promise<void>;
 }

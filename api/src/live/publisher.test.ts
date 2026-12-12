@@ -109,6 +109,15 @@ describe('publisher', () => {
     expect(send.mock.calls[0]?.[0]).not.toContain('secret');
   });
 
+  it.each(['INSERT', 'MODIFY', 'REMOVE'] as const)(
+    'says nothing when the count of adds people are to be told about changes (%s)',
+    async (eventName) => {
+      await publish(event({ ...change('LIST#l1', 'ADDS'), eventName }));
+
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
   it('says nothing about anything else', async () => {
     await publish(event(change('USER#ann', 'PROFILE'), change('INVITE#abc', 'INVITE'), {}));
 

@@ -7,12 +7,15 @@ export interface PushInApp {
   status: PushStatus | undefined;
   turnOn: () => Promise<void>;
   turnOff: () => Promise<void>;
+  /** Before signing out: see PushClient. */
+  forget: () => Promise<void>;
 }
 
 export const PushContext = createContext<PushInApp>({
   status: undefined,
   turnOn: () => Promise.resolve(),
   turnOff: () => Promise.resolve(),
+  forget: () => Promise.resolve(),
 });
 
 export const usePush = (): PushInApp => use(PushContext);

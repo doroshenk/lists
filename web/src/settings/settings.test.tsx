@@ -177,25 +177,64 @@ describe('about this account and phone', () => {
 });
 
 describe('sign out', () => {
-  it('stops push notifications first, as the next person here may be someone else', async () => {
+  it('then stops push notifications, as the next person here may be someone else', async () => {
     const push = fakePush('on');
     const { signOut } = open({}, push);
     await screen.findByText('On');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(push.turnOff).toHaveBeenCalledOnce();
+    expect(vi.mocked(signOut).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(push.turnOff).mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('first tells the API to stop sending them here, while it still can', async () => {
+    const push = fakePush('on');
+    const { signOut } = open({}, push);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(push.forget).toHaveBeenCalledOnce();
+    expect(vi.mocked(push.forget).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(signOut).mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('signs out even if the API cannot be told', async () => {
+    const push = fakePush('on', { forget: vi.fn(() => Promise.reject(new Error('OFFLINE'))) });
+    const { signOut } = open({}, push);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(push.turnOff).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['before it knows whether they are on', () => new Promise<never>(() => undefined)],
+    ['when it could not tell whether they are on', () => Promise.reject(new Error('No worker'))],
+  ])('stops them %s', async (_, status) => {
+    const push = fakePush('on', { status: vi.fn(status) });
+    const { signOut } = open({}, push);
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
     expect(push.turnOff).toHaveBeenCalledOnce();
     expect(signOut).toHaveBeenCalledOnce();
   });
 
-  it('starts them again if it fails', async () => {
-    const push = fakePush('on');
-    open({ signOut: () => Promise.reject(new AuthProblem('unknown')) }, push);
-    await screen.findByText('On');
-    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-    await screen.findByRole('alert');
+  it.each(['offline', 'unknown'] as const)(
+    'leaves them on if it fails (%s), as the same person is still here',
+    async (kind) => {
+      const push = fakePush('on');
+      open({ signOut: () => Promise.reject(new AuthProblem(kind)) }, push);
+      await screen.findByText('On');
+      await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+      await screen.findByRole('alert');
 
-    expect(push.turnOn).toHaveBeenCalledOnce();
-  });
+      expect(push.turnOff).not.toHaveBeenCalled();
+      expect(screen.getByText('On')).toBeInTheDocument();
+    },
+  );
 
   it('signs out once', async () => {
     const { signOut } = open({ signOut: vi.fn(() => new Promise<void>(() => undefined)) });

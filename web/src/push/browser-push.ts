@@ -3,6 +3,8 @@ import { amplifyPushApi, type PushAddress, type PushApi } from './amplify-push-a
 import type { PushClient, PushStatus } from './push';
 
 const WORKER_PATIENCE_MS = 10_000;
+/** Signing out waits for this, so it should not wait long. */
+const FORGET_PATIENCE_MS = 5_000;
 
 /** Push notifications, as browsers do them. */
 export const browserPush = (api: PushApi): PushClient => ({
@@ -44,6 +46,11 @@ export const browserPush = (api: PushApi): PushClient => ({
     await subscription.unsubscribe();
     await api.remove(subscription.endpoint).catch(() => undefined);
   },
+
+  async forget() {
+    const subscription = await currentSubscription();
+    if (subscription) await soon(api.remove(subscription.endpoint), FORGET_PATIENCE_MS);
+  },
 });
 
 export const amplifyPush = browserPush(amplifyPushApi);
@@ -63,6 +70,19 @@ const workers = () => (navigator as Partial<Navigator>).serviceWorker;
 
 const currentSubscription = async (): Promise<PushSubscription | null | undefined> =>
   (await workers()?.getRegistration())?.pushManager.getSubscription();
+
+/** What the promise gives, unless it takes longer than that. */
+function soon<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('No answer'));
+    }, ms);
+  });
+  return Promise.race([promise, late]).finally(() => {
+    clearTimeout(timer);
+  });
+}
 
 /** The service worker, which the first visit may still be loading. */
 function readyWorker(): Promise<ServiceWorkerRegistration> {

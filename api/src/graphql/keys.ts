@@ -37,6 +37,8 @@ export const pushKey = (userId: string, phone: string) => ({
   sk: pushPk(phone),
 });
 export const pushPk = (phone: string) => `PUSH#${safe(phone)}`;
+/** Who is signed in on a phone now, read consistently, unlike the index. */
+export const phoneOwnerKey = (phone: string) => ({ pk: `PHONE#${safe(phone)}`, sk: 'OWNER' });
 
 /** Goes on that row, so the index finds whoever else is signed in on the phone. */
 export const byPhone = (userId: string, phone: string) => ({
