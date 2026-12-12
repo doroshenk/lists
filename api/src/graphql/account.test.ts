@@ -204,10 +204,30 @@ describe('deleting an account', () => {
     expect(await people('bob')).toEqual([['bob owner']]);
   });
 
-  it('gives up if that keeps happening', async () => {
+  it('trusts the list over their place on it about who owns it', async () => {
     await create(LIST, 'bob');
     join('ann', 5);
+    join('cat', 6);
     db.put({ ...db.get(memberKey(LIST, 'ann')), ...memberKey(LIST, 'ann'), role: 'owner' });
+    await remove();
+
+    expect(rowsAbout('ann')).toEqual([]);
+    expect(await people('bob')).toEqual([['bob owner', 'cat member']]);
+    expect(deleteUser).toHaveBeenCalledOnce();
+  });
+
+  it('gives up if the list keeps changing under it', async () => {
+    await create(LIST, 'bob');
+    join('ann', 5);
+    db.fail = (command) => {
+      // Ann is made its owner again every time she is about to leave.
+      if (command.constructor.name === 'TransactWriteCommand') {
+        db.put({ ...db.get(memberKey(LIST, 'ann')), ...memberKey(LIST, 'ann'), role: 'owner' });
+        db.put({ ...db.get(memberKey(LIST, 'bob')), ...memberKey(LIST, 'bob'), role: 'member' });
+        db.put({ ...db.get(listKey(LIST)), ...listKey(LIST), ownerId: 'ann' });
+      }
+      return false;
+    };
 
     await expect(remove()).rejects.toThrow('NOT_ALLOWED');
     expect(deleteUser).not.toHaveBeenCalled();
