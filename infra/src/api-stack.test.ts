@@ -16,7 +16,9 @@ const synth = (stage: 'dev' | 'prod') => {
   const app = new App();
   const env = { account: '111111111111', region: 'us-east-2' };
   const { alerts } = new MonitoringStack(app, `Lists-${stage}-Monitoring`, { stage, env });
-  const { userPool, userPoolClient } = new AuthStack(app, `Lists-${stage}-Auth`, { stage, env });
+  const { userPool, userPoolClient } = new AuthStack(app, `Lists-${stage}-Auth`, {
+    ...{ stage, env, alerts },
+  });
   const { bucket: photos } = new PhotosStack(app, `Lists-${stage}-Photos`, { stage, env });
   return Template.fromStack(
     new ApiStack(app, `Lists-${stage}-Api`, {

@@ -2,14 +2,14 @@ import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AUTH_DOMAIN_PREFIXES, AuthStack, GOOGLE_OAUTH_SECRET } from './auth-stack';
+import { MonitoringStack } from './monitoring-stack';
 
-const synth = (stage: 'dev' | 'prod') =>
-  Template.fromStack(
-    new AuthStack(new App(), `Lists-${stage}-Auth`, {
-      stage,
-      env: { account: '111111111111', region: 'us-east-2' },
-    }),
-  );
+const synth = (stage: 'dev' | 'prod') => {
+  const app = new App();
+  const env = { account: '111111111111', region: 'us-east-2' };
+  const { alerts } = new MonitoringStack(app, `Lists-${stage}-Monitoring`, { stage, env });
+  return Template.fromStack(new AuthStack(app, `Lists-${stage}-Auth`, { stage, env, alerts }));
+};
 
 const origin = { dev: 'https://dev.lists.doroshenk.com/', prod: 'https://lists.doroshenk.com/' };
 
@@ -207,5 +207,26 @@ describe.each(['dev', 'prod'] as const)('AuthStack (%s)', (stage) => {
 
   it('reports what the web app needs to sign in', () => {
     for (const name of ['UserPoolId', 'UserPoolClientId', 'AuthDomain']) built.hasOutput(name, {});
+  });
+});
+
+describe('the limit on sign-in codes', () => {
+  it('emails the alert topic if sign-ins cannot be counted, as the limit is then off', () => {
+    const built = synth('dev');
+
+    built.hasResourceProperties('AWS::Logs::MetricFilter', {
+      FilterPattern: '"Could not count a sign-in"',
+      MetricTransformations: [Match.objectLike({ MetricName: 'SignInsNotCounted' })],
+    });
+    const alarms = built.findResources('AWS::CloudWatch::Alarm', {
+      Properties: { AlarmName: 'lists-dev-sign-ins-not-counted' },
+    });
+    const [alarm] = Object.values(alarms);
+    expect(alarm?.Properties).toMatchObject({
+      MetricName: 'SignInsNotCounted',
+      Threshold: 1,
+      TreatMissingData: 'notBreaching',
+    });
+    expect(JSON.stringify(alarm?.Properties.AlarmActions)).toContain('Alerts');
   });
 });

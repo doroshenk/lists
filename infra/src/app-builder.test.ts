@@ -87,12 +87,22 @@ describe('fetchConcurrencyLimit', () => {
   });
 
   it('says nothing if Lambda will not say, as before the deploy role may ask', async () => {
+    const denied = Object.assign(new Error('Not allowed'), { name: 'AccessDeniedException' });
+
     await expect(fetchConcurrencyLimit({ send: () => Promise.resolve({}) })).resolves.toBe(
       undefined,
     );
-    await expect(
-      fetchConcurrencyLimit({ send: () => Promise.reject(new Error('AccessDenied')) }),
-    ).resolves.toBe(undefined);
+    await expect(fetchConcurrencyLimit({ send: () => Promise.reject(denied) })).resolves.toBe(
+      undefined,
+    );
+  });
+
+  it('stops the deploy if asking fails otherwise, rather than drop the cap unseen', async () => {
+    const throttled = Object.assign(new Error('Slow down'), { name: 'ThrottlingException' });
+
+    await expect(fetchConcurrencyLimit({ send: () => Promise.reject(throttled) })).rejects.toThrow(
+      'Slow down',
+    );
   });
 });
 
