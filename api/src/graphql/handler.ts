@@ -8,6 +8,7 @@ import { QUIET_SECONDS, type PushMessage } from '../push/messages';
 import { makeTell } from '../push/tell';
 import { allow } from './access';
 import { deleteAccount } from './account';
+import { type ErrorReport, reportError } from './client-errors';
 import { makeDeleteUser } from './cognito';
 import type { Db } from './db';
 import { UserError } from './errors';
@@ -85,6 +86,7 @@ const resolvers = new Map<string, Resolver>([
       return deleteAccount(db, userId, () => deleteUser(username));
     },
   ],
+  ['Mutation.reportError', (db, userId, args) => reportError(db, userId, args as ErrorReport)],
   ['Query.lists', (db, userId) => listMine(db, userId)],
   ['Mutation.createList', (db, userId, args) => createList(db, userId, args as NewList)],
   [

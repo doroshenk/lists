@@ -34,6 +34,12 @@ export const uploadsKey = (userId: string, hour: number) => ({
   sk: `UPLOADS#${String(hour)}`,
 });
 
+/** How many errors someone's app has reported this hour. */
+export const reportsKey = (userId: string, hour: number) => ({
+  pk: userPk(userId),
+  sk: `REPORTS#${String(hour)}`,
+});
+
 /** A phone someone gets push notifications on, by the hash of where they are sent. */
 export const pushKey = (userId: string, phone: string) => ({
   pk: userPk(userId),

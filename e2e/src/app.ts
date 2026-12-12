@@ -4,6 +4,11 @@ import { test as base, expect, type Page, type Route, type WebSocketRoute } from
 /** The code the pretend Cognito emails. */
 export const CODE = '123456';
 
+interface Backend {
+  /** What the app reported about errors it did not expect. A test that takes them out may pass. */
+  errorReports: Variables[];
+}
+
 interface Options {
   /** Whether someone is already signed in when the app opens. */
   signedIn: boolean;
@@ -15,7 +20,7 @@ interface Options {
  * A test whose page talks to a pretend backend: the settings file, Cognito and the API. A request
  * to anywhere else off this computer fails the test, so tests never reach AWS.
  */
-export const test = base.extend<Options & { backend: undefined }>({
+export const test = base.extend<Options & { backend: Backend }>({
   signedIn: [true, { option: true }],
   displayName: ['Alex Smith', { option: true }],
   backend: [
@@ -39,13 +44,18 @@ export const test = base.extend<Options & { backend: undefined }>({
           else strays.push(socket.url());
         },
       );
-      const api = pretendApi(displayName);
+      const errorReports: Variables[] = [];
+      const api = {
+        ...pretendApi(displayName),
+        reportError: (report: Variables) => errorReports.push(report) > 0,
+      };
       await page.route(CONFIG.graphqlUrl, (route) => answerApi(route, api));
       await page.route(`${PHOTO_URL}*`, answerPhotos);
       if (signedIn) await signIn(page);
 
-      await use(undefined);
+      await use({ errorReports });
       expect(strays, 'requests to places the tests do not pretend to be').toEqual([]);
+      expect(errorReports, 'errors the app did not expect').toEqual([]);
     },
     { auto: true },
   ],

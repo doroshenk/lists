@@ -23,9 +23,11 @@ import { DynamoEventSource, SqsDlq, SqsEventSource } from 'aws-cdk-lib/aws-lambd
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import type { IBucket } from 'aws-cdk-lib/aws-s3';
+import type { ITopic } from 'aws-cdk-lib/aws-sns';
 import { Queue } from 'aws-cdk-lib/aws-sqs';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
+import { addApiAlarms } from './api-alarms';
 import { E2E_ROLE_NAME, authDomain } from './auth-stack';
 import type { Stage } from './github-deploy-stack';
 import { PHOTO_PREFIXES } from './photos-stack';
@@ -61,6 +63,7 @@ const FIELDS = [
   ['Mutation', 'setListIcon'],
   ['Mutation', 'setListMuted'],
   ['Mutation', 'deleteAccount'],
+  ['Mutation', 'reportError'],
   ['Mutation', 'deleteList'],
   ['Query', 'items'],
   ['Mutation', 'addItem'],
@@ -94,6 +97,8 @@ export interface ApiStackProps extends StackProps {
   userPoolClient: IUserPoolClient;
   /** Where photos are kept. */
   photos: IBucket;
+  /** Where alarms email John. */
+  alerts: ITopic;
 }
 
 /**
@@ -103,7 +108,7 @@ export interface ApiStackProps extends StackProps {
 export class ApiStack extends Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
-    const { stage, userPool, userPoolClient, photos } = props;
+    const { stage, userPool, userPoolClient, photos, alerts } = props;
     const isProd = stage === 'prod';
 
     // docs/data-model.md explains what is in it.
@@ -128,17 +133,15 @@ export class ApiStack extends Stack {
 
     const pushKeys = new PushKeys(this, 'PushKeys', { isProd });
 
+    const pushFailures = new Queue(this, 'PushFailures', {
+      retentionPeriod: Duration.days(14),
+      enforceSSL: true,
+    });
     // Each message is something to tell people; api/src/push/messages.ts has them.
     const pushQueue = new Queue(this, 'PushQueue', {
       enforceSSL: true,
       visibilityTimeout: Duration.minutes(3),
-      deadLetterQueue: {
-        maxReceiveCount: 3,
-        queue: new Queue(this, 'PushFailures', {
-          retentionPeriod: Duration.days(14),
-          enforceSSL: true,
-        }),
-      },
+      deadLetterQueue: { maxReceiveCount: 3, queue: pushFailures },
     });
     const sender = new NodejsFunction(this, 'PushSender', {
       entry: repoPath('api/src/push/sender-handler.ts'),
@@ -161,7 +164,13 @@ export class ApiStack extends Stack {
     pushKeys.secret.grantRead(sender);
     sender.addEventSource(new SqsEventSource(pushQueue, { batchSize: 1 }));
 
+    // Its own, so alarms can count what it writes.
+    const resolverLogs = new LogGroup(this, 'ResolverLogs', {
+      retention: RetentionDays.TWO_WEEKS,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
     const resolver = new NodejsFunction(this, 'Resolver', {
+      logGroup: resolverLogs,
       entry: repoPath('api/src/graphql/handler.ts'),
       depsLockFilePath: repoPath('pnpm-lock.yaml'),
       runtime: Runtime.NODEJS_22_X,
@@ -394,6 +403,15 @@ export class ApiStack extends Stack {
         }),
       );
     }
+
+    addApiAlarms(this, {
+      stage,
+      alerts,
+      api,
+      resolverLogs,
+      workers: [publisher, cleaner, sender],
+      deadLetters: [failures, pushFailures],
+    });
 
     new CfnOutput(this, 'GraphqlUrl', { value: api.graphqlUrl });
   }

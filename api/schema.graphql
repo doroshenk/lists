@@ -25,6 +25,12 @@ type Mutation {
   stay. If it fails, it can be sent again.
   """
   deleteAccount: Boolean!
+  """
+  Notes an error the app did not expect, for the alarm that counts them: its kind, the screen
+  with ids left out, and where in the app's code. Nothing about who or what it was about. Fails
+  with REPORT_INVALID if it is longer than the app would send.
+  """
+  reportError(name: String!, where: String!, stack: String!): Boolean!
   "Fails with DISPLAY_NAME_REQUIRED or DISPLAY_NAME_TOO_LONG if the name breaks the rules."
   updateDisplayName(displayName: String!): Me!
   """
