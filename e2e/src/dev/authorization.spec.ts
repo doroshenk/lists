@@ -44,6 +44,8 @@ const operations = {
 /** Every operation only admins may use. The test users are never admins. */
 const adminOperations = {
   adminPeople: () => '{ adminPeople { id } }',
+  adminPhotos: () => `{ adminPhotos(userId: "${userId(owner)}") { email } }`,
+  adminLog: () => '{ adminLog { at } }',
 };
 
 /** These have tests of their own. */

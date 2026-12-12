@@ -95,6 +95,14 @@ describe('app shell', () => {
     ).toBeInTheDocument();
   });
 
+  it("hides a person's photos from anyone who is not an admin", async () => {
+    await renderAt('/admin/people/sam/photos');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
+    ).toBeInTheDocument();
+  });
+
   it('puts the theme on the page', async () => {
     await renderAt('/');
 

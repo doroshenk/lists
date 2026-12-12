@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminRefused, type AdminClient, type AdminPerson } from './admin';
 import { AdminScreen } from './AdminScreen';
-import { fakeAdmin } from './fake-admin';
+import { answeringAdmin, fakeAdmin } from './fake-admin';
 
 afterEach(cleanup);
 
@@ -37,21 +37,21 @@ const show = (admin: AdminClient) =>
 
 describe('AdminScreen', () => {
   it('shows an admin how many people there are', async () => {
-    show(fakeAdmin({ people: () => Promise.resolve([person('u1'), person('u2')]) }));
+    show(answeringAdmin({ people: () => Promise.resolve([person('u1'), person('u2')]) }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Admin' })).toBeInTheDocument();
     expect(await screen.findByText('2 people')).toBeInTheDocument();
   });
 
   it('says one person, not one people', async () => {
-    show(fakeAdmin({ people: () => Promise.resolve([person('u1')]) }));
+    show(answeringAdmin({ people: () => Promise.resolve([person('u1')]) }));
 
     expect(await screen.findByText('1 person')).toBeInTheDocument();
   });
 
   it("shows each person's details and how much they use Lists", async () => {
     show(
-      fakeAdmin({
+      answeringAdmin({
         people: () =>
           Promise.resolve([
             person('sam', {
@@ -88,7 +88,7 @@ describe('AdminScreen', () => {
 
   it('shows why anyone is flagged', async () => {
     show(
-      fakeAdmin({
+      answeringAdmin({
         people: () =>
           Promise.resolve([
             person('sam', {
@@ -113,13 +113,49 @@ describe('AdminScreen', () => {
   });
 
   it('says when someone signs in with an email code', async () => {
-    show(fakeAdmin({ people: () => Promise.resolve([person('u1')]) }));
+    show(answeringAdmin({ people: () => Promise.resolve([person('u1')]) }));
 
     expect(await screen.findByText('Signed up Jan 1, 2030 · Email code')).toBeInTheDocument();
   });
 
+  it("leads to each person's photos", async () => {
+    show(
+      answeringAdmin({ people: () => Promise.resolve([person('sam', { displayName: 'Sam' })]) }),
+    );
+
+    const sam = within(await screen.findByRole('listitem', { name: 'Sam' }));
+    expect(sam.getByRole('link', { name: 'View photos' })).toHaveAttribute(
+      'href',
+      '/admin/people/sam/photos',
+    );
+  });
+
+  it('shows the admin log, newest first as the API gives it', async () => {
+    show(
+      answeringAdmin({
+        log: () =>
+          Promise.resolve([
+            { at: Date.UTC(2030, 0, 9, 12), action: 'Viewed photos', email: 'sam@example.com' },
+            { at: Date.UTC(2030, 0, 2, 12), action: 'Blocked', email: 'alex@example.com' },
+          ]),
+      }),
+    );
+
+    const log = within(await screen.findByRole('list', { name: 'Admin log' }));
+    expect(log.getAllByRole('listitem').map((entry) => entry.textContent)).toEqual([
+      'Jan 9, 2030 · Viewed photos · sam@example.com',
+      'Jan 2, 2030 · Blocked · alex@example.com',
+    ]);
+  });
+
+  it('says when the admin log is empty', async () => {
+    show(answeringAdmin());
+
+    expect(await screen.findByText('Nothing yet.')).toBeInTheDocument();
+  });
+
   it('looks like any unknown page to anyone else', async () => {
-    show(fakeAdmin({ people: () => Promise.reject(new AdminRefused()) }));
+    show(answeringAdmin());
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
@@ -132,7 +168,7 @@ describe('AdminScreen', () => {
       .fn<AdminClient['people']>()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce([]);
-    show(fakeAdmin({ people }));
+    show(answeringAdmin({ people }));
 
     expect(await screen.findByText('Could not load. Check your connection.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));

@@ -17,16 +17,20 @@ const handler = makeHandler(new FakeDb(), {
   },
 });
 
-const ask = (fieldName: string, groups?: string[] | null) =>
+const ask = (fieldName: string, groups?: string[] | null, args: object = {}) =>
   handler({
     info: { parentTypeName: 'Query', fieldName },
-    arguments: {},
+    arguments: args,
     identity: { sub: 'u1', username: 'name-u1', groups },
   });
 
 describe('admin operations', () => {
   it('answer someone in the admins group', async () => {
     expect(await ask('adminPeople', ['admins'])).toEqual([]);
+    expect(await ask('adminLog', ['admins'])).toEqual([]);
+    await expect(ask('adminPhotos', ['admins'], { userId: 'nobody' })).rejects.toThrow(
+      'PERSON_NOT_FOUND',
+    );
   });
 
   it.each([
@@ -34,7 +38,8 @@ describe('admin operations', () => {
     ['a null group list', null],
     ['other groups', ['admins-not', 'Admins']],
   ])('refuse someone with %s', async (_, groups) => {
-    await expect(ask('adminPeople', groups)).rejects.toThrow('NOT_ALLOWED');
+    for (const field of ['adminPeople', 'adminLog', 'adminPhotos'])
+      await expect(ask(field, groups, { userId: 'u1' }), field).rejects.toThrow('NOT_ALLOWED');
   });
 
   it('are exactly the fields the schema keeps for admins, so AppSync checks them too', () => {

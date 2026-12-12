@@ -40,6 +40,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       ['/settings', 'Settings'],
       ['/install', 'Add Lists to your Home Screen'],
       ['/admin', 'Admin'],
+      ['/admin/people/user-2/photos', 'Photos'],
       ['/no-such-page', 'Page not found'],
     ] as const)
       test(heading, async ({ page }) => {
