@@ -22,7 +22,7 @@ import {
 import { Alarm, ComparisonOperator, Metric, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import { SnsAction } from 'aws-cdk-lib/aws-cloudwatch-actions';
 import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
-import { PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
+import { Policy, PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { FilterPattern, LogGroup, MetricFilter, RetentionDays } from 'aws-cdk-lib/aws-logs';
@@ -70,8 +70,8 @@ export class AuthStack extends Stack {
     const { stage, alerts } = props;
     const isProd = stage === 'prod';
 
-    // The pool's own ARN would make the pool and its triggers depend on each other, so these name
-    // every pool in the account and region; this account holds only this app's pools.
+    // What each trigger may do to the pool, granted once the pool exists (below).
+    const grants: { id: string; fn: NodejsFunction; actions: string[] }[] = [];
     const trigger = (id: string, entry: string, actions: string[], logGroup?: LogGroup) => {
       const fn = new NodejsFunction(this, id, {
         logGroup,
@@ -83,13 +83,7 @@ export class AuthStack extends Stack {
         timeout: Duration.seconds(10),
         bundling: { minify: true, sourceMap: true },
       });
-      if (actions.length > 0)
-        fn.addToRolePolicy(
-          new PolicyStatement({
-            actions: actions.map((a) => `cognito-idp:${a}`),
-            resources: [`arn:aws:cognito-idp:${this.region}:${this.account}:userpool/*`],
-          }),
-        );
+      if (actions.length > 0) grants.push({ id, fn, actions });
       return fn;
     };
     const preSignUp = trigger('PreSignUp', 'pre-signup', [
@@ -171,6 +165,19 @@ export class AuthStack extends Stack {
       deletionProtection: isProd,
       removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
+
+    // A policy of its own, not the function's: the function's would make the pool and its triggers
+    // depend on each other, as the pool names the triggers and the policy names the pool.
+    for (const { id, fn, actions } of grants)
+      if (fn.role)
+        new Policy(this, `${id}PoolAccess`, {
+          statements: [
+            new PolicyStatement({
+              actions: actions.map((a) => `cognito-idp:${a}`),
+              resources: [pool.userPoolArn],
+            }),
+          ],
+        }).attachToRole(fn.role);
 
     this.userPool = pool;
 

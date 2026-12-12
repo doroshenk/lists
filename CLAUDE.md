@@ -44,7 +44,7 @@ TypeScript settings are shared in `tsconfig.base.json`; Vitest and ESLint are co
 
 ## Plan
 
-`docs/plan.md` is the spec: business rules, permissions, limits, conflict rules, architecture, security, testing and the 10-phase build plan. Read the relevant sections before building a feature. `docs/data-model.md` is the DynamoDB table design. The mockups show how screens look; where they disagree with the plan (for example, the plan has emoji list icons and the mockups have line icons), ask which is right.
+`docs/plan.md` is the spec: business rules, permissions, limits, conflict rules, architecture, security, testing and the 10-phase build plan. Read the relevant sections before building a feature. `docs/data-model.md` is the DynamoDB table design. `docs/security-review.md` is the review before the prod launch: what was checked, and what was fixed. The mockups show how screens look; where they disagree with the plan (for example, the plan has emoji list icons and the mockups have line icons), ask which is right.
 
 ### Stack
 
