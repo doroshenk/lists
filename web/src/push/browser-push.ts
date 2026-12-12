@@ -44,6 +44,11 @@ export const browserPush = (api: PushApi): PushClient => ({
     await subscription.unsubscribe();
     await api.remove(subscription.endpoint).catch(() => undefined);
   },
+
+  async forget() {
+    const subscription = await currentSubscription();
+    if (subscription) await api.remove(subscription.endpoint);
+  },
 });
 
 export const amplifyPush = browserPush(amplifyPushApi);
