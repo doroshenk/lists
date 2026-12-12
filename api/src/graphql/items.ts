@@ -18,7 +18,7 @@ import { UserError } from './errors';
 import { itemKey, listKey } from './keys';
 import { displayNames } from './profile';
 
-const MAX_ACTIVE = 500;
+export const MAX_ACTIVE = 500;
 const CHECKED_KEPT_SECONDS = 48 * 60 * 60;
 const DELETED_KEPT_SECONDS = 30 * 24 * 60 * 60;
 const MAX_TRIES = 6;

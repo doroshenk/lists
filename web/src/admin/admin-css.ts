@@ -27,6 +27,21 @@ export const adminCss = `
   font-size: var(--font-size-footnote);
   overflow-wrap: anywhere;
 }
+.admin .flags {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.admin .flags li {
+  padding: 4px 10px;
+  border-left: 3px solid var(--color-danger);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface-muted);
+  font-size: var(--font-size-footnote);
+}
 .admin .person .email {
   color: var(--color-text);
 }

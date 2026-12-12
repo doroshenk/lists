@@ -8,7 +8,7 @@ import { changeItem, forApp, only, readItems, stampFor, type Item } from './item
 import { uploadsKey } from './keys';
 import { photoName, uploadName, type Photos, type UploadForm } from './photos';
 
-const UPLOADS_PER_HOUR = 30;
+export const UPLOADS_PER_HOUR = 30;
 const HOUR_SECONDS = 60 * 60;
 
 /** How to upload a photo, and the id to put it on an item with. */

@@ -243,6 +243,14 @@ async function refuseIfDeleted(db: Db, userId: string): Promise<void> {
   if (Item) throw new UserError('ACCOUNT_DELETED');
 }
 
+/** The refusals for reaching a per-person limit (docs/plan.md, "Per-user limits"). */
+const LIMITS = new Set([
+  'TOO_MANY_LISTS',
+  'TOO_MANY_ITEMS',
+  'TOO_MANY_MEMBERS',
+  'TOO_MANY_UPLOADS',
+]);
+
 /** Does something that is not worth failing a request over. */
 async function quietly(work: () => Promise<void>): Promise<void> {
   try {
@@ -269,7 +277,14 @@ export const makeHandler = (db: Db, backend: Backend) => {
       if (field !== 'Mutation.deleteAccount') await noteActive(db, identity.sub);
       return answer;
     } catch (error) {
-      if (error instanceof UserError) throw error;
+      if (error instanceof UserError) {
+        // For the alarm when anyone reaches a limit, and to see who in the log.
+        if (LIMITS.has(error.message))
+          console.log(
+            `LIMIT_REACHED ${JSON.stringify({ limit: error.message, user: identity?.sub })}`,
+          );
+        throw error;
+      }
       // The app sees the message of whatever is thrown, so keep the details in the log.
       console.error(`${field} failed`, error);
       throw new UserError('SOMETHING_WENT_WRONG');

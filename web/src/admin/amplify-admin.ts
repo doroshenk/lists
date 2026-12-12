@@ -21,6 +21,7 @@ export const amplifyAdmin: AdminClient = {
             photosThisHour
             codesThisHour
             errorReportsToday
+            flags
           }
         }
       `),

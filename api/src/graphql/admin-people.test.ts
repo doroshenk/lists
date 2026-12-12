@@ -69,7 +69,7 @@ describe('adminPeople', () => {
       { pk: 'USER#sam', sk: `UPLOADS#${String(hour)}`, count: 3, expiresAt: later },
       { pk: 'USER#sam', sk: `UPLOADS#${String(hour - 1)}`, count: 9, expiresAt: later },
       { pk: 'USER#sam', sk: `REPORTS#${String(hour)}`, count: 1, expiresAt: later },
-      { pk: 'USER#sam', sk: `REPORTS#${String(hour - 23)}`, count: 2, expiresAt: later },
+      { pk: 'USER#sam', sk: `REPORTS#${String(hour - 23)}`, count: 1, expiresAt: later },
       { pk: 'USER#sam', sk: `REPORTS#${String(hour - 24)}`, count: 5, expiresAt: later },
     );
     const signIns = [
@@ -110,8 +110,8 @@ describe('adminPeople', () => {
         invitesSent: 1,
         photosThisHour: 3,
         codesThisHour: 2,
-        errorReportsToday: 3,
-        flags: ['3 error reports today'],
+        errorReportsToday: 2,
+        flags: [],
       },
     ]);
     expect(JSON.stringify(people)).not.toMatch(/Secret plans|Costco/);

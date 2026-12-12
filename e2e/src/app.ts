@@ -299,6 +299,7 @@ function pretendApi(displayName: string | null): PretendApi {
         photosThisHour: 0,
         codesThisHour: 1,
         errorReportsToday: 0,
+        flags: ['Near the photo limit (24 of 30 this hour)'],
       },
     ],
     startPhotoUpload: () => ({ id: crypto.randomUUID(), url: PHOTO_URL, fields: [] }),

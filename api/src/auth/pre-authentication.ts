@@ -56,7 +56,13 @@ export const makePreAuthentication =
         }),
       );
     } catch (error) {
-      if (isConditionFailure(error)) throw new Error('TOO_MANY_CODES', { cause: error });
+      if (isConditionFailure(error)) {
+        // For the alarm when anyone reaches a limit.
+        console.log(
+          `LIMIT_REACHED ${JSON.stringify({ limit: 'TOO_MANY_CODES', user: event.userName })}`,
+        );
+        throw new Error('TOO_MANY_CODES', { cause: error });
+      }
       console.error('Could not count a sign-in', error);
     }
     return event;

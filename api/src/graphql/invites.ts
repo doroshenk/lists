@@ -15,7 +15,7 @@ import {
 } from './lists';
 import { displayNames } from './profile';
 
-const MAX_MEMBERS = 20;
+export const MAX_MEMBERS = 20;
 const LASTS_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** What members are told about an invite nobody has answered yet. */

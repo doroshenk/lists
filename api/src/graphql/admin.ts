@@ -1,5 +1,10 @@
+import { MAX_SIGN_INS_AN_HOUR } from '../auth/pre-authentication';
 import { scanAll, type Db, type Row } from './db';
 import { UserError } from './errors';
+import { MAX_MEMBERS } from './invites';
+import { UPLOADS_PER_HOUR } from './item-photo';
+import { MAX_ACTIVE } from './items';
+import { MAX_LISTS } from './lists';
 
 /** The Cognito group whose members may use the admin panel. Nothing in the app adds anyone to it. */
 export const ADMINS = 'admins';
@@ -56,7 +61,13 @@ export interface AdminPerson {
   codesThisHour: number;
   /** Errors the app reported for them in the last 24 hours. */
   errorReportsToday: number;
+  /** Why they might need a look, in words. Empty if nothing stands out. */
+  flags: string[];
 }
+
+/** docs/plan.md, "Admin panel": flagged at 80% of a limit. */
+const NEAR = 0.8;
+const REPORTS_FLAGGED = 3;
 
 const HOUR = 3_600_000;
 
@@ -89,6 +100,9 @@ export async function adminPeople(
   const live = (row: Row) => typeof row.expiresAt !== 'number' || row.expiresAt * 1000 > now;
 
   const names = new Map<string, string>();
+  const listCounts = new Map<string, number>();
+  const mostItems = new Most();
+  const mostMembers = new Most();
   const active = new Map<string, number>();
   const owned = new Tally();
   const joined = new Tally();
@@ -100,15 +114,19 @@ export async function adminPeople(
     const pk = String(row.pk);
     const sk = String(row.sk);
     const user = pk.startsWith('USER#') ? pk.slice('USER#'.length) : undefined;
-    if (sk === 'META') owned.add(row.ownerId);
-    else if (sk.startsWith('MEMBER#') && row.role !== 'owner')
+    if (sk === 'META') {
+      owned.add(row.ownerId);
+      mostItems.see(row.ownerId, Number(row.activeCount ?? 0));
+      mostMembers.see(row.ownerId, Number(row.memberCount ?? 0));
+    } else if (sk.startsWith('MEMBER#') && row.role !== 'owner')
       joined.add(sk.slice('MEMBER#'.length));
     else if (sk.startsWith('ITEM#') && isActive(row))
       items.add((row.created as { by?: unknown } | undefined)?.by);
     else if (sk === 'INVITE') invites.add(row.sentBy);
-    else if (user && sk === 'PROFILE' && typeof row.displayName === 'string')
-      names.set(user, row.displayName);
-    else if (user && sk === 'ACTIVE' && typeof row.at === 'number') active.set(user, row.at);
+    else if (user && sk === 'PROFILE') {
+      if (typeof row.displayName === 'string') names.set(user, row.displayName);
+      listCounts.set(user, Number(row.listCount ?? 0));
+    } else if (user && sk === 'ACTIVE' && typeof row.at === 'number') active.set(user, row.at);
     else if (user && sk === `UPLOADS#${String(hour)}`) photos.add(user, Number(row.count));
     else if (user && sk.startsWith('REPORTS#') && hourOf(sk) > hour - 24)
       reports.add(user, Number(row.count));
@@ -123,22 +141,72 @@ export async function adminPeople(
   }
 
   return accounts
-    .map((account): AdminPerson => ({
-      id: account.id,
-      email: account.email,
-      displayName: names.get(account.id) ?? null,
-      signedUpAt: account.createdAt,
-      signIn: !account.google ? 'code' : usedCodes.has(account.username) ? 'both' : 'google',
-      lastActiveAt: active.get(account.id) ?? null,
-      listsOwned: owned.of(account.id),
-      listsJoined: joined.of(account.id),
-      activeItems: items.of(account.id),
-      invitesSent: invites.of(account.id),
-      photosThisHour: photos.of(account.id),
-      codesThisHour: codes.of(account.username),
-      errorReportsToday: reports.of(account.id),
-    }))
-    .sort((a, b) => b.signedUpAt - a.signedUpAt);
+    .map((account): AdminPerson => {
+      const person = {
+        id: account.id,
+        email: account.email,
+        displayName: names.get(account.id) ?? null,
+        signedUpAt: account.createdAt,
+        signIn: !account.google ? 'code' : usedCodes.has(account.username) ? 'both' : 'google',
+        lastActiveAt: active.get(account.id) ?? null,
+        listsOwned: owned.of(account.id),
+        listsJoined: joined.of(account.id),
+        activeItems: items.of(account.id),
+        invitesSent: invites.of(account.id),
+        photosThisHour: photos.of(account.id),
+        codesThisHour: codes.of(account.username),
+        errorReportsToday: reports.of(account.id),
+      } as const;
+      const flags = flagsFor(person, {
+        lists: listCounts.get(account.id) ?? 0,
+        items: mostItems.of(account.id),
+        members: mostMembers.of(account.id),
+      });
+      return { ...person, flags };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.flags.length > 0) - Number(a.flags.length > 0) || b.signedUpAt - a.signedUpAt,
+    );
+}
+
+/** The most of something on any one of a person's lists. */
+class Most {
+  private readonly most = new Map<string, number>();
+  see(who: unknown, n: number): void {
+    if (typeof who === 'string') this.most.set(who, Math.max(n, this.most.get(who) ?? 0));
+  }
+  of(who: string): number {
+    return this.most.get(who) ?? 0;
+  }
+}
+
+function flagsFor(
+  person: Omit<AdminPerson, 'flags'>,
+  most: { lists: number; items: number; members: number },
+): string[] {
+  const near = (n: number, limit: number) => n >= Math.ceil(limit * NEAR);
+  const flags: string[] = [];
+  if (near(most.lists, MAX_LISTS))
+    flags.push(`Near the list limit (${String(most.lists)} of ${String(MAX_LISTS)})`);
+  if (near(most.items, MAX_ACTIVE))
+    flags.push(
+      `A list of theirs is near the item limit (${String(most.items)} of ${String(MAX_ACTIVE)})`,
+    );
+  if (near(most.members, MAX_MEMBERS))
+    flags.push(
+      `A list of theirs is near the member limit (${String(most.members)} of ${String(MAX_MEMBERS)})`,
+    );
+  if (near(person.photosThisHour, UPLOADS_PER_HOUR))
+    flags.push(
+      `Near the photo limit (${String(person.photosThisHour)} of ${String(UPLOADS_PER_HOUR)} this hour)`,
+    );
+  // Asking for a few codes is ordinary, so only reaching the limit counts.
+  if (person.codesThisHour >= MAX_SIGN_INS_AN_HOUR)
+    flags.push(`At the sign-in code limit (${String(person.codesThisHour)} this hour)`);
+  if (person.errorReportsToday >= REPORTS_FLAGGED)
+    flags.push(`${String(person.errorReportsToday)} error reports today`);
+  return flags;
 }
 
 /** Not deleted, and not checked off. */

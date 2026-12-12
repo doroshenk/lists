@@ -31,6 +31,7 @@ import type { Construct } from 'constructs';
 import { EMAIL_DOMAINS, senderAddress } from './email-stack';
 import { gitHubProviderArn, gitHubWorkflow, type Stage } from './github-deploy-stack';
 import { APP_DOMAINS } from './domains';
+import { LIMIT_REACHED_METRIC } from './api-alarms';
 
 /** Google's redirect URIs name these domains, so they must not change. */
 export const AUTH_DOMAIN_PREFIXES: Record<Stage, string> = {
@@ -121,6 +122,14 @@ export class AuthStack extends Stack {
       filterPattern: FilterPattern.literal('"Could not count a sign-in"'),
       metricNamespace: namespace,
       metricName: 'SignInsNotCounted',
+      metricValue: '1',
+    });
+    // Counts towards the API's alarm for anyone reaching a limit (infra/src/api-alarms.ts).
+    new MetricFilter(this, 'LimitReachedFilter', {
+      logGroup: preAuthenticationLogs,
+      filterPattern: FilterPattern.literal('"LIMIT_REACHED"'),
+      metricNamespace: namespace,
+      metricName: LIMIT_REACHED_METRIC,
       metricValue: '1',
     });
     new Alarm(this, 'Alarm-sign-ins-not-counted', {
