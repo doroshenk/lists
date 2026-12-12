@@ -307,7 +307,10 @@ describe('delete account', () => {
     await ask();
     await confirm();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+    // The words for this, not the ones for signing out.
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^No connection\. Try again when you have a signal\.$/,
+    );
     expect(signOut).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Delete account' })).toBeEnabled();
   });
