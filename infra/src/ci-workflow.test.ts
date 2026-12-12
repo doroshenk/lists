@@ -13,9 +13,9 @@ interface Workflow {
   jobs: Record<string, { name?: string; steps: Step[]; 'continue-on-error'?: boolean }>;
 }
 
-const workflow = (): Workflow =>
+const workflow = (file = 'ci.yml'): Workflow =>
   parse(
-    readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'),
+    readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8'),
   ) as Workflow;
 
 const steps = (): Step[] => workflow().jobs.checks?.steps ?? [];
@@ -45,8 +45,14 @@ describe('CI workflow', () => {
     expect(steps().map((step) => step.run)).toContain(command);
   });
 
-  it('downloads the browsers, trying three times, and fails if none works', () => {
-    const { run } = steps().find((step) => step.run?.includes('playwright install')) ?? {};
+  // The nightly run against dev downloads them the same way (nightly.yml).
+  it.each([
+    ['ci.yml', 'checks'],
+    ['nightly.yml', 'dev'],
+  ])('%s downloads the browsers, trying three times, and fails if none works', (file, job) => {
+    const { run } =
+      workflow(file).jobs[job]?.steps.find((step) => step.run?.includes('playwright install')) ??
+      {};
 
     expect(run).toContain('for try in 1 2 3; do');
     expect(run).toContain('pnpm exec playwright install --with-deps chromium webkit && exit');
