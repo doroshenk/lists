@@ -217,6 +217,11 @@ const resolvers = new Map<string, Resolver>([
 /**
  * Deleting an account does not end its sign-in, which lasts an hour, so changes from it are
  * refused here. Otherwise they could make rows for someone who no longer exists.
+ *
+ * This is checked before the change, not with it, so a change already past here when the account
+ * is deleted can still land. Deleting it looks again for lists they are on before it finishes,
+ * which catches most of those; one that lands later leaves a row behind. That needs the same
+ * person to change something within a moment of deleting their own account, so it is accepted.
  */
 async function refuseIfDeleted(db: Db, userId: string): Promise<void> {
   const { Item } = await db.client.send(

@@ -1,4 +1,4 @@
-import { PutCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { roleIn } from './access';
 import { deleteAll, failedConditions, keyOf, queryAll, type Db } from './db';
 import { UserError } from './errors';
@@ -10,6 +10,9 @@ import { forgetOwner } from './push';
 const ATTEMPTS = 3;
 /** Longer than a sign-in lasts (infra/src/auth-stack.ts), which deleting the account does not end. */
 const REMEMBER_SECONDS = 24 * 60 * 60;
+/** How many times to look for their lists, as the index can be a moment behind. */
+const LOOKS = 5;
+const LOOK_AGAIN_MS = 1_000;
 
 /**
  * Deletes someone's account, and everything about them but the items they added to lists that
@@ -20,6 +23,7 @@ export async function deleteAccount(
   userId: string,
   deleteUser: () => Promise<void>,
   now = Date.now(),
+  wait: () => Promise<void> = () => pause(LOOK_AGAIN_MS),
 ): Promise<boolean> {
   // First, so that nothing new of theirs is made meanwhile: the handler refuses them.
   const deleted = deletedKey(userId);
@@ -29,7 +33,14 @@ export async function deleteAccount(
       Item: { ...deleted, expiresAt: Math.floor(now / 1000) + REMEMBER_SECONDS },
     }),
   );
-  for (const listId of await listIdsOf(db, userId)) await leave(db, userId, listId);
+  // The index finds their lists, but can be a moment behind, so a list they have just joined may
+  // be missing. The count of their lists, read from the table, is not behind.
+  for (let look = 1; ; look += 1) {
+    for (const listId of await listIdsOf(db, userId)) await leave(db, userId, listId);
+    if ((await listCountOf(db, userId)) <= 0) break;
+    if (look === LOOKS) throw new Error('They are on lists the index has not shown yet');
+    await wait();
+  }
   const rows = await queryAll(db, {
     KeyConditionExpression: 'pk = :user',
     ExpressionAttributeValues: { ':user': profileKey(userId).pk },
@@ -43,6 +54,18 @@ export async function deleteAccount(
   await deleteUser();
   return true;
 }
+
+async function listCountOf(db: Db, userId: string): Promise<number> {
+  const { Item } = await db.client.send(
+    new GetCommand({ TableName: db.tableName, Key: profileKey(userId), ConsistentRead: true }),
+  );
+  return Number(Item?.listCount ?? 0);
+}
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 /** Takes them off a list for good, whoever's it is. */
 async function leave(db: Db, userId: string, listId: string): Promise<void> {

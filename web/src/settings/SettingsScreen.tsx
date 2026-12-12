@@ -96,6 +96,8 @@ function Leaving() {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // If signing out fails after that, they should know it is gone, and only signing out is left.
+  const [deleted, setDeleted] = useState(false);
 
   const leave = async () => {
     // Whoever signs in here next should not get this person's. The API can be
@@ -125,6 +127,7 @@ function Leaving() {
     <div className="actions">
       {problem && (
         <p role="alert" className="note problem">
+          {deleted && 'Your account is deleted. '}
           {problem}
         </p>
       )}
@@ -154,6 +157,7 @@ function Leaving() {
             setAsking(false);
             void run(async () => {
               await deleteAccount();
+              setDeleted(true);
               await leave();
             });
           }}
