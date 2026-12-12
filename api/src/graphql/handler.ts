@@ -86,10 +86,7 @@ const resolvers = new Map<string, Resolver>([
       return deleteAccount(db, userId, () => deleteUser(username));
     },
   ],
-  [
-    'Mutation.reportError',
-    (_db, _userId, args) => Promise.resolve(reportError(args as ErrorReport)),
-  ],
+  ['Mutation.reportError', (db, userId, args) => reportError(db, userId, args as ErrorReport)],
   ['Query.lists', (db, userId) => listMine(db, userId)],
   ['Mutation.createList', (db, userId, args) => createList(db, userId, args as NewList)],
   [

@@ -14,6 +14,7 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Phone for push | `USER#<user>` | `PUSH#<phone>` | `PUSH#<phone>` | `USER#<user>` | `endpoint`, `p256dh`, `auth`, `savedAt` | |
 | Who is signed in on a phone | `PHONE#<phone>` | `OWNER` | | | `userId` | |
 | Account deleted | `USER#<user>` | `DELETED` | | | | after a day |
+| Errors the app reported this hour | `USER#<user>` | `REPORTS#<hour>` | | | `count` | after the hour |
 | Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
 | List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |

@@ -30,7 +30,7 @@ describe('reportError', () => {
     { name: 'NotAnError', stack: '' },
     { name: 'AbortError', where: '/' },
     { where: '/lists/:id/items/:id' },
-    { stack: '<anonymous>@/assets/a-1.js:1:2\n@/assets/b.js:30:4\nf.g$@/sw.js:5:6' },
+    { stack: '<anonymous>@/assets/a-1.js:1:2\n@/assets/b.js:30:4\nf.g$@/sw.js:5:6\n@/:7:8' },
   ])('takes what the app sends (%#)', async (sent) => {
     await send(sent);
 

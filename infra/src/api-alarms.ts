@@ -86,7 +86,8 @@ export const addApiAlarms = (stack: Stack, props: ApiAlarmsProps): void => {
   alarm(
     'resolver-failures',
     'The resolver kept failing to answer. Its log says what failed.',
-    counted('ResolverFailures', '"ERROR" -"Invoke Error"', FIVE_MINUTES),
+    // The app's reports (CLIENT_ERROR) are not the resolver's failures, whatever is in them.
+    counted('ResolverFailures', '"ERROR" -"Invoke Error" -"CLIENT_ERROR"', FIVE_MINUTES),
     3,
   );
   alarm(
