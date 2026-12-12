@@ -28,6 +28,7 @@ export function PushGate({ push, children }: { push: PushClient; children: React
       await push.turnOff();
       setStatus('off');
     },
+    forget: () => push.forget(),
   };
   return <PushContext value={inApp}>{children}</PushContext>;
 }

@@ -39,7 +39,11 @@ const leave = (who: string) => {
   const { pk, sk } = memberKey(LIST, who);
   db.rows.delete(`${pk} ${sk}`);
 };
-const send = (message: object) => makeSender(db, post)(JSON.stringify(message));
+const ready = vi.fn<() => Promise<void>>();
+beforeEach(() => {
+  ready.mockReset().mockResolvedValue();
+});
+const send = (message: object) => makeSender(db, post, ready)(JSON.stringify(message));
 const joined = (userId: string) => send({ kind: 'joined', listId: LIST, userId });
 const added = (at: number) => send({ kind: 'added', listId: LIST, at });
 /** What was sent to which phone. */
@@ -142,6 +146,15 @@ describe('when items are added to a list', () => {
       expect(pushed()).toHaveLength(2);
     },
   );
+
+  it('can be told again if it cannot get ready to send', async () => {
+    const at = await add('ann');
+    ready.mockRejectedValueOnce(new Error('No keys'));
+    await expect(added(at)).rejects.toThrow('No keys');
+    await added(at);
+
+    expect(pushed()).toHaveLength(2);
+  });
 
   it('does not tell people twice', async () => {
     const at = await add('ann');

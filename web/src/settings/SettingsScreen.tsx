@@ -96,17 +96,18 @@ function Leaving() {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // If signing out fails after that, they should know it is gone, and only signing out is left.
+  const [deleted, setDeleted] = useState(false);
 
   const leave = async () => {
-    const hadPush = push.status === 'on';
-    // Whoever signs in here next should not get this person's.
-    if (hadPush) await push.turnOff().catch(() => undefined);
-    try {
-      await signOut();
-    } catch (error) {
-      if (hadPush) push.turnOn().catch(() => undefined);
-      throw error;
-    }
+    // Whoever signs in here next should not get this person's. The API can be
+    // told only while they are signed in; if it cannot be, it finds out when it
+    // next sends one.
+    await push.forget().catch(() => undefined);
+    await signOut();
+    // Only now, as a failed sign-out leaves the same person here, and turning
+    // them back on would need a connection. Unsubscribing needs none.
+    await push.turnOff().catch(() => undefined);
     // Whoever signs in next starts at their lists.
     await navigate('/', { replace: true });
   };
@@ -126,6 +127,7 @@ function Leaving() {
     <div className="actions">
       {problem && (
         <p role="alert" className="note problem">
+          {deleted && 'Your account is deleted. '}
           {problem}
         </p>
       )}
@@ -155,6 +157,7 @@ function Leaving() {
             setAsking(false);
             void run(async () => {
               await deleteAccount();
+              setDeleted(true);
               await leave();
             });
           }}
