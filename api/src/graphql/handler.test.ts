@@ -142,6 +142,9 @@ describe('GraphQL handler', () => {
       ).rejects.toThrow('ACCOUNT_BLOCKED');
     // Someone else is not affected.
     expect(await handler(request('Query', 'lists'))).toEqual([]);
+    // They may still delete their own account.
+    expect(await handler(request('Mutation', 'deleteAccount', {}, 'u2'))).toBe(true);
+    expect(db.get({ pk: 'USER#u2', sk: 'BLOCKED' })).toBeUndefined();
   });
 
   it('lets someone send a deletion again that stopped half way', async () => {
