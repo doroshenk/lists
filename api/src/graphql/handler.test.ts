@@ -1,3 +1,4 @@
+import { BatchGetCommand } from '@aws-sdk/lib-dynamodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from './db';
 import { FakeDb } from './fake-db';
@@ -145,6 +146,22 @@ describe('GraphQL handler', () => {
     // They may still delete their own account.
     expect(await handler(request('Mutation', 'deleteAccount', {}, 'u2'))).toBe(true);
     expect(db.get({ pk: 'USER#u2', sk: 'BLOCKED' })).toBeUndefined();
+  });
+
+  it('still refuses someone blocked when DynamoDB is too busy to read every row at once', async () => {
+    const db = new FakeDb();
+    db.put({ pk: 'USER#u2', sk: 'BLOCKED', at: 0 });
+    const send = db.client.send.bind(db.client);
+    // A batch read may hand keys back unread, without an error, when it is throttled.
+    vi.spyOn(db.client, 'send').mockImplementation((command) =>
+      command instanceof BatchGetCommand
+        ? Promise.resolve({ Responses: {}, UnprocessedKeys: command.input.RequestItems })
+        : send(command),
+    );
+
+    await expect(makeHandler(db)(request('Query', 'lists', {}, 'u2'))).rejects.toThrow(
+      'ACCOUNT_BLOCKED',
+    );
   });
 
   it('lets someone send a deletion again that stopped half way', async () => {
