@@ -42,4 +42,8 @@ and lasts 7 days, so ask for a new one if it has stopped working.
   hear when someone adds to it.
 - **Leaving a list:** the list's three dots, then **Leave list**. You'll need a new invite to
   come back.
+- **Privacy:** other people on your lists never see your email address. John can see everyone's
+  email address and how much they use Lists, such as how many lists and items they have, but not
+  what's on their lists. If something looks wrong, he can also look at the photos someone has
+  added.
 - **Something wrong?** Tell John.
