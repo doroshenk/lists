@@ -298,11 +298,9 @@ export const makeHandler = (db: Db, backend: Backend) => {
       const resolve = resolvers.get(field);
       if (!resolve) throw new Error('No resolver for this field');
       if (ADMIN_FIELDS.has(field)) requireAdmin(identity.groups);
-      await refuseIfBarred(
-        db,
-        identity.sub,
-        info.parentTypeName === 'Mutation' && field !== 'Mutation.deleteAccount',
-      );
+      // Someone blocked may still delete their own account, and deleting it again is allowed.
+      if (field !== 'Mutation.deleteAccount')
+        await refuseIfBarred(db, identity.sub, info.parentTypeName === 'Mutation');
       const answer = await resolve(db, identity.sub, args, backend, identity.username);
       // For the admin panel. Not after deleting an account, which would leave a row behind.
       if (field !== 'Mutation.deleteAccount') await noteActive(db, identity.sub);
