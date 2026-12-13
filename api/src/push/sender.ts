@@ -93,7 +93,7 @@ function addedText(
 /** Every phone someone has asked for push notifications on, or none if an admin blocked them. */
 async function phonesOf(db: Db, userId: string): Promise<Row[]> {
   const { Item: blocked } = await db.client.send(
-    new GetCommand({ TableName: db.tableName, Key: blockedKey(userId) }),
+    new GetCommand({ TableName: db.tableName, Key: blockedKey(userId), ConsistentRead: true }),
   );
   if (blocked) return [];
   return queryAll(db, {
