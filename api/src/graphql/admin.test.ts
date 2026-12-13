@@ -54,7 +54,7 @@ describe('admin operations', () => {
     const schema = readFileSync(new URL('../../schema.graphql', import.meta.url), 'utf8');
     const marked = [
       ...schema.matchAll(
-        /^ {2}(\w+)(?:\([^)]*\))?:[^\n]*@aws_cognito_user_pools\(cognito_groups: \["admins"\]\)/gm,
+        /^ {2}(\w+)(?:\([^)]*\))?:[^\n]*(?:\n\s+)?@aws_cognito_user_pools\(cognito_groups: \["admins"\]\)/gm,
       ),
     ].map(([, name]) => name);
     const named = [...schema.matchAll(/^ {2}(admin\w*)/gm)].map(([, name]) => name);

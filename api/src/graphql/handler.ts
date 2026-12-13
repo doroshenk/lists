@@ -2,20 +2,20 @@ import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SQSClient } from '@aws-sdk/client-sqs';
-import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { BatchGetCommand, DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { noteAdd } from '../push/adds';
 import { QUIET_SECONDS, type PushMessage } from '../push/messages';
 import { makeTell } from '../push/tell';
 import { allow } from './access';
 import { makeNoteActive } from './activity';
 import { ADMIN_FIELDS, adminPeople, adminPhotos, requireAdmin, type Directory } from './admin';
+import { adminBlock, adminDelete, adminUnblock, removeAccount } from './admin-actions';
 import { adminLog } from './admin-log';
-import { deleteAccount } from './account';
 import { type ErrorReport, reportError } from './client-errors';
 import { makeDeleteUser, makeDirectory } from './cognito';
 import type { Db } from './db';
 import { UserError } from './errors';
-import { deletedKey } from './keys';
+import { blockedKey, deletedKey } from './keys';
 import {
   acceptInvite,
   createInvite,
@@ -81,7 +81,7 @@ const resolvers = new Map<string, Resolver>([
   ['Query.me', (db, userId) => getMe(db, userId)],
   [
     'Query.adminPeople',
-    (db, _userId, _args, { directory }) => adminPeople(db, directory, Date.now()),
+    (db, userId, _args, { directory }) => adminPeople(db, directory, Date.now(), userId),
   ],
   [
     'Query.adminPhotos',
@@ -89,6 +89,23 @@ const resolvers = new Map<string, Resolver>([
       adminPhotos(db, photos, directory, (args as { userId: string }).userId, Date.now()),
   ],
   ['Query.adminLog', (db) => adminLog(db, Date.now())],
+  [
+    'Mutation.adminBlock',
+    (db, adminId, args, { directory }) =>
+      adminBlock(db, directory, adminId, (args as { userId: string }).userId, Date.now()),
+  ],
+  [
+    'Mutation.adminUnblock',
+    (db, adminId, args, { directory }) =>
+      adminUnblock(db, directory, adminId, (args as { userId: string }).userId, Date.now()),
+  ],
+  [
+    'Mutation.adminDelete',
+    (db, adminId, args, { directory, deleteUser }) => {
+      const { userId, email } = args as { userId: string; email: string };
+      return adminDelete(db, directory, deleteUser, adminId, userId, email, Date.now());
+    },
+  ],
   [
     'Mutation.updateDisplayName',
     (db, userId, args) =>
@@ -98,10 +115,7 @@ const resolvers = new Map<string, Resolver>([
     'Mutation.deleteAccount',
     (db, userId, _, { deleteUser, directory }, username) => {
       if (!username) throw new Error('No user name');
-      return deleteAccount(db, userId, async () => {
-        await directory.forgetSignIns(username);
-        await deleteUser(username);
-      });
+      return removeAccount(db, directory, deleteUser, userId, username);
     },
   ],
   ['Mutation.reportError', (db, userId, args) => reportError(db, userId, args as ErrorReport)],
@@ -235,19 +249,26 @@ const resolvers = new Map<string, Resolver>([
 ]);
 
 /**
- * Deleting an account does not end its sign-in, which lasts an hour, so changes from it are
- * refused here. Otherwise they could make rows for someone who no longer exists.
+ * Refuses everything from someone an admin has blocked, and changes from someone whose account is
+ * deleted. Neither ends a sign-in, which lasts an hour, and changes from a deleted account could
+ * make rows for someone who no longer exists.
  *
  * This is checked before the change, not with it, so a change already past here when the account
  * is deleted can still land. Deleting it looks again for lists they are on before it finishes,
  * which catches most of those; one that lands later leaves a row behind. That needs the same
  * person to change something within a moment of deleting their own account, so it is accepted.
  */
-async function refuseIfDeleted(db: Db, userId: string): Promise<void> {
-  const { Item } = await db.client.send(
-    new GetCommand({ TableName: db.tableName, Key: deletedKey(userId), ConsistentRead: true }),
+async function refuseIfBarred(db: Db, userId: string, checkDeleted: boolean): Promise<void> {
+  const keys = checkDeleted ? [blockedKey(userId), deletedKey(userId)] : [blockedKey(userId)];
+  const { Responses } = await db.client.send(
+    new BatchGetCommand({
+      RequestItems: { [db.tableName]: { Keys: keys, ConsistentRead: true } },
+    }),
   );
-  if (Item) throw new UserError('ACCOUNT_DELETED');
+  const found = new Set((Responses?.[db.tableName] ?? []).map(({ sk }) => String(sk)));
+  // An admin blocked them. Their sign-in lasts up to an hour after Cognito ends it.
+  if (found.has('BLOCKED')) throw new UserError('ACCOUNT_BLOCKED');
+  if (found.has('DELETED')) throw new UserError('ACCOUNT_DELETED');
 }
 
 /** The refusals for reaching a per-person limit (docs/plan.md, "Per-user limits"). */
@@ -277,8 +298,11 @@ export const makeHandler = (db: Db, backend: Backend) => {
       const resolve = resolvers.get(field);
       if (!resolve) throw new Error('No resolver for this field');
       if (ADMIN_FIELDS.has(field)) requireAdmin(identity.groups);
-      if (info.parentTypeName === 'Mutation' && field !== 'Mutation.deleteAccount')
-        await refuseIfDeleted(db, identity.sub);
+      await refuseIfBarred(
+        db,
+        identity.sub,
+        info.parentTypeName === 'Mutation' && field !== 'Mutation.deleteAccount',
+      );
       const answer = await resolve(db, identity.sub, args, backend, identity.username);
       // For the admin panel. Not after deleting an account, which would leave a row behind.
       if (field !== 'Mutation.deleteAccount') await noteActive(db, identity.sub);

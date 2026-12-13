@@ -299,6 +299,9 @@ function pretendApi(displayName: string | null): PretendApi {
         photosThisHour: 0,
         codesThisHour: 1,
         errorReportsToday: 0,
+        blocked: false,
+        // Someone else, so the page shows what an admin can do to them.
+        you: false,
         flags: ['Near the photo limit (24 of 30 this hour)'],
       },
     ],

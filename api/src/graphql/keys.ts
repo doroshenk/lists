@@ -12,6 +12,9 @@ const listPk = (listId: string) => `LIST#${safe(listId)}`;
 export const profileKey = (userId: string) => ({ pk: userPk(userId), sk: 'PROFILE' });
 
 /** Says someone's account was deleted, while their last sign-in may still work. */
+/** There while an admin has blocked this person: the API refuses all they ask. */
+export const blockedKey = (userId: string) => ({ pk: userPk(userId), sk: 'BLOCKED' });
+
 export const deletedKey = (userId: string) => ({ pk: userPk(userId), sk: 'DELETED' });
 
 /** A list's own details. */

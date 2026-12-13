@@ -20,6 +20,9 @@ export const ADMIN_FIELDS: ReadonlySet<string> = new Set([
   'Query.adminPeople',
   'Query.adminPhotos',
   'Query.adminLog',
+  'Mutation.adminBlock',
+  'Mutation.adminUnblock',
+  'Mutation.adminDelete',
 ]);
 
 /** Refuses anyone whose sign-in does not put them in the admins group. */
@@ -47,6 +50,10 @@ export interface Directory {
   signIns(): Promise<Row[]>;
   /** Deletes everything the sign-ins table has on this Cognito user name. */
   forgetSignIns(username: string): Promise<void>;
+  /** Turns the account off in Cognito and ends its sessions everywhere. */
+  block(username: string): Promise<void>;
+  /** Turns it back on. */
+  unblock(username: string): Promise<void>;
 }
 
 /** One person, as the admin panel shows them. Nothing on their lists, not even list names. */
@@ -67,6 +74,10 @@ export interface AdminPerson {
   codesThisHour: number;
   /** Errors the app reported for them in the last 24 hours. */
   errorReportsToday: number;
+  /** Blocked by an admin, so the API refuses them and they cannot sign in. */
+  blocked: boolean;
+  /** The admin asking. */
+  you: boolean;
   /** Why they might need a look, in words. Empty if nothing stands out. */
   flags: string[];
 }
@@ -96,6 +107,7 @@ export async function adminPeople(
   db: Db,
   directory: Directory,
   now: number,
+  callerId?: string,
 ): Promise<AdminPerson[]> {
   const [accounts, rows, signIns] = await Promise.all([
     directory.accounts(),
@@ -110,6 +122,7 @@ export async function adminPeople(
   const mostItems = new Most();
   const mostMembers = new Most();
   const active = new Map<string, number>();
+  const blocked = new Set<string>();
   const owned = new Tally();
   const joined = new Tally();
   const items = new Tally();
@@ -133,6 +146,7 @@ export async function adminPeople(
       if (typeof row.displayName === 'string') names.set(user, row.displayName);
       listCounts.set(user, Number(row.listCount ?? 0));
     } else if (user && sk === 'ACTIVE' && typeof row.at === 'number') active.set(user, row.at);
+    else if (user && sk === 'BLOCKED') blocked.add(user);
     else if (user && sk === `UPLOADS#${String(hour)}`) photos.add(user, Number(row.count));
     else if (user && sk.startsWith('REPORTS#') && hourOf(sk) > hour - 24)
       reports.add(user, Number(row.count));
@@ -162,6 +176,8 @@ export async function adminPeople(
         photosThisHour: photos.of(account.id),
         codesThisHour: codes.of(account.username),
         errorReportsToday: reports.of(account.id),
+        blocked: blocked.has(account.id) || !account.enabled,
+        you: account.id === callerId,
       } as const;
       const flags = flagsFor(person, {
         lists: listCounts.get(account.id) ?? 0,
@@ -170,11 +186,10 @@ export async function adminPeople(
       });
       return { ...person, flags };
     })
-    .sort(
-      (a, b) =>
-        Number(b.flags.length > 0) - Number(a.flags.length > 0) || b.signedUpAt - a.signedUpAt,
-    );
+    .sort((a, b) => Number(needsLook(b)) - Number(needsLook(a)) || b.signedUpAt - a.signedUpAt);
 }
+
+const needsLook = (person: AdminPerson): boolean => person.blocked || person.flags.length > 0;
 
 /** The most of something on any one of a person's lists. */
 class Most {

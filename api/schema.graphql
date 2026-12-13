@@ -16,7 +16,7 @@ type Query {
   or never was.
   """
   invite(token: String!): ReceivedInvite!
-  "Everyone who has an account, flagged people first, then newest. For admins only."
+  "Everyone who has an account, blocked and flagged people first, then newest. For admins only."
   adminPeople: [AdminPerson!]! @aws_cognito_user_pools(cognito_groups: ["admins"])
   """
   Links, good for 15 minutes, to every photo one person put on an item, for checking someone who
@@ -29,6 +29,20 @@ type Query {
 }
 
 type Mutation {
+  """
+  Blocks someone: the API refuses all they ask from then on, their account is turned off and they
+  are signed out everywhere. Their lists stay. For admins only. Fails with PERSON_NOT_FOUND, or
+  NOT_YOURSELF for the admin's own account.
+  """
+  adminBlock(userId: ID!): Boolean! @aws_cognito_user_pools(cognito_groups: ["admins"])
+  "Undoes adminBlock. For admins only. Fails as it does."
+  adminUnblock(userId: ID!): Boolean! @aws_cognito_user_pools(cognito_groups: ["admins"])
+  """
+  Deletes someone's account as deleteAccount would, for good, once their email is typed to confirm.
+  For admins only. Fails with EMAIL_MISMATCH, PERSON_NOT_FOUND or NOT_YOURSELF.
+  """
+  adminDelete(userId: ID!, email: String!): Boolean!
+    @aws_cognito_user_pools(cognito_groups: ["admins"])
   """
   Deletes the signed-in person's account at once, for good. Lists they own go to whoever has been
   on them longest, or are deleted if nobody else is on them. The items they added to other lists
@@ -321,6 +335,10 @@ type AdminPerson {
   codesThisHour: Int!
   "Errors the app reported for them in the last 24 hours."
   errorReportsToday: Int!
+  "Blocked by an admin."
+  blocked: Boolean!
+  "The admin asking."
+  you: Boolean!
   "Why they might need a look, such as nearing a limit, in words. Empty if nothing stands out."
   flags: [String!]!
 }

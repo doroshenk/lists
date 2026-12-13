@@ -1,5 +1,8 @@
 import {
   AdminDeleteUserCommand,
+  AdminDisableUserCommand,
+  AdminEnableUserCommand,
+  AdminUserGlobalSignOutCommand,
   ListUsersCommand,
   type CognitoIdentityProviderClient,
   type UserType,
@@ -81,6 +84,16 @@ export function makeDirectory(
       } while (next);
       for (const { pk, sk } of rows)
         await dynamo.send(new DeleteCommand({ TableName: signInsTable, Key: { pk, sk } }));
+    },
+
+    async block(username) {
+      const user = { UserPoolId: userPoolId, Username: username };
+      await client.send(new AdminDisableUserCommand(user));
+      await client.send(new AdminUserGlobalSignOutCommand(user));
+    },
+
+    async unblock(username) {
+      await client.send(new AdminEnableUserCommand({ UserPoolId: userPoolId, Username: username }));
     },
   };
 }

@@ -95,6 +95,9 @@ const FIELDS = [
   ['Query', 'adminPeople'],
   ['Query', 'adminPhotos'],
   ['Query', 'adminLog'],
+  ['Mutation', 'adminBlock'],
+  ['Mutation', 'adminUnblock'],
+  ['Mutation', 'adminDelete'],
 ] as const;
 
 /** What api/src/live tells subscribers through. */
@@ -219,8 +222,15 @@ export class ApiStack extends Stack {
     signIns.grant(resolver, 'dynamodb:Scan', 'dynamodb:Query', 'dynamodb:DeleteItem');
 
     pushQueue.grantSendMessages(resolver);
-    // When people delete their accounts, and for the admin panel's list of people.
-    userPool.grant(resolver, 'cognito-idp:AdminDeleteUser', 'cognito-idp:ListUsers');
+    // When people delete their accounts, and for the admin panel's list of people and blocking.
+    userPool.grant(
+      resolver,
+      'cognito-idp:AdminDeleteUser',
+      'cognito-idp:ListUsers',
+      'cognito-idp:AdminDisableUser',
+      'cognito-idp:AdminEnableUser',
+      'cognito-idp:AdminUserGlobalSignOut',
+    );
     const inBucket = Object.values(PHOTO_PREFIXES).map((name) => photos.arnForObjects(`${name}*`));
     for (const statement of [
       { actions: ['s3:PutObject', 's3:DeleteObject'], resources: inBucket },
