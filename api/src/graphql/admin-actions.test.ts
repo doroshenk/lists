@@ -73,6 +73,19 @@ describe('deleting someone', () => {
     ]);
   });
 
+  it('logs a deletion before it happens, as it cannot be repeated once done', async () => {
+    const db = new FakeDb();
+    const deleteUser = vi.fn(() => Promise.reject(new Error('Cognito is down')));
+
+    await expect(
+      adminDelete(db, makeDirectory(), deleteUser, 'admin', 'sam', 'sam@example.com', NOW),
+    ).rejects.toThrow('Cognito is down');
+
+    expect(await adminLog(db, NOW)).toEqual([
+      { at: NOW, action: 'Deleted', email: 'sam@example.com' },
+    ]);
+  });
+
   it('does nothing if the email typed is not theirs', async () => {
     const db = new FakeDb();
     db.put({ pk: 'USER#sam', sk: 'PROFILE', displayName: 'Sam' });
@@ -87,6 +100,9 @@ describe('deleting someone', () => {
 });
 
 describe('every admin action', () => {
+  // docs/plan.md has one admin, John, and people are added to the group only by hand, so the
+  // only account an action is refused on is the admin's own.
+
   const actions = {
     block: (db: FakeDb, directory: Directory, adminId: string, userId: string) =>
       adminBlock(db, directory, adminId, userId, NOW),
