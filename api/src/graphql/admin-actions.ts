@@ -6,7 +6,10 @@ import type { Db } from './db';
 import { UserError } from './errors';
 import { blockedKey } from './keys';
 
-/** The account an admin means to act on, which must be someone else's. */
+/**
+ * The account an admin means to act on, which must be someone else's. docs/plan.md has one admin,
+ * and the group is filled only by hand, so no other account is protected.
+ */
 async function accountToActOn(
   directory: Directory,
   adminId: string,
@@ -70,8 +73,10 @@ export async function adminDelete(
   const account = await accountToActOn(directory, adminId, userId);
   if (email.trim().toLowerCase() !== account.email.toLowerCase())
     throw new UserError('EMAIL_MISMATCH');
-  await removeAccount(db, directory, deleteUser, userId, account.username, now);
+  // First, as a deletion cannot be repeated once it is done. One that stops half way can be, as
+  // Cognito goes last; that notes it again.
   await noteAdminAction(db, 'Deleted', account.email, now);
+  await removeAccount(db, directory, deleteUser, userId, account.username, now);
   return true;
 }
 
