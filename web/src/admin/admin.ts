@@ -17,10 +17,27 @@ export interface AdminPerson {
   flags: string[];
 }
 
+/** One person's photos (api/schema.graphql). */
+export interface AdminPhotos {
+  email: string;
+  photos: { photoId: string; url: string }[];
+}
+
+/** One thing an admin did. */
+export interface AdminLogEntry {
+  at: number;
+  action: string;
+  email: string;
+}
+
 /** What the admin panel asks the API. Only admins are answered. */
 export interface AdminClient {
   /** Everyone who has an account. */
   people(): Promise<AdminPerson[]>;
+  /** The photos one person put on items. Looking is noted in the admin log. */
+  photos(userId: string): Promise<AdminPhotos>;
+  /** What admins have done, newest first. */
+  log(): Promise<AdminLogEntry[]>;
 }
 
 /** The API refused, as the signed-in person is not an admin. */

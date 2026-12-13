@@ -8,7 +8,8 @@ import { QUIET_SECONDS, type PushMessage } from '../push/messages';
 import { makeTell } from '../push/tell';
 import { allow } from './access';
 import { makeNoteActive } from './activity';
-import { ADMIN_FIELDS, adminPeople, requireAdmin, type Directory } from './admin';
+import { ADMIN_FIELDS, adminPeople, adminPhotos, requireAdmin, type Directory } from './admin';
+import { adminLog } from './admin-log';
 import { deleteAccount } from './account';
 import { type ErrorReport, reportError } from './client-errors';
 import { makeDeleteUser, makeDirectory } from './cognito';
@@ -82,6 +83,12 @@ const resolvers = new Map<string, Resolver>([
     'Query.adminPeople',
     (db, _userId, _args, { directory }) => adminPeople(db, directory, Date.now()),
   ],
+  [
+    'Query.adminPhotos',
+    (db, _userId, args, { photos, directory }) =>
+      adminPhotos(db, photos, directory, (args as { userId: string }).userId, Date.now()),
+  ],
+  ['Query.adminLog', (db) => adminLog(db, Date.now())],
   [
     'Mutation.updateDisplayName',
     (db, userId, args) =>

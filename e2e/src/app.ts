@@ -302,6 +302,13 @@ function pretendApi(displayName: string | null): PretendApi {
         flags: ['Near the photo limit (24 of 30 this hour)'],
       },
     ],
+    adminPhotos: () => ({
+      email: 'sam@example.com',
+      photos: [{ photoId: 'photo-1', url: `${PHOTO_URL}photo-1` }],
+    }),
+    adminLog: () => [
+      { at: Date.UTC(2030, 10, 2), action: 'Viewed photos', email: 'sam@example.com' },
+    ],
     startPhotoUpload: () => ({ id: crypto.randomUUID(), url: PHOTO_URL, fields: [] }),
     setItemPhoto: (variables) => {
       const { itemId, photoId, at } = variables as { itemId: string; photoId: unknown; at: number };

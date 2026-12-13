@@ -1,8 +1,10 @@
 import { MAX_SIGN_INS_AN_HOUR } from '../auth/pre-authentication';
+import { noteAdminAction } from './admin-log';
 import { scanAll, type Db, type Row } from './db';
 import { UserError } from './errors';
 import { MAX_MEMBERS } from './invites';
 import { UPLOADS_PER_HOUR } from './item-photo';
+import { photoName, type Photos } from './photos';
 import { MAX_ACTIVE } from './items';
 import { MAX_LISTS } from './lists';
 
@@ -14,7 +16,11 @@ export const ADMINS = 'admins';
  * `@aws_cognito_user_pools(cognito_groups: ["admins"])` on each in api/schema.graphql; the
  * resolver checks again, so a mistake in either is not enough to let someone in.
  */
-export const ADMIN_FIELDS: ReadonlySet<string> = new Set(['Query.adminPeople']);
+export const ADMIN_FIELDS: ReadonlySet<string> = new Set([
+  'Query.adminPeople',
+  'Query.adminPhotos',
+  'Query.adminLog',
+]);
 
 /** Refuses anyone whose sign-in does not put them in the admins group. */
 export function requireAdmin(groups: readonly string[] | null | undefined): void {
@@ -207,6 +213,47 @@ function flagsFor(
   if (person.errorReportsToday >= REPORTS_FLAGGED)
     flags.push(`${String(person.errorReportsToday)} error reports today`);
   return flags;
+}
+
+/** One person's photos, for checking someone who seems to misuse the app. */
+export interface AdminPhotos {
+  email: string;
+  photos: { photoId: string; url: string }[];
+}
+
+/**
+ * Links, good for 15 minutes, to every photo this person put on an item, and nothing else about
+ * the item or its list. Each look is noted in the admin log.
+ */
+export async function adminPhotos(
+  db: Db,
+  photos: Photos,
+  directory: Directory,
+  userId: string,
+  now: number,
+): Promise<AdminPhotos> {
+  const account = (await directory.accounts()).find(({ id }) => id === userId);
+  if (!account) throw new UserError('PERSON_NOT_FOUND');
+  const live = (row: Row) => typeof row.expiresAt !== 'number' || row.expiresAt * 1000 > now;
+  const theirs = (await scanAll(db)).flatMap((row) => {
+    const sk = String(row.sk);
+    if (!sk.startsWith('ITEM#') || row.deleted === true || !live(row)) return [];
+    const fields = row.fields as
+      { photo?: { value?: unknown; stamp?: { by?: unknown } } } | undefined;
+    const photo = fields?.photo;
+    if (typeof photo?.value !== 'string' || photo.stamp?.by !== userId) return [];
+    const listId = String(row.pk).slice('LIST#'.length);
+    return [
+      { name: photoName(listId, sk.slice('ITEM#'.length), photo.value), photoId: photo.value },
+    ];
+  });
+  await noteAdminAction(db, 'Viewed photos', account.email, now);
+  return {
+    email: account.email,
+    photos: await Promise.all(
+      theirs.map(async ({ name, photoId }) => ({ photoId, url: await photos.viewUrl(name) })),
+    ),
+  };
 }
 
 /** Not deleted, and not checked off. */

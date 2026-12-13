@@ -38,6 +38,30 @@ describe('amplifyAdmin', () => {
       expect(query).toContain(field);
   });
 
+  it("asks for a person's photos", async () => {
+    const answer = { email: 'sam@example.com', photos: [{ photoId: 'p1', url: 'u' }] };
+    graphql.mockResolvedValue({ adminPhotos: answer });
+
+    expect(await amplifyAdmin.photos('sam')).toEqual(answer);
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('adminPhotos'), {
+      userId: 'sam',
+    });
+  });
+
+  it('asks for the admin log', async () => {
+    const entry = { at: 1, action: 'Viewed photos', email: 'sam@example.com' };
+    graphql.mockResolvedValue({ adminLog: [entry] });
+
+    expect(await amplifyAdmin.log()).toEqual([entry]);
+  });
+
+  it('says when AppSync refuses photos or the log too', async () => {
+    graphql.mockRejectedValue(new ApiProblem('Not Authorized to access adminLog on type Query'));
+
+    await expect(amplifyAdmin.photos('sam')).rejects.toBeInstanceOf(AdminRefused);
+    await expect(amplifyAdmin.log()).rejects.toBeInstanceOf(AdminRefused);
+  });
+
   it.each([
     ['AppSync', 'Not Authorized to access adminPeople on type Query'],
     ['the resolver', 'NOT_ALLOWED'],

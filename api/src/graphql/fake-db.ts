@@ -87,6 +87,7 @@ export class FakeDb implements Db {
     const matches = [...this.rows.values()]
       .filter((row) => evaluate(input.KeyConditionExpression ?? '', row, input))
       .sort((a, b) => (String(a[sortKey]) < String(b[sortKey]) ? -1 : 1));
+    if (input.ScanIndexForward === false) matches.reverse();
     const after = input.ExclusiveStartKey ? keyOf(input.ExclusiveStartKey) : undefined;
     const start = after ? matches.findIndex((row) => keyOf(row) === after) + 1 : 0;
     const page = matches.slice(start, start + PAGE);
