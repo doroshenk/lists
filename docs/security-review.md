@@ -79,6 +79,44 @@ which is HTTPS anyway, so neither would add anything.
   any report the app could not have made.
 - **No email address is stored in the table.**
 
+## The admin panel
+
+LST-106, December 2026, after the panel was built (phase 10 in `docs/plan.md`).
+
+- **Only admins get in.** There are six admin operations, each named `admin…`. Each is checked
+  twice:
+  - AppSync allows it only to the Cognito group `admins` (`@aws_cognito_user_pools` in
+    `api/schema.graphql`).
+  - The resolver refuses anyone without that group in their sign-in (`ADMIN_FIELDS` and
+    `requireAdmin` in `api/src/graphql/admin.ts`).
+
+  A unit test fails if the resolver's list and the schema's directives disagree, or if a field
+  named `admin…` has no directive. The nightly `authorization.spec.ts` asks the real API for all
+  six, as a person who is not an admin and with no sign-in, and fails if any operation is missing
+  from it. Nothing in the app adds anyone to the group. A sign-in keeps the groups it was issued
+  with, so leaving the group takes effect within the hour.
+- **IAM.** The new Cognito rights (listing, disabling, enabling and signing out users) name this
+  user pool alone. On the sign-ins table the resolver may only scan, query and delete, which is
+  exactly what it does. Scanning the main table was added for the panel. Photo rights are
+  unchanged: the links come from the same `photos/` folder as before.
+- **The admin log** is written only by `noteAdminAction`, with a fixed partition and a random key.
+  No operation updates or deletes it, and its rows are not on a list, so the stream functions
+  ignore them. Entries expire after 90 days.
+- **Photo links** come only from `adminPhotos`, behind the same two checks. Each look is logged
+  first.
+- **A block takes effect on the next request.** The `BLOCKED` row is written before Cognito is
+  told. The resolver reads it, strongly consistent, on every request, including subscriptions.
+  The only exception is deleting the account. A subscription already open stays open until its
+  sign-in expires, within the hour. It says only that a list changed, never what changed.
+- **Fixed in this review:** a blocked person's phones still got push notifications, which name
+  lists and people. The push sender now skips anyone blocked.
+- **Fixed while building it** (the PR reviews):
+  - Deleting someone is logged before it happens.
+  - A deleted account cannot write its activity row again.
+  - Its sign-in counts are deleted too.
+  - The block check reads each row on its own. A batch read can hand keys back unread, and that
+    would have let a blocked person through.
+
 ## Dependencies
 
 `pnpm audit` found four moderate advisories, in `glob` and `minimatch`. They come in only through

@@ -1,6 +1,15 @@
+import { GetCommand } from '@aws-sdk/lib-dynamodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeDb } from '../graphql/fake-db';
-import { byPhone, byUser, listKey, memberKey, profileKey, pushKey } from '../graphql/keys';
+import {
+  blockedKey,
+  byPhone,
+  byUser,
+  listKey,
+  memberKey,
+  profileKey,
+  pushKey,
+} from '../graphql/keys';
 import { noteAdd } from './adds';
 import { makeSender, type PostPush } from './sender';
 
@@ -60,6 +69,24 @@ describe('when someone joins a list', () => {
       keys: { p256dh: 'a key', auth: 'a secret' },
     });
     expect(post.mock.calls[0]?.[1]).toMatchObject({ path: `/lists/${LIST}` });
+  });
+
+  it('tells nobody an admin has blocked, whose phones would still be listening', async () => {
+    db.put({ ...blockedKey('bob'), at: 1 });
+    await joined('cat');
+
+    expect(pushed()).toEqual(['ann-phone: Cat joined Costco']);
+  });
+
+  it('reads the block strongly consistent, so a block just made already holds', async () => {
+    const send = vi.spyOn(db.client, 'send');
+    await joined('cat');
+
+    const reads = send.mock.calls
+      .map(([command]) => command)
+      .filter((command) => command instanceof GetCommand);
+    expect(reads.length).toBeGreaterThan(0);
+    for (const { input } of reads) expect(input).toMatchObject({ ConsistentRead: true });
   });
 
   it('tells even those who do not want to hear about new items', async () => {

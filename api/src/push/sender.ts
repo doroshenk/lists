@@ -1,5 +1,6 @@
 import { deleteAll, keyOf, queryAll, type Db, type Row } from '../graphql/db';
-import { profileKey } from '../graphql/keys';
+import { GetCommand } from '@aws-sdk/lib-dynamodb';
+import { blockedKey, profileKey } from '../graphql/keys';
 import { memberId, readList } from '../graphql/lists';
 import { displayNames } from '../graphql/profile';
 import { forgetAdds, readAdds } from './adds';
@@ -89,12 +90,17 @@ function addedText(
   return `${String(total)} items were added to ${listName}`;
 }
 
-/** Every phone someone has asked for push notifications on. */
-const phonesOf = (db: Db, userId: string): Promise<Row[]> =>
-  queryAll(db, {
+/** Every phone someone has asked for push notifications on, or none if an admin blocked them. */
+async function phonesOf(db: Db, userId: string): Promise<Row[]> {
+  const { Item: blocked } = await db.client.send(
+    new GetCommand({ TableName: db.tableName, Key: blockedKey(userId), ConsistentRead: true }),
+  );
+  if (blocked) return [];
+  return queryAll(db, {
     KeyConditionExpression: 'pk = :user AND begins_with(sk, :push)',
     ExpressionAttributeValues: { ':user': profileKey(userId).pk, ':push': 'PUSH#' },
   });
+}
 
 async function sendTo(db: Db, post: PostPush, phone: Row, push: Push): Promise<void> {
   const { endpoint, p256dh, auth } = phone;
