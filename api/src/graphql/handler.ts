@@ -2,7 +2,7 @@ import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SQSClient } from '@aws-sdk/client-sqs';
-import { BatchGetCommand, DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';
 import { noteAdd } from '../push/adds';
 import { QUIET_SECONDS, type PushMessage } from '../push/messages';
 import { makeTell } from '../push/tell';
@@ -259,13 +259,14 @@ const resolvers = new Map<string, Resolver>([
  * person to change something within a moment of deleting their own account, so it is accepted.
  */
 async function refuseIfBarred(db: Db, userId: string, checkDeleted: boolean): Promise<void> {
+  // Single reads, as a batch read can hand keys back unread, and this must not fail open.
   const keys = checkDeleted ? [blockedKey(userId), deletedKey(userId)] : [blockedKey(userId)];
-  const { Responses } = await db.client.send(
-    new BatchGetCommand({
-      RequestItems: { [db.tableName]: { Keys: keys, ConsistentRead: true } },
-    }),
+  const rows = await Promise.all(
+    keys.map((Key) =>
+      db.client.send(new GetCommand({ TableName: db.tableName, Key, ConsistentRead: true })),
+    ),
   );
-  const found = new Set((Responses?.[db.tableName] ?? []).map(({ sk }) => String(sk)));
+  const found = new Set(rows.flatMap(({ Item }) => (Item ? [String(Item.sk)] : [])));
   // An admin blocked them. Their sign-in lasts up to an hour after Cognito ends it.
   if (found.has('BLOCKED')) throw new UserError('ACCOUNT_BLOCKED');
   if (found.has('DELETED')) throw new UserError('ACCOUNT_DELETED');
