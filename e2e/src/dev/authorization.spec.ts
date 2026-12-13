@@ -41,11 +41,17 @@ const operations = {
   deleteList: () => `mutation { deleteList(${list}) }`,
 };
 
+const NOBODY = '00000000-0000-4000-8000-000000000000';
+
 /** Every operation only admins may use. The test users are never admins. */
 const adminOperations = {
   adminPeople: () => '{ adminPeople { id } }',
   adminPhotos: () => `{ adminPhotos(userId: "${userId(owner)}") { email } }`,
   adminLog: () => '{ adminLog { at } }',
+  // Nobody has this id, in case a test user were ever made an admin by mistake.
+  adminBlock: () => `mutation { adminBlock(userId: "${NOBODY}") }`,
+  adminUnblock: () => `mutation { adminUnblock(userId: "${NOBODY}") }`,
+  adminDelete: () => `mutation { adminDelete(userId: "${NOBODY}", email: "nobody@example.com") }`,
 };
 
 /** These have tests of their own. */

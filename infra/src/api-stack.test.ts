@@ -96,6 +96,9 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Query', 'adminPeople'],
     ['Query', 'adminPhotos'],
     ['Query', 'adminLog'],
+    ['Mutation', 'adminBlock'],
+    ['Mutation', 'adminUnblock'],
+    ['Mutation', 'adminDelete'],
   ])('answers %s.%s', (TypeName, FieldName) => {
     built.hasResourceProperties('AWS::AppSync::Resolver', { TypeName, FieldName });
     built.hasResourceProperties('AWS::AppSync::GraphQLSchema', {
@@ -141,12 +144,20 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     });
   });
 
-  it('lets the function delete and list people, and nothing else to do with signing in', () => {
+  it('lets the function list, block and delete people, and nothing else to do with signing in', () => {
     const actions = Object.values(built.findResources('AWS::IAM::Policy')).flatMap(
       (p) => JSON.stringify(p).match(/cognito-idp:\w+/g) ?? [],
     );
 
-    expect(actions.sort()).toEqual(['cognito-idp:AdminDeleteUser', 'cognito-idp:ListUsers']);
+    expect(actions.sort()).toEqual(
+      [
+        'AdminDeleteUser',
+        'AdminDisableUser',
+        'AdminEnableUser',
+        'AdminUserGlobalSignOut',
+        'ListUsers',
+      ].map((action) => `cognito-idp:${action}`),
+    );
   });
 
   it('lets the function do only what it needs, on that table', () => {

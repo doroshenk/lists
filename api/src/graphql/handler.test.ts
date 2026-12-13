@@ -26,9 +26,21 @@ beforeEach(() => {
 const deleteUser = vi.fn<Backend['deleteUser']>();
 const forgetSignIns = vi.fn<Backend['directory']['forgetSignIns']>();
 const directory = {
-  accounts: () => Promise.resolve([]),
+  accounts: () =>
+    Promise.resolve([
+      {
+        username: 'name-u2',
+        id: 'u2',
+        email: 'u2@example.com',
+        createdAt: 0,
+        google: false,
+        enabled: true,
+      },
+    ]),
   signIns: () => Promise.resolve([]),
   forgetSignIns,
+  block: vi.fn<Backend['directory']['block']>(),
+  unblock: vi.fn<Backend['directory']['unblock']>(),
 };
 const makeHandler = (db: Db, photos = new FakePhotos()) =>
   makeRealHandler(db, { photos, pushKey: 'the-public-key', tell, deleteUser, directory });
@@ -108,6 +120,28 @@ describe('GraphQL handler', () => {
     await handler(
       request('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' }, 'u2'),
     );
+  });
+
+  it('refuses everything from someone an admin has blocked, at once', async () => {
+    const db = new FakeDb();
+    const handler = makeHandler(db);
+    const admin = { ...request('Mutation', 'adminBlock', { userId: 'u2' }) };
+    admin.identity = { ...admin.identity, groups: ['admins'] } as typeof admin.identity;
+
+    expect(await handler(admin)).toBe(true);
+
+    for (const [type, field] of [
+      ['Query', 'lists'],
+      ['Query', 'me'],
+      ['Mutation', 'updateDisplayName'],
+      ['Subscription', 'myListsChanged'],
+    ] as const)
+      await expect(
+        handler(request(type, field, { displayName: 'Sam', userId: 'u2' }, 'u2')),
+        field,
+      ).rejects.toThrow('ACCOUNT_BLOCKED');
+    // Someone else is not affected.
+    expect(await handler(request('Query', 'lists'))).toEqual([]);
   });
 
   it('lets someone send a deletion again that stopped half way', async () => {

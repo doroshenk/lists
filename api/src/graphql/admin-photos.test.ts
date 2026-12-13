@@ -20,6 +20,8 @@ const directory: Directory = {
   accounts: () => Promise.resolve([sam]),
   signIns: () => Promise.resolve([]),
   forgetSignIns: () => Promise.resolve(),
+  block: () => Promise.resolve(),
+  unblock: () => Promise.resolve(),
 };
 
 const withPhoto = (list: string, id: string, photo: string, by: string, more: object = {}) => ({

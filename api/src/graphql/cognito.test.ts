@@ -149,4 +149,25 @@ describe('the directory of accounts', () => {
       { TableName: 'sign-ins', Key: { pk: 'USER#ann', sk: 'HOUR#1' } },
     ]);
   });
+
+  it('blocks someone: turns their account off, then signs them out everywhere', async () => {
+    const send = vi.fn().mockResolvedValue({});
+    const directory = makeDirectory(
+      { send } as unknown as CognitoIdentityProviderClient,
+      'pool',
+      { send: vi.fn() },
+      'sign-ins',
+    );
+
+    await directory.block('ann');
+    await directory.unblock('ann');
+
+    expect(send.mock.calls.map(([command]) => (command as object).constructor.name)).toEqual([
+      'AdminDisableUserCommand',
+      'AdminUserGlobalSignOutCommand',
+      'AdminEnableUserCommand',
+    ]);
+    for (const [command] of send.mock.calls)
+      expect((command as { input: object }).input).toEqual({ UserPoolId: 'pool', Username: 'ann' });
+  });
 });

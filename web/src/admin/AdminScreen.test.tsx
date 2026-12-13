@@ -3,11 +3,17 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminClient, AdminPerson } from './admin';
 import { AdminScreen } from './AdminScreen';
 import { answeringAdmin, fakeAdmin } from './fake-admin';
 
+beforeEach(() => {
+  // In case jsdom cannot show dialogs.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+});
 afterEach(cleanup);
 
 const person = (id: string, more: Partial<AdminPerson> = {}): AdminPerson => ({
@@ -24,6 +30,8 @@ const person = (id: string, more: Partial<AdminPerson> = {}): AdminPerson => ({
   photosThisHour: 0,
   codesThisHour: 0,
   errorReportsToday: 0,
+  blocked: false,
+  you: false,
   flags: [],
   ...more,
 });
@@ -152,6 +160,110 @@ describe('AdminScreen', () => {
     show(answeringAdmin());
 
     expect(await screen.findByText('Nothing yet.')).toBeInTheDocument();
+  });
+
+  describe('acting on someone', () => {
+    const sam = () => within(screen.getByRole('listitem', { name: 'Sam' }));
+    const dialog = () => within(screen.getByRole('dialog'));
+
+    it('blocks them after asking, and shows them again', async () => {
+      const people = vi
+        .fn<AdminClient['people']>()
+        .mockResolvedValueOnce([person('sam', { displayName: 'Sam' })])
+        .mockResolvedValueOnce([person('sam', { displayName: 'Sam', blocked: true })]);
+      const block = vi.fn<AdminClient['block']>(() => Promise.resolve());
+      show(answeringAdmin({ people, block }));
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Block' }));
+      expect(screen.getByRole('dialog')).toHaveTextContent('Block Sam?');
+      await userEvent.click(dialog().getByRole('button', { name: 'Block' }));
+
+      expect(block).toHaveBeenCalledExactlyOnceWith('sam');
+      expect(await screen.findByText('Blocked')).toBeInTheDocument();
+      expect(sam().getByRole('button', { name: 'Unblock' })).toBeInTheDocument();
+    });
+
+    it('can think better of it', async () => {
+      const block = vi.fn<AdminClient['block']>();
+      show(
+        answeringAdmin({
+          people: () => Promise.resolve([person('sam', { displayName: 'Sam' })]),
+          block,
+        }),
+      );
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Block' }));
+      await userEvent.click(dialog().getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(block).not.toHaveBeenCalled();
+    });
+
+    it('unblocks them after asking', async () => {
+      const unblock = vi.fn<AdminClient['unblock']>(() => Promise.resolve());
+      show(
+        answeringAdmin({
+          people: () => Promise.resolve([person('sam', { displayName: 'Sam', blocked: true })]),
+          unblock,
+        }),
+      );
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Unblock' }));
+      expect(screen.getByRole('dialog')).toHaveTextContent('Unblock Sam?');
+      await userEvent.click(dialog().getByRole('button', { name: 'Unblock' }));
+
+      expect(unblock).toHaveBeenCalledExactlyOnceWith('sam');
+    });
+
+    it('deletes them only once their email is typed', async () => {
+      const remove = vi.fn<AdminClient['remove']>(() => Promise.resolve());
+      show(
+        answeringAdmin({
+          people: () => Promise.resolve([person('sam', { displayName: 'Sam' })]),
+          remove,
+        }),
+      );
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete account' }));
+      expect(screen.getByRole('dialog')).toHaveTextContent('Delete Sam?');
+      const confirm = dialog().getByRole('button', { name: 'Delete' });
+      expect(confirm).toBeDisabled();
+      const email = dialog().getByRole('textbox', { name: 'Type their email to confirm' });
+      await userEvent.type(email, 'alex@example.com');
+      expect(confirm).toBeDisabled();
+      await userEvent.clear(email);
+      await userEvent.type(email, 'Sam@example.com');
+      await userEvent.click(confirm);
+
+      expect(remove).toHaveBeenCalledExactlyOnceWith('sam', 'Sam@example.com');
+    });
+
+    it('offers nothing against yourself', async () => {
+      show(
+        answeringAdmin({
+          people: () => Promise.resolve([person('me', { displayName: 'John', you: true })]),
+        }),
+      );
+
+      const me = within(await screen.findByRole('listitem', { name: 'John (you)' }));
+      expect(me.queryByRole('button')).toBeNull();
+    });
+
+    it('says when it could not', async () => {
+      show(
+        answeringAdmin({
+          people: () => Promise.resolve([person('sam', { displayName: 'Sam' })]),
+          block: () => Promise.reject(new Error('offline')),
+        }),
+      );
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Block' }));
+      await userEvent.click(dialog().getByRole('button', { name: 'Block' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not do that. Check your connection.',
+      );
+    });
   });
 
   it('looks like any unknown page to anyone else', async () => {
