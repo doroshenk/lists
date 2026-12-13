@@ -1,3 +1,4 @@
+import { BatchGetCommand } from '@aws-sdk/lib-dynamodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from './db';
 import { FakeDb } from './fake-db';
@@ -26,9 +27,21 @@ beforeEach(() => {
 const deleteUser = vi.fn<Backend['deleteUser']>();
 const forgetSignIns = vi.fn<Backend['directory']['forgetSignIns']>();
 const directory = {
-  accounts: () => Promise.resolve([]),
+  accounts: () =>
+    Promise.resolve([
+      {
+        username: 'name-u2',
+        id: 'u2',
+        email: 'u2@example.com',
+        createdAt: 0,
+        google: false,
+        enabled: true,
+      },
+    ]),
   signIns: () => Promise.resolve([]),
   forgetSignIns,
+  block: vi.fn<Backend['directory']['block']>(),
+  unblock: vi.fn<Backend['directory']['unblock']>(),
 };
 const makeHandler = (db: Db, photos = new FakePhotos()) =>
   makeRealHandler(db, { photos, pushKey: 'the-public-key', tell, deleteUser, directory });
@@ -107,6 +120,47 @@ describe('GraphQL handler', () => {
     // Someone else is not affected.
     await handler(
       request('Mutation', 'createList', { id: listId, name: 'Costco', icon: '🛒' }, 'u2'),
+    );
+  });
+
+  it('refuses everything from someone an admin has blocked, at once', async () => {
+    const db = new FakeDb();
+    const handler = makeHandler(db);
+    const admin = { ...request('Mutation', 'adminBlock', { userId: 'u2' }) };
+    admin.identity = { ...admin.identity, groups: ['admins'] } as typeof admin.identity;
+
+    expect(await handler(admin)).toBe(true);
+
+    for (const [type, field] of [
+      ['Query', 'lists'],
+      ['Query', 'me'],
+      ['Mutation', 'updateDisplayName'],
+      ['Subscription', 'myListsChanged'],
+    ] as const)
+      await expect(
+        handler(request(type, field, { displayName: 'Sam', userId: 'u2' }, 'u2')),
+        field,
+      ).rejects.toThrow('ACCOUNT_BLOCKED');
+    // Someone else is not affected.
+    expect(await handler(request('Query', 'lists'))).toEqual([]);
+    // They may still delete their own account.
+    expect(await handler(request('Mutation', 'deleteAccount', {}, 'u2'))).toBe(true);
+    expect(db.get({ pk: 'USER#u2', sk: 'BLOCKED' })).toBeUndefined();
+  });
+
+  it('still refuses someone blocked when DynamoDB is too busy to read every row at once', async () => {
+    const db = new FakeDb();
+    db.put({ pk: 'USER#u2', sk: 'BLOCKED', at: 0 });
+    const send = db.client.send.bind(db.client);
+    // A batch read may hand keys back unread, without an error, when it is throttled.
+    vi.spyOn(db.client, 'send').mockImplementation((command) =>
+      command instanceof BatchGetCommand
+        ? Promise.resolve({ Responses: {}, UnprocessedKeys: command.input.RequestItems })
+        : send(command),
+    );
+
+    await expect(makeHandler(db)(request('Query', 'lists', {}, 'u2'))).rejects.toThrow(
+      'ACCOUNT_BLOCKED',
     );
   });
 

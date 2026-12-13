@@ -27,6 +27,8 @@ export const amplifyAdmin: AdminClient = {
             photosThisHour
             codesThisHour
             errorReportsToday
+            blocked
+            you
             flags
           }
         }
@@ -60,6 +62,29 @@ export const amplifyAdmin: AdminClient = {
       graphql<{ adminLog: AdminLogEntry[] }>('query AdminLog { adminLog { at action email } }'),
     );
     return adminLog;
+  },
+
+  async block(userId) {
+    await refusedIfNotAdmin(() =>
+      graphql('mutation AdminBlock($userId: ID!) { adminBlock(userId: $userId) }', { userId }),
+    );
+  },
+
+  async unblock(userId) {
+    await refusedIfNotAdmin(() =>
+      graphql('mutation AdminUnblock($userId: ID!) { adminUnblock(userId: $userId) }', {
+        userId,
+      }),
+    );
+  },
+
+  async remove(userId, email) {
+    await refusedIfNotAdmin(() =>
+      graphql(
+        'mutation AdminDelete($userId: ID!, $email: String!) { adminDelete(userId: $userId, email: $email) }',
+        { userId, email },
+      ),
+    );
   },
 };
 

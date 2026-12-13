@@ -82,4 +82,49 @@ export const adminCss = `
   width: 100%;
   border-radius: var(--radius-medium);
 }
+.admin .person .blocked {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+.admin .actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.admin .actions button {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.admin .actions .danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+.confirm-email {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  text-align: left;
+  font-size: var(--font-size-footnote);
+}
+.confirm-email input {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-medium);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+}
+.confirm button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 `;

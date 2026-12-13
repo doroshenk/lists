@@ -29,6 +29,8 @@ const directory = (accounts: Account[], signIns: Record<string, unknown>[] = [])
   accounts: () => Promise.resolve(accounts),
   signIns: () => Promise.resolve(signIns),
   forgetSignIns: () => Promise.resolve(),
+  block: () => Promise.resolve(),
+  unblock: () => Promise.resolve(),
 });
 
 const item = (list: string, id: string, by: string, more: object = {}) => ({
@@ -78,7 +80,7 @@ describe('adminPeople', () => {
       { pk: 'USER#name-alex', sk: 'CODE', expiresAt: later },
     ];
 
-    const people = await adminPeople(db, directory([sam, alex], signIns), NOW);
+    const people = await adminPeople(db, directory([sam, alex], signIns), NOW, 'someone-else');
 
     expect(people).toEqual([
       {
@@ -95,6 +97,8 @@ describe('adminPeople', () => {
         photosThisHour: 0,
         codesThisHour: 0,
         errorReportsToday: 0,
+        blocked: false,
+        you: false,
         flags: [],
       },
       {
@@ -111,6 +115,8 @@ describe('adminPeople', () => {
         photosThisHour: 3,
         codesThisHour: 2,
         errorReportsToday: 2,
+        blocked: false,
+        you: false,
         flags: [],
       },
     ]);
@@ -162,6 +168,30 @@ describe('adminPeople', () => {
         ],
       },
       { id: 'alex', flags: [] },
+    ]);
+  });
+
+  it('says who is blocked, by the server or in Cognito, and puts them first', async () => {
+    const db = new FakeDb();
+    db.put({ pk: 'USER#sam', sk: 'BLOCKED', at: NOW });
+    const newest = { ...alex, id: 'newest', username: 'name-newest', createdAt: NOW };
+    const off = { ...alex, id: 'off', username: 'name-off', enabled: false };
+
+    const people = await adminPeople(db, directory([sam, newest, off]), NOW);
+
+    expect(people.map(({ id, blocked }) => ({ id, blocked }))).toEqual([
+      { id: 'off', blocked: true },
+      { id: 'sam', blocked: true },
+      { id: 'newest', blocked: false },
+    ]);
+  });
+
+  it('says which person is the admin asking', async () => {
+    const people = await adminPeople(new FakeDb(), directory([sam, alex]), NOW, 'sam');
+
+    expect(people.map(({ id, you }) => ({ id, you }))).toEqual([
+      { id: 'alex', you: false },
+      { id: 'sam', you: true },
     ]);
   });
 

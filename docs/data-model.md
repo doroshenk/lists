@@ -14,6 +14,7 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Phone for push | `USER#<user>` | `PUSH#<phone>` | `PUSH#<phone>` | `USER#<user>` | `endpoint`, `p256dh`, `auth`, `savedAt` | |
 | Who is signed in on a phone | `PHONE#<phone>` | `OWNER` | | | `userId` | |
 | Account deleted | `USER#<user>` | `DELETED` | | | | after a day |
+| Blocked by an admin | `USER#<user>` | `BLOCKED` | | | `at` | |
 | Errors the app reported in an hour | `USER#<user>` | `REPORTS#<hour>` | | | `count` | a day after the hour |
 | When someone was last active | `USER#<user>` | `ACTIVE` | | | `at`, written at most once an hour, and never while the account has a `DELETED` row | after a year |
 | Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
@@ -33,7 +34,8 @@ one group, or a run of neighbours within it, so things that are read together sh
   when it was last changed and by whom. `version` goes up with every change, and a change is saved
   only if it has not moved since the item was read.
 - Deleting an account does not end its sign-in, which lasts an hour, so the `DELETED` row makes
-  the API refuse any change from it until the row expires.
+  the API refuse any change from it until the row expires. The `BLOCKED` row makes it refuse
+  everything, for as long as the block lasts. Every request reads both, in one batch.
 - Nobody's email is in the table, except in the admin log, which records whose account each admin
   action was about.
 

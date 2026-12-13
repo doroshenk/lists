@@ -33,6 +33,8 @@ describe('amplifyAdmin', () => {
       'photosThisHour',
       'codesThisHour',
       'errorReportsToday',
+      'blocked',
+      'you',
       'flags',
     ])
       expect(query).toContain(field);
@@ -53,6 +55,23 @@ describe('amplifyAdmin', () => {
     graphql.mockResolvedValue({ adminLog: [entry] });
 
     expect(await amplifyAdmin.log()).toEqual([entry]);
+  });
+
+  it('blocks, unblocks and deletes', async () => {
+    graphql.mockResolvedValue({});
+
+    await amplifyAdmin.block('sam');
+    await amplifyAdmin.unblock('sam');
+    await amplifyAdmin.remove('sam', 'sam@example.com');
+
+    expect(graphql.mock.calls).toEqual([
+      [expect.stringContaining('adminBlock(userId: $userId)'), { userId: 'sam' }],
+      [expect.stringContaining('adminUnblock(userId: $userId)'), { userId: 'sam' }],
+      [
+        expect.stringContaining('adminDelete(userId: $userId, email: $email)'),
+        { userId: 'sam', email: 'sam@example.com' },
+      ],
+    ]);
   });
 
   it('says when AppSync refuses photos or the log too', async () => {

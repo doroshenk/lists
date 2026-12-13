@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 interface ConfirmDialogProps {
   question: string;
@@ -6,6 +6,10 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Goes under the detail, such as a box to type into. */
+  children?: ReactNode;
+  /** Until whatever is asked for is done. */
+  confirmDisabled?: boolean;
 }
 
 /** Asks before doing something that cannot be undone. */
@@ -15,6 +19,8 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
   onCancel,
+  children,
+  confirmDisabled = false,
 }: ConfirmDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -31,11 +37,12 @@ export function ConfirmDialog({
     >
       <h2 id="confirm-question">{question}</h2>
       <p id="confirm-detail">{detail}</p>
+      {children}
       <div className="choices">
         <button type="button" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="danger" onClick={onConfirm}>
+        <button type="button" className="danger" onClick={onConfirm} disabled={confirmDisabled}>
           {confirmLabel}
         </button>
       </div>
