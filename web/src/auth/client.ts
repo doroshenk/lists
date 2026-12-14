@@ -33,7 +33,14 @@ export interface AuthClient {
   signOut: (onLeaving: () => () => void) => Promise<void>;
 }
 
-export type ProblemKind = 'wrong-code' | 'expired' | 'too-many' | 'offline' | 'unknown';
+export type ProblemKind =
+  | 'wrong-code'
+  | 'expired'
+  | 'too-many'
+  | 'offline'
+  /** Someone is signed in already, such as from another tab; the app should just open. */
+  | 'signed-in'
+  | 'unknown';
 
 /** The one error auth clients throw once started; the screens have words for each kind. */
 export class AuthProblem extends Error {

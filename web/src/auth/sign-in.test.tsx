@@ -110,6 +110,31 @@ describe('Google', () => {
   });
 });
 
+describe('someone already signed in, on a sign-in screen left open', () => {
+  it('opens the app instead of asking for a code', async () => {
+    open({ sendCode: () => Promise.reject(new AuthProblem('signed-in')) });
+    await askForCode();
+
+    expect(await screen.findByText('the app')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('opens the app instead of going to Google', async () => {
+    open({ signInWithGoogle: () => Promise.reject(new AuthProblem('signed-in')) });
+    await userEvent.click(await button('Continue with Google'));
+
+    expect(await screen.findByText('the app')).toBeInTheDocument();
+  });
+
+  it('opens the app instead of taking a code', async () => {
+    open({ confirmCode: () => Promise.reject(new AuthProblem('signed-in')) });
+    await askForCode();
+    await enterCode();
+
+    expect(await screen.findByText('the app')).toBeInTheDocument();
+  });
+});
+
 describe('asking for a code', () => {
   it.each(['', 'alex', 'alex@', 'alex@home'])('asks for a full address (%j)', async (email) => {
     const auth = open();

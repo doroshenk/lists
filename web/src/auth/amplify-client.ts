@@ -42,6 +42,8 @@ const PROBLEMS: Partial<Record<string, ProblemKind>> = {
   TooManyRequestsException: 'too-many',
   TooManyFailedAttemptsException: 'too-many',
   NetworkError: 'offline',
+  // Amplify refuses to start a sign-in while there is a session.
+  UserAlreadyAuthenticatedException: 'signed-in',
 };
 
 // Cognito uses this name for many refusals, such as a disabled account; only the message says
@@ -105,6 +107,9 @@ export function createAmplifyAuth(load: () => Promise<AuthConfig> = loadConfig):
       explained(async () => {
         // Accounts are kept under the lower-case address.
         const email = address.trim().toLowerCase();
+        // A sign-in screen left open in another tab, after signing in there. Checked before
+        // signing up, which would otherwise make a second account for a different address.
+        if (await hasSession()) throw new AuthProblem('signed-in');
         // Cognito pretends to email a code to an address it does not know, so that nobody can use
         // it to look people up. The only way to tell is to try signing up first.
         if (await startSignUp(email)) return { email, confirms: 'sign-up' };

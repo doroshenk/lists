@@ -112,25 +112,34 @@ function tokens() {
   return { AccessToken: token, IdToken: token, RefreshToken: 'refresh' };
 }
 
-/** Puts a session where Amplify looks for one, the first time the app opens. */
-async function signIn(page: Page): Promise<void> {
+/** A session, as Amplify keeps it in local storage. */
+function session(): Record<string, string> {
   const { AccessToken, IdToken, RefreshToken } = tokens();
   const prefix = `CognitoIdentityServiceProvider.${CONFIG.userPoolClientId}`;
-  await page.addInitScript(
-    (entries) => {
-      if (sessionStorage.getItem('signed-in-once')) return;
-      sessionStorage.setItem('signed-in-once', 'yes');
-      for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
-    },
-    {
-      [`${prefix}.LastAuthUser`]: USER,
-      [`${prefix}.${USER}.accessToken`]: AccessToken,
-      [`${prefix}.${USER}.idToken`]: IdToken,
-      [`${prefix}.${USER}.refreshToken`]: RefreshToken,
-      [`${prefix}.${USER}.clockDrift`]: '0',
-      'lists-signed-in-with': 'code',
-    },
-  );
+  return {
+    [`${prefix}.LastAuthUser`]: USER,
+    [`${prefix}.${USER}.accessToken`]: AccessToken,
+    [`${prefix}.${USER}.idToken`]: IdToken,
+    [`${prefix}.${USER}.refreshToken`]: RefreshToken,
+    [`${prefix}.${USER}.clockDrift`]: '0',
+    'lists-signed-in-with': 'code',
+  };
+}
+
+/** Puts a session where Amplify looks for one, the first time the app opens. */
+async function signIn(page: Page): Promise<void> {
+  await page.addInitScript((entries) => {
+    if (sessionStorage.getItem('signed-in-once')) return;
+    sessionStorage.setItem('signed-in-once', 'yes');
+    for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+  }, session());
+}
+
+/** Signs in as if in another tab, which shares local storage, leaving this page as it is. */
+export async function signInElsewhere(page: Page): Promise<void> {
+  await page.evaluate((entries) => {
+    for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+  }, session());
 }
 
 /** Cognito, for someone who already has an account. */
