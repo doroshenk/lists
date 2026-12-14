@@ -198,6 +198,17 @@ describe('sendCode', () => {
     expect(amplify.resendSignUpCode).not.toHaveBeenCalled();
   });
 
+  it('sends nothing to someone already signed in, as on a sign-in screen left open elsewhere', async () => {
+    amplify.getCurrentUser.mockResolvedValue({ userId: 'u1' });
+
+    await expect(create().sendCode('other@example.com')).rejects.toMatchObject({
+      kind: 'signed-in',
+    });
+    // Not even a sign-up, which would make a second account for another address.
+    expect(amplify.signUp).not.toHaveBeenCalled();
+    expect(amplify.signIn).not.toHaveBeenCalled();
+  });
+
   it('does not offer a code step Cognito did not ask for', async () => {
     amplify.signUp.mockRejectedValue(named('UsernameExistsException'));
     amplify.signIn.mockResolvedValue({ nextStep: { signInStep: 'CONFIRM_SIGN_IN_WITH_PASSWORD' } });
@@ -341,6 +352,7 @@ describe('problems', () => {
     ['TooManyRequestsException', 'too-many'],
     ['TooManyFailedAttemptsException', 'too-many'],
     ['NetworkError', 'offline'],
+    ['UserAlreadyAuthenticatedException', 'signed-in'],
     ['SomethingElse', 'unknown'],
   ])('reports %s as %s', async (name, kind) => {
     amplify.confirmSignIn.mockRejectedValue(named(name));
@@ -375,6 +387,12 @@ describe('problems', () => {
     amplify.signInWithRedirect.mockRejectedValue(named('NetworkError'));
 
     await expect(create().signInWithGoogle()).rejects.toMatchObject({ kind: 'offline' });
+  });
+
+  it('reports that someone is already signed in when they try Google', async () => {
+    amplify.signInWithRedirect.mockRejectedValue(named('UserAlreadyAuthenticatedException'));
+
+    await expect(create().signInWithGoogle()).rejects.toMatchObject({ kind: 'signed-in' });
   });
 
   it('reports a sign-up that Cognito turns down', async () => {
