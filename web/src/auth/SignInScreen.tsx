@@ -7,13 +7,18 @@ const PROBLEM_TEXT: Record<ProblemKind, string> = {
   expired: 'That code no longer works. Send a new one.',
   'too-many': 'Too many tries. Wait a while, then try again.',
   offline: 'No connection. Try again when you have a signal.',
+  // Not shown: the screen opens the app instead.
+  'signed-in': '',
   unknown: 'Something went wrong. Try again.',
 };
 
 const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Runs one request at a time, keeping what to say if it fails. */
-function useRequest(firstProblem?: string) {
+/**
+ * Runs one request at a time, keeping what to say if it fails. Opens the app instead if someone
+ * turns out to be signed in already.
+ */
+function useRequest(onSignedIn: () => void, firstProblem?: string) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(firstProblem);
 
@@ -23,7 +28,12 @@ function useRequest(firstProblem?: string) {
     try {
       await request();
     } catch (error) {
-      setProblem(PROBLEM_TEXT[error instanceof AuthProblem ? error.kind : 'unknown']);
+      const kind = error instanceof AuthProblem ? error.kind : 'unknown';
+      if (kind === 'signed-in') {
+        onSignedIn();
+        return;
+      }
+      setProblem(PROBLEM_TEXT[kind]);
     } finally {
       setBusy(false);
     }
@@ -63,6 +73,7 @@ export function SignInScreen({ auth, googleFailed, onSignedIn }: SignInScreenPro
         <EmailStep
           auth={auth}
           googleFailed={googleFailed}
+          onSignedIn={onSignedIn}
           email={email}
           onEmail={setEmail}
           onSent={setSent}
@@ -94,13 +105,15 @@ function Problem({ id, children }: { id: string; children: string | undefined })
 interface EmailStepProps {
   auth: AuthClient;
   googleFailed: boolean;
+  onSignedIn: () => void;
   email: string;
   onEmail: (email: string) => void;
   onSent: (sent: CodeSent) => void;
 }
 
-function EmailStep({ auth, googleFailed, email, onEmail, onSent }: EmailStepProps) {
+function EmailStep({ auth, googleFailed, onSignedIn, email, onEmail, onSent }: EmailStepProps) {
   const { busy, problem, setProblem, run } = useRequest(
+    onSignedIn,
     googleFailed ? 'Google sign-in did not work. Try again, or use your email.' : undefined,
   );
   const [badEmail, setBadEmail] = useState(false);
@@ -167,7 +180,7 @@ function CodeStep({ auth, firstSent, onSignedIn, onBack }: CodeStepProps) {
   const [sent, setSent] = useState(firstSent);
   const [code, setCode] = useState('');
   const [note, setNote] = useState('');
-  const { busy, problem, setProblem, run } = useRequest();
+  const { busy, problem, setProblem, run } = useRequest(onSignedIn);
 
   const signIn = () => {
     const digits = code.replace(/\D/g, '');
