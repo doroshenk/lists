@@ -1,4 +1,4 @@
-import { CODE, expect, expectAccessible, test } from './app';
+import { CODE, expect, expectAccessible, signInElsewhere, test } from './app';
 
 test.use({ signedIn: false, displayName: null });
 
@@ -29,4 +29,17 @@ test('someone new signs in with a code, gives a name and reaches their lists', a
 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'My Lists' })).toBeVisible();
+});
+
+test('a sign-in screen left open opens the app once someone has signed in in another tab', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await signInElsewhere(page);
+
+  await page.getByLabel('Email').fill('alex@example.com');
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await expect(page.getByLabel('Display name')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
