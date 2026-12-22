@@ -1,5 +1,11 @@
 import { DeleteCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { isListIcon, validateListName, type Role } from '@lists/shared';
+import {
+  isListIcon,
+  isListTheme,
+  validateListName,
+  type ListTheme,
+  type Role,
+} from '@lists/shared';
 import { allow, isUuid, roleIn } from './access';
 import {
   conditionFailed,
@@ -20,6 +26,8 @@ export interface NewList {
   id: string;
   name: string;
   icon: string;
+  /** Left out or null for none. */
+  theme?: string | null;
 }
 
 export interface Member {
@@ -34,6 +42,8 @@ export interface List {
   id: string;
   name: string;
   icon: string;
+  /** Null for none. */
+  theme: ListTheme | null;
   /** The role of whoever is asking. */
   role: Role;
   activeCount: number;
@@ -62,6 +72,7 @@ export async function createList(db: Db, userId: string, input: NewList): Promis
   const { id } = input;
   const name = checkName(input.name);
   const icon = checkIcon(input.icon);
+  const theme = checkTheme(input.theme ?? null);
   if (!isUuid(id)) throw new UserError('LIST_ID_INVALID');
 
   const now = Date.now();
@@ -76,6 +87,7 @@ export async function createList(db: Db, userId: string, input: NewList): Promis
                 ...listKey(id),
                 name,
                 icon,
+                theme,
                 ownerId: userId,
                 createdAt: now,
                 memberCount: 1,
@@ -145,6 +157,19 @@ export async function setListIcon(
   const icon = checkIcon(input);
   await allow(db, userId, listId, { type: 'changeListIcon' });
   await changeRow(db, listKey(listId), 'icon', icon);
+  return loadList(db, userId, listId);
+}
+
+/** Changes the list's color for everyone on it; null takes it off. */
+export async function setListTheme(
+  db: Db,
+  userId: string,
+  listId: string,
+  input: string | null,
+): Promise<List> {
+  const theme = checkTheme(input);
+  await allow(db, userId, listId, { type: 'changeListTheme' });
+  await changeRow(db, listKey(listId), 'theme', theme);
   return loadList(db, userId, listId);
 }
 
@@ -238,8 +263,8 @@ export async function removeFromList(db: Db, listId: string, userId: string): Pr
 async function changeRow(
   db: Db,
   key: { pk: string; sk: string },
-  field: 'name' | 'icon' | 'muted',
-  value: string | boolean,
+  field: 'name' | 'icon' | 'theme' | 'muted',
+  value: string | boolean | null,
 ): Promise<void> {
   try {
     await db.client.send(
@@ -286,6 +311,8 @@ async function loadLists(db: Db, userId: string, listIds: string[]): Promise<Lis
     id,
     name: String(details.name),
     icon: String(details.icon),
+    // Lists made before themes have none.
+    theme: typeof details.theme === 'string' && isListTheme(details.theme) ? details.theme : null,
     role,
     activeCount: Number(details.activeCount),
     starredCount: Number(details.starredCount),
@@ -337,4 +364,9 @@ function checkName(input: string): string {
 function checkIcon(icon: string): string {
   if (!isListIcon(icon)) throw new UserError('LIST_ICON_INVALID');
   return icon;
+}
+
+function checkTheme(theme: string | null): ListTheme | null {
+  if (theme !== null && !isListTheme(theme)) throw new UserError('LIST_THEME_INVALID');
+  return theme;
 }

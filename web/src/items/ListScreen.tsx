@@ -5,6 +5,7 @@ import type { LiveClient } from '../live/live';
 import { usePhotoLinks } from '../photos/use-photo-links';
 import { StatusPill } from '../sync/StatusPill';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { themeAttribute } from '../theme/list-themes';
 import { TopBar } from '../ui/TopBar';
 import { AddItem } from './AddItem';
 import { arrange } from './arrange';
@@ -52,6 +53,7 @@ function OpenList({ listId, live }: ListScreenProps & { listId: string }) {
         <ItemDetail
           key={item.id}
           item={item}
+          theme={loaded.list.theme}
           links={links}
           onSave={(changes, photo) => {
             if (Object.keys(changes).length > 0) open.change(item, changes);
@@ -99,7 +101,10 @@ function OpenList({ listId, live }: ListScreenProps & { listId: string }) {
   );
 
   return (
-    <div className="list-view">
+    <div
+      className="list-view"
+      {...themeAttribute(loaded.is === 'ready' ? loaded.list.theme : null)}
+    >
       <style>{itemsCss}</style>
       <TopBar
         title={loaded.is === 'ready' ? loaded.list.name : 'List'}

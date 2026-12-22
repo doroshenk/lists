@@ -309,6 +309,66 @@ export const listsCss = `
   opacity: 0;
   cursor: pointer;
 }
+.theme-picker {
+  min-width: 0;
+  margin: 20px 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.theme-picker legend {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.theme-picker label {
+  position: relative;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border: 2px solid var(--color-control);
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+/* No theme: an empty circle with a line through it. */
+.theme-picker label:not([data-list-theme])::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  right: 4px;
+  border-top: 2px solid var(--color-control);
+  transform: rotate(-45deg);
+}
+.theme-picker label[data-list-theme] {
+  border-color: var(--color-list-ink);
+  background: var(--color-list-ink);
+}
+.theme-picker label:has(:checked) {
+  outline: 3px solid var(--color-text);
+  outline-offset: 2px;
+}
+.theme-picker label:has(:focus-visible) {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.theme-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.my-lists [data-list-theme] .icon {
+  background: var(--color-list-wash);
+}
+.my-lists [data-list-theme] h2 {
+  color: var(--color-list-ink);
+}
 .list-settings .toggle {
   display: flex;
   align-items: center;

@@ -5,6 +5,7 @@ export const GROCERIES: List = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Groceries',
   icon: '🛒',
+  theme: null,
   role: 'owner',
   activeCount: 6,
   starredCount: 2,
@@ -21,6 +22,9 @@ export const fakeLists = (parts: Partial<ListsClient> = {}): ListsClient => ({
   create: vi.fn((list) => Promise.resolve({ ...GROCERIES, ...list, members: [] })),
   rename: vi.fn<ListsClient['rename']>((id, name) => Promise.resolve({ ...GROCERIES, id, name })),
   setIcon: vi.fn<ListsClient['setIcon']>((id, icon) => Promise.resolve({ ...GROCERIES, id, icon })),
+  setTheme: vi.fn<ListsClient['setTheme']>((id, theme) =>
+    Promise.resolve({ ...GROCERIES, id, theme }),
+  ),
   setMuted: vi.fn<ListsClient['setMuted']>((id, muted) =>
     Promise.resolve({ ...GROCERIES, id, muted }),
   ),

@@ -1,4 +1,4 @@
-import { LIST_NAME_MAX_LENGTH, validateListName } from '@lists/shared';
+import { LIST_NAME_MAX_LENGTH, validateListName, type ListTheme } from '@lists/shared';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import { ApiProblem } from '../api/graphql';
@@ -13,6 +13,7 @@ import { ListActions } from './ListActions';
 import { listsCss } from './lists-css';
 import { Members } from './Members';
 import { Notifications } from './Notifications';
+import { ThemePicker } from './ThemePicker';
 
 type Loaded = { is: 'loading' | 'failed' | 'gone' } | { is: 'ready'; list: List };
 
@@ -82,6 +83,13 @@ export function ListSettingsScreen({ lists, invites }: ListSettingsScreenProps) 
               lists={lists}
               list={loaded.list}
               onRenamed={show}
+              onGone={() => {
+                setLoaded({ is: 'gone' });
+              }}
+            />
+            <Theme
+              lists={lists}
+              list={loaded.list}
               onGone={() => {
                 setLoaded({ is: 'gone' });
               }}
@@ -205,6 +213,51 @@ function NameAndIcon({ lists, list, onRenamed, onGone }: NameAndIconProps) {
       {iconProblem && (
         <p role="alert" className="note problem">
           {iconProblem}
+        </p>
+      )}
+    </>
+  );
+}
+
+interface ThemeProps {
+  lists: ListsClient;
+  list: List;
+  onGone: () => void;
+}
+
+/** The list's color, for everyone on it. Saved as soon as one is picked. */
+function Theme({ lists, list, onGone }: ThemeProps) {
+  const [theme, setTheme] = useState<ListTheme | null>(list.theme ?? null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+
+  const pick = async (next: ListTheme | null) => {
+    if (busy) return;
+    setBusy(true);
+    setProblem(undefined);
+    setTheme(next);
+    try {
+      await lists.setTheme(list.id, next);
+    } catch (error) {
+      if (isGone(error)) onGone();
+      setTheme(theme);
+      setProblem(saveFailedText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <ThemePicker
+        theme={theme}
+        onPick={(next) => {
+          void pick(next);
+        }}
+      />
+      {problem && (
+        <p role="alert" className="note problem">
+          {problem}
         </p>
       )}
     </>

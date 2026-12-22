@@ -177,6 +177,7 @@ interface PretendList {
   id: string;
   name: string;
   icon: string;
+  theme: string | null;
   role: 'owner' | 'member';
   activeCount: number;
   starredCount: number;
@@ -225,6 +226,7 @@ function pretendApi(displayName: string | null): PretendApi {
       id: '11111111-1111-4111-8111-111111111111',
       name: 'Groceries',
       icon: '🛒',
+      theme: null,
       role: 'owner',
       activeCount: 1,
       starredCount: 0,
@@ -361,6 +363,11 @@ function pretendApi(displayName: string | null): PretendApi {
       list.icon = variables.icon as string;
       return list;
     },
+    setListTheme: (variables) => {
+      const list = findList(variables);
+      list.theme = (variables.theme as string | null) ?? null;
+      return list;
+    },
     setListMuted: (variables) => {
       const list = findList(variables);
       list.muted = variables.muted as boolean;
@@ -411,7 +418,8 @@ function pretendApi(displayName: string | null): PretendApi {
     acceptInvite: () => {
       const { listId: id, listName: name, icon, activeCount } = COSTCO_INVITE;
       const counts = { activeCount, starredCount: 0, muted: false };
-      const list: PretendList = { id, name, icon, role: 'member', ...counts, members: [me()] };
+      const about = { id, name, icon, theme: null, role: 'member' as const };
+      const list: PretendList = { ...about, ...counts, members: [me()] };
       lists.push(list);
       return list;
     },
@@ -420,9 +428,12 @@ function pretendApi(displayName: string | null): PretendApi {
     savePushSubscription: () => true,
     removePushSubscription: () => true,
     createList: (variables) => {
-      const { id, name, icon } = variables as { id: string; name: string; icon: string };
+      const { id, name, icon, theme } = variables as Pick<PretendList, 'id' | 'name' | 'icon'> & {
+        theme?: string | null;
+      };
       const counts = { activeCount: 0, starredCount: 0, muted: false };
-      const list: PretendList = { id, name, icon, role: 'owner', ...counts, members: [me()] };
+      const about = { id, name, icon, theme: theme ?? null, role: 'owner' as const };
+      const list: PretendList = { ...about, ...counts, members: [me()] };
       lists.push(list);
       return list;
     },

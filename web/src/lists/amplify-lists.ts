@@ -5,6 +5,7 @@ export const LIST_FIELDS = `
   id
   name
   icon
+  theme
   role
   activeCount
   starredCount
@@ -24,14 +25,14 @@ export const amplifyLists: ListsClient = {
     return lists;
   },
 
-  async create({ id, name, icon }) {
+  async create({ id, name, icon, theme }) {
     const { createList } = await graphql<{ createList: List }>(
       `
-        mutation CreateList($id: ID!, $name: String!, $icon: String!) {
-          createList(id: $id, name: $name, icon: $icon) { ${LIST_FIELDS} }
+        mutation CreateList($id: ID!, $name: String!, $icon: String!, $theme: String) {
+          createList(id: $id, name: $name, icon: $icon, theme: $theme) { ${LIST_FIELDS} }
         }
       `,
-      { id, name, icon },
+      { id, name, icon, theme },
     );
     return createList;
   },
@@ -58,6 +59,18 @@ export const amplifyLists: ListsClient = {
       { listId, icon },
     );
     return setListIcon;
+  },
+
+  async setTheme(listId, theme) {
+    const { setListTheme } = await graphql<{ setListTheme: List }>(
+      `
+        mutation SetListTheme($listId: ID!, $theme: String) {
+          setListTheme(listId: $listId, theme: $theme) { ${LIST_FIELDS} }
+        }
+      `,
+      { listId, theme },
+    );
+    return setListTheme;
   },
 
   async setMuted(listId, muted) {

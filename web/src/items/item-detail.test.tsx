@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ApiProblem } from '../api/graphql';
 import { fakeLists, GROCERIES } from '../lists/fake-lists';
+import type { ListsClient } from '../lists/lists';
 import { fakeLive } from '../live/fake-live';
 import { emptyPhone, WithSync } from '../sync/with-sync';
 import { fakeItem, fakeItems } from './fake-items';
@@ -21,9 +22,14 @@ afterEach(async () => {
 const LIST = `/lists/${GROCERIES.id}`;
 const MILK = fakeItem('Milk', { quantity: '2', note: 'oat' });
 
-const openAt = async (path: string, items: Item[], parts: Partial<ItemsClient> = {}) => {
+const openAt = async (
+  path: string,
+  items: Item[],
+  parts: Partial<ItemsClient> = {},
+  listParts: Partial<ListsClient> = {},
+) => {
   const client = fakeItems(items, parts);
-  const lists = fakeLists();
+  const lists = fakeLists(listParts);
   const live = fakeLive();
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -63,6 +69,17 @@ describe('an item', () => {
     expect(screen.getByLabelText('Note')).toHaveValue('oat');
     expect(screen.getByText(/^Added by Alex · /)).toBeInTheDocument();
     expect(screen.getByText('Not checked off yet')).toBeInTheDocument();
+  });
+
+  it("has its list's theme, for the color of its star", async () => {
+    const themed = () => Promise.resolve([{ ...GROCERIES, theme: 'pink' as const }]);
+    await openAt(`${LIST}/items/${MILK.id}`, [MILK], {}, { load: themed });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Item' }).closest('form'),
+      ).toHaveAttribute('data-list-theme', 'pink');
+    });
   });
 
   it('says who checked it off', async () => {

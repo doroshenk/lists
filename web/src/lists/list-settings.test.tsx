@@ -139,7 +139,7 @@ describe('changing the icon', () => {
   it('saves the new one', async () => {
     const lists = await open();
     expect(icon()).toHaveTextContent('🛒');
-    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Box' })).toBeNull();
     await userEvent.click(icon());
     await userEvent.click(screen.getByRole('radio', { name: 'Box' }));
 
@@ -160,6 +160,50 @@ describe('changing the icon', () => {
     await open({ setIcon: fails('LIST_NOT_FOUND') });
     await userEvent.click(icon());
     await userEvent.click(screen.getByRole('radio', { name: 'Box' }));
+
+    expect(await screen.findByText(/not on this list any more/)).toBeInTheDocument();
+  });
+});
+
+describe('changing the theme', () => {
+  const radio = (name: string) => screen.getByRole('radio', { name });
+
+  it('shows the one it has, and saves a new one', async () => {
+    const lists = await withList({ theme: 'teal' });
+    expect(radio('Teal')).toBeChecked();
+    expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument();
+    await userEvent.click(radio('Green'));
+
+    expect(lists.setTheme).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, 'green');
+    expect(radio('Green')).toBeChecked();
+  });
+
+  it('takes it off with No theme', async () => {
+    const lists = await withList({ theme: 'teal' });
+    await userEvent.click(radio('No theme'));
+
+    expect(lists.setTheme).toHaveBeenCalledExactlyOnceWith(GROCERIES.id, null);
+  });
+
+  it('has none for a list kept on the phone from before themes', async () => {
+    const before: List = { ...GROCERIES };
+    delete before.theme;
+    await open({ load: () => Promise.resolve([before]) });
+
+    expect(radio('No theme')).toBeChecked();
+  });
+
+  it('puts the old one back when it fails', async () => {
+    await withList({ theme: 'teal' }, { setTheme: fails('OFFLINE') });
+    await userEvent.click(radio('Red'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+    expect(radio('Teal')).toBeChecked();
+  });
+
+  it('says so when they have been taken off the list', async () => {
+    await open({ setTheme: fails('LIST_NOT_FOUND') });
+    await userEvent.click(radio('Red'));
 
     expect(await screen.findByText(/not on this list any more/)).toBeInTheDocument();
   });

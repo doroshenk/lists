@@ -27,6 +27,7 @@ export function keptLists({ store, sync, lists }: KeptListsOptions): ListsClient
     create: (list) => keep(lists.create(list)),
     rename: (listId, name) => keep(lists.rename(listId, name)),
     setIcon: (listId, icon) => keep(lists.setIcon(listId, icon)),
+    setTheme: (listId, theme) => keep(lists.setTheme(listId, theme)),
     setMuted: (listId, muted) => keep(lists.setMuted(listId, muted)),
     transfer: (listId, memberId) => keep(lists.transfer(listId, memberId)),
 

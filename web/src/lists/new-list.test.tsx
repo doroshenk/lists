@@ -52,7 +52,20 @@ describe('a new list', () => {
       id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
       name: 'Costco',
       icon: '📦',
+      theme: null,
     });
+  });
+
+  it('starts with no theme, and can have one', async () => {
+    const create = open();
+    expect(screen.getByRole('radio', { name: 'No theme' })).toBeChecked();
+    expect(screen.getAllByRole('radio', { name: /^(No theme|Red|Teal|Brown)$/ })).toHaveLength(4);
+    await typeName('Costco');
+    await userEvent.click(screen.getByRole('radio', { name: 'Teal' }));
+    await press();
+
+    await screen.findByText('Groceries');
+    expect(sent(create, 0)).toMatchObject({ name: 'Costco', theme: 'teal' });
   });
 
   it('starts with a shopping cart', () => {

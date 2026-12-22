@@ -18,7 +18,7 @@ describe('amplifyLists', () => {
 
   it('makes a list', async () => {
     graphql.mockResolvedValue({ createList: GROCERIES });
-    const list = { id: GROCERIES.id, name: 'Groceries', icon: '🛒' };
+    const list = { id: GROCERIES.id, name: 'Groceries', icon: '🛒', theme: 'teal' as const };
 
     expect(await amplifyLists.create(list)).toEqual(GROCERIES);
     expect(graphql).toHaveBeenCalledWith(expect.stringContaining('createList'), list);
@@ -42,6 +42,25 @@ describe('amplifyLists', () => {
       listId: 'l1',
       icon: '🛒',
     });
+  });
+
+  it("changes a list's theme, or takes it off", async () => {
+    graphql.mockResolvedValue({ setListTheme: GROCERIES });
+
+    expect(await amplifyLists.setTheme('l1', 'teal')).toEqual(GROCERIES);
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining('setListTheme('), {
+      listId: 'l1',
+      theme: 'teal',
+    });
+    await amplifyLists.setTheme('l1', null);
+    expect(graphql).toHaveBeenLastCalledWith(expect.any(String), { listId: 'l1', theme: null });
+  });
+
+  it('asks for every list with its theme', async () => {
+    graphql.mockResolvedValue({ lists: [] });
+    await amplifyLists.load();
+
+    expect(graphql).toHaveBeenCalledWith(expect.stringMatching(/\btheme\b/));
   });
 
   it('mutes a list', async () => {

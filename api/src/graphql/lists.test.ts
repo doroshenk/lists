@@ -2,7 +2,15 @@ import { DeleteCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeDb } from './fake-db';
 import { byUser, inviteKey, itemKey, listInvites, listKey, memberKey, profileKey } from './keys';
-import { createList, deleteList, listMine, renameList, setListIcon, setListMuted } from './lists';
+import {
+  createList,
+  deleteList,
+  listMine,
+  renameList,
+  setListIcon,
+  setListMuted,
+  setListTheme,
+} from './lists';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const OTHER_ID = '00000000-0000-4000-8000-000000000002';
@@ -32,6 +40,7 @@ describe('createList', () => {
       id: ID,
       name: 'Costco',
       icon: '🛒',
+      theme: null,
       role: 'owner',
       activeCount: 0,
       starredCount: 0,
@@ -44,6 +53,13 @@ describe('createList', () => {
     expect(db.get(profileKey('ann'))).toMatchObject({ displayName: 'Ann', listCount: 1 });
   });
 
+  it('can have a theme', async () => {
+    expect(
+      await createList(db, 'ann', { id: ID, name: 'Costco', icon: '🛒', theme: 'teal' }),
+    ).toMatchObject({ theme: 'teal' });
+    expect(db.get(listKey(ID))).toMatchObject({ theme: 'teal' });
+  });
+
   it('tidies the name', async () => {
     expect(await create(ID, '  Costco ')).toMatchObject({ name: 'Costco' });
   });
@@ -52,6 +68,7 @@ describe('createList', () => {
     [{ name: ' ' }, 'LIST_NAME_REQUIRED'],
     [{ name: 'a'.repeat(51) }, 'LIST_NAME_TOO_LONG'],
     [{ icon: 'x' }, 'LIST_ICON_INVALID'],
+    [{ theme: 'grey' }, 'LIST_THEME_INVALID'],
     [{ id: 'abc' }, 'LIST_ID_INVALID'],
     [{ id: 'a#b' }, 'LIST_ID_INVALID'],
   ])('refuses %j', async (bad, code) => {
@@ -178,6 +195,7 @@ describe('listMine', () => {
 describe.each([
   ['renameList', () => renameList(db, 'bob', ID, 'Groceries'), { name: 'Groceries' }],
   ['setListIcon', () => setListIcon(db, 'bob', ID, '🔨'), { icon: '🔨' }],
+  ['setListTheme', () => setListTheme(db, 'bob', ID, 'green'), { theme: 'green' }],
 ] as const)('%s', (_, change, changed) => {
   it('works for any member', async () => {
     await create();
@@ -201,6 +219,15 @@ describe.each([
 
     await expect(change()).rejects.toThrow('LIST_NOT_FOUND');
     expect(db.get(listKey(ID))).toBeUndefined();
+  });
+});
+
+describe('setListTheme', () => {
+  it('takes the theme off with null', async () => {
+    await createList(db, 'ann', { id: ID, name: 'Costco', icon: '🛒', theme: 'teal' });
+
+    expect(await setListTheme(db, 'ann', ID, null)).toMatchObject({ theme: null });
+    expect(await listMine(db, 'ann')).toMatchObject([{ theme: null }]);
   });
 });
 
@@ -247,6 +274,7 @@ describe('changing a list', () => {
     [() => renameList(db, 'ann', ID, ''), 'LIST_NAME_REQUIRED'],
     [() => renameList(db, 'ann', ID, 'a'.repeat(51)), 'LIST_NAME_TOO_LONG'],
     [() => setListIcon(db, 'ann', ID, 'x'), 'LIST_ICON_INVALID'],
+    [() => setListTheme(db, 'ann', ID, 'Red'), 'LIST_THEME_INVALID'],
     [() => renameList(db, 'ann', 'a#b', 'Groceries'), 'LIST_NOT_FOUND'],
   ])('refuses what breaks the rules (%#)', async (change, code) => {
     await create();

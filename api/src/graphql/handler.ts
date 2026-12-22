@@ -40,6 +40,7 @@ import {
   listMine,
   renameList,
   setListIcon,
+  setListTheme,
   setListMuted,
   type NewList,
 } from './lists';
@@ -133,6 +134,13 @@ const resolvers = new Map<string, Resolver>([
     (db, userId, args) => {
       const { listId, icon } = args as { listId: string; icon: string };
       return setListIcon(db, userId, listId, icon);
+    },
+  ],
+  [
+    'Mutation.setListTheme',
+    (db, userId, args) => {
+      const { listId, theme } = args as { listId: string; theme?: string | null };
+      return setListTheme(db, userId, listId, theme ?? null);
     },
   ],
   [

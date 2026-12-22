@@ -52,11 +52,13 @@ describe("the person's lists", () => {
     expect(await names()).toEqual(['Party']);
     await lists.setIcon(L1, '📦');
     expect((await store.lists())[0]?.icon).toBe('📦');
+    await lists.setTheme(L1, 'pink');
+    expect((await store.lists())[0]?.theme).toBe('pink');
     await lists.setMuted(L1, true);
     expect((await store.lists())[0]?.muted).toBe(true);
     await lists.transfer(L1, 'u2');
     expect((await store.lists())[0]?.role).toBe('member');
-    await lists.create({ id: 'new', name: 'New', icon: '🛒' });
+    await lists.create({ id: 'new', name: 'New', icon: '🛒', theme: null });
     expect(await names()).toEqual(['Groceries', 'New']);
   });
 

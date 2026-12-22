@@ -82,6 +82,21 @@ describe('a list', () => {
     expect(await screen.findByText('Synced')).toBeInTheDocument();
   });
 
+  it('has its theme, for the colors of its name, headings and stars', async () => {
+    await open([], {}, { load: () => Promise.resolve([{ ...GROCERIES, theme: 'teal' }]) });
+
+    expect(screen.getByRole('main').closest('.list-view')).toHaveAttribute(
+      'data-list-theme',
+      'teal',
+    );
+  });
+
+  it('has no theme when it has none', async () => {
+    await open([]);
+
+    expect(screen.getByRole('main').closest('.list-view')).not.toHaveAttribute('data-list-theme');
+  });
+
   it('puts starred items above the rest', async () => {
     await open([fakeItem('Eggs'), fakeItem('Milk', { starred: 1 })]);
 
