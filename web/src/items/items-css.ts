@@ -211,6 +211,15 @@ export const itemsCss = `
   fill: var(--color-accent);
   stroke: var(--color-accent);
 }
+/* A list's theme colors its name, its Starred and Items headings, and filled stars. */
+.list-view[data-list-theme] .top-bar h1,
+.list-view[data-list-theme] section:not(.checked) > h2 {
+  color: var(--color-list-ink);
+}
+.list-view[data-list-theme] .star[aria-pressed='true'] svg {
+  fill: var(--color-list-ink);
+  stroke: var(--color-list-ink);
+}
 .list-view .delete {
   flex: none;
   width: 88px;
@@ -417,6 +426,10 @@ export const itemsCss = `
 }
 .item-detail .star[aria-pressed='true'] svg {
   fill: currentColor;
+}
+.item-detail[data-list-theme] .star[aria-pressed='true'] svg {
+  fill: var(--color-list-ink);
+  stroke: var(--color-list-ink);
 }
 .item-detail .photo-field {
   margin-bottom: 16px;

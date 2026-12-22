@@ -63,6 +63,19 @@ describe('my lists', () => {
     expect(screen.getByText(/^(Syncing|Synced|Offline)$/)).toBeInTheDocument();
   });
 
+  it("shows each list in its theme's color", async () => {
+    open({
+      load: () =>
+        Promise.resolve([GROCERIES, { ...GROCERIES, id: 'other', name: 'Costco', theme: 'green' }]),
+    });
+
+    const links = (await screen.findAllByRole('listitem')).map((row) =>
+      within(row).getByRole('link'),
+    );
+    expect(links[0]).not.toHaveAttribute('data-list-theme');
+    expect(links[1]).toHaveAttribute('data-list-theme', 'green');
+  });
+
   it.each([
     [6, 2, '6 items · 2 starred'],
     [12, 0, '12 items'],

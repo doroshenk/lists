@@ -5,10 +5,12 @@ import {
   validateItemName,
   validateItemNote,
   validateItemQuantity,
+  type ListTheme,
 } from '@lists/shared';
 import { useState } from 'react';
 import { PhotoField } from '../photos/PhotoField';
 import type { PhotoLinks } from '../photos/use-photo-links';
+import { themeAttribute } from '../theme/list-themes';
 import { whenText } from './arrange';
 import { photoOf, type Item, type ItemChanges } from './items';
 
@@ -24,6 +26,8 @@ type TextField = (typeof TEXTS)[number]['field'];
 
 interface ItemDetailProps {
   item: Item;
+  /** The list's, for the color of the star. */
+  theme?: ListTheme | null;
   links: PhotoLinks;
   /** Called only if something changed. A photo of null takes off the one there was. */
   onSave: (changes: ItemChanges, photo?: Blob | null) => void;
@@ -32,7 +36,7 @@ interface ItemDetailProps {
 }
 
 /** Everything about one item (design/5-item-detail.png). */
-export function ItemDetail({ item, links, onSave, onDelete, onClose }: ItemDetailProps) {
+export function ItemDetail({ item, theme, links, onSave, onDelete, onClose }: ItemDetailProps) {
   // As it was when it was opened, to tell what this person changed from what others did meanwhile.
   const [before] = useState(() => ({
     name: item.name?.value ?? '',
@@ -78,6 +82,7 @@ export function ItemDetail({ item, links, onSave, onDelete, onClose }: ItemDetai
   return (
     <form
       className="item-detail"
+      {...themeAttribute(theme)}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();

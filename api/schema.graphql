@@ -60,13 +60,15 @@ type Mutation {
   """
   Makes a list owned by the signed-in person. The app makes the id, a random UUID, so it is safe
   to send the same list again after no answer. Fails with LIST_NAME_REQUIRED, LIST_NAME_TOO_LONG,
-  LIST_ICON_INVALID, LIST_ID_INVALID or TOO_MANY_LISTS.
+  LIST_ICON_INVALID, LIST_THEME_INVALID, LIST_ID_INVALID or TOO_MANY_LISTS.
   """
-  createList(id: ID!, name: String!, icon: String!): List!
-  "These three fail with LIST_NOT_FOUND if the signed-in person is not on the list."
+  createList(id: ID!, name: String!, icon: String!, theme: String): List!
+  "These four fail with LIST_NOT_FOUND if the signed-in person is not on the list."
   renameList(listId: ID!, name: String!): List!
   "The icon is one emoji."
   setListIcon(listId: ID!, icon: String!): List!
+  "For everyone on the list. Null takes the theme off. Fails with LIST_THEME_INVALID."
+  setListTheme(listId: ID!, theme: String): List!
   """
   Turns push notifications about new items off or on, for this list and the signed-in person only.
   Fails with LIST_NOT_FOUND.
@@ -188,6 +190,8 @@ type List {
   name: String!
   "One emoji."
   icon: String!
+  "Its color: red, orange, amber, green, teal, blue, indigo, purple, pink or brown. Null for none."
+  theme: String
   "The signed-in person's role."
   role: Role!
   "How many items are not checked off."

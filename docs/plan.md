@@ -44,7 +44,7 @@ Every member is a full editor of items; only the owner can remove people or dele
 | --- | --- | --- |
 | Add, edit, check, star, delete items | Yes | Yes |
 | Clear checked items | Yes | Yes |
-| Rename list, change emoji | Yes | Yes |
+| Rename list, change emoji or theme | Yes | Yes |
 | Invite people | Yes | Yes |
 | Revoke invites | Any | Own only |
 | Remove a member | Yes | No |
@@ -56,7 +56,8 @@ There is no read-only viewer role in v1.
 
 ### Lists
 
-- Fields: **name** (required, max 50 characters) and an **emoji icon**. No color.
+- Fields: **name** (required, max 50 characters), an **emoji icon** and an optional **theme**.
+- **Theme:** none, or one of 10 colors (red, orange, amber, green, teal, blue, indigo, purple, pink, brown), shared by everyone on the list. It colors the list's name and its Starred and Items headings in the list view, filled stars there and on item detail, and the list's name and icon tile on My Lists; item names keep the usual text color. Each color has a light and a dark mode shade that meet WCAG AA. It is picked on New list and in list settings and, like the icon, changing it needs a signal; last change wins.
 - Deleting a list (owner only) hard-deletes all items, photos and pending invites for everyone, after a confirmation naming the members affected. Members are not notified; it disappears.
 - **Limits:** 50 lists per user, 500 active items per list, 20 members per list.
 
@@ -237,10 +238,10 @@ Screen mockups are in [design/](../design/).
 
 1. **Welcome / sign-in:** Google button and email code field.
 2. **First-run setup:** display name, then the Add to Home Screen guide (separate iPhone and Android steps).
-3. **My Lists (home):** each list's emoji, name, active item count and member initials.
+3. **My Lists (home):** each list's emoji, name, active item count and member initials, in the list's theme color if it has one.
 4. **List view:** add-item bar at the bottom, starred items, active items newest first, collapsed Checked (n) section with Clear checked items.
 5. **Item detail:** name, quantity, note, photo, star, added by and checked by.
-6. **List settings:** rename, emoji, members, invite, mute notifications, leave or delete.
+6. **List settings:** rename, emoji, theme, members, invite, mute notifications, leave or delete.
 7. **Accept invite:** "John invited you to *Costco*" with Join and Decline.
 8. **Settings:** display name, notifications, sign out, delete account.
 

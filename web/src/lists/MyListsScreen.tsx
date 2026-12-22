@@ -9,6 +9,7 @@ import type { OpenList } from '../store/store';
 import { withPending } from '../sync/pending';
 import { StatusPill } from '../sync/StatusPill';
 import { useSync } from '../sync/sync-context';
+import { themeAttribute } from '../theme/list-themes';
 import { PageHeader } from '../ui/PageHeader';
 import { Avatars } from './Avatars';
 import { listsCss } from './lists-css';
@@ -97,7 +98,7 @@ export function MyListsScreen({ live }: MyListsScreenProps) {
         <ul>
           {lists.map(({ list, ...on }) => (
             <li key={list.id}>
-              <Link to={`/lists/${list.id}`}>
+              <Link to={`/lists/${list.id}`} {...themeAttribute(list.theme)}>
                 <span className="icon" aria-hidden="true">
                   {list.icon}
                 </span>

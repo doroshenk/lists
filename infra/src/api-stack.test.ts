@@ -67,6 +67,7 @@ describe.each(['dev', 'prod'] as const)('ApiStack (%s)', (stage) => {
     ['Mutation', 'createList'],
     ['Mutation', 'renameList'],
     ['Mutation', 'setListIcon'],
+    ['Mutation', 'setListTheme'],
     ['Mutation', 'setListMuted'],
     ['Mutation', 'deleteAccount'],
     ['Mutation', 'reportError'],

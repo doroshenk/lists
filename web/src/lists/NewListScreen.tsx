@@ -1,4 +1,4 @@
-import { LIST_NAME_MAX_LENGTH, validateListName } from '@lists/shared';
+import { LIST_NAME_MAX_LENGTH, validateListName, type ListTheme } from '@lists/shared';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiProblem } from '../api/graphql';
@@ -8,6 +8,7 @@ import { IconPicker } from './IconPicker';
 import { LIST_ICONS } from './icons';
 import type { ListsClient, NewList } from './lists';
 import { listsCss } from './lists-css';
+import { ThemePicker } from './ThemePicker';
 
 export function NewListScreen({ lists }: { lists: ListsClient }) {
   const navigate = useNavigate();
@@ -15,13 +16,14 @@ export function NewListScreen({ lists }: { lists: ListsClient }) {
     id: crypto.randomUUID(),
     name: '',
     icon: LIST_ICONS[0].icon,
+    theme: null,
   }));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ text: string; badName: boolean }>();
 
   // If the list was sent but no answer came, the API may have it, and would keep it as it was. So
   // a changed one is a new list.
-  const change = (changes: { name?: string; icon?: string }) => {
+  const change = (changes: { name?: string; icon?: string; theme?: ListTheme | null }) => {
     setList({ ...list, ...changes, id: crypto.randomUUID() });
   };
 
@@ -72,6 +74,12 @@ export function NewListScreen({ lists }: { lists: ListsClient }) {
             icon={list.icon}
             onPick={(icon) => {
               if (!busy) change({ icon });
+            }}
+          />
+          <ThemePicker
+            theme={list.theme}
+            onPick={(theme) => {
+              if (!busy) change({ theme });
             }}
           />
           <div className="bottom">

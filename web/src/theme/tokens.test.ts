@@ -41,6 +41,10 @@ describe('theme tokens', () => {
     );
   });
 
+  it("include each list theme's colors", () => {
+    expect(themeCss()).toContain("[data-list-theme='teal']");
+  });
+
   it('let the browser draw its own controls in the matching scheme', () => {
     expect(themeCss()).toContain('color-scheme: light dark;');
   });

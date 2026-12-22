@@ -1,4 +1,4 @@
-import type { Role } from '@lists/shared';
+import type { ListTheme, Role } from '@lists/shared';
 
 export interface Member {
   id: string;
@@ -16,6 +16,8 @@ export interface List {
   name: string;
   /** One emoji. */
   icon: string;
+  /** Its color, for everyone on it. Null, or missing from a copy kept before themes, for none. */
+  theme?: ListTheme | null;
   /** The signed-in person's role. */
   role: Role;
   /** How many items are not checked off, and how many of those are starred. */
@@ -30,6 +32,7 @@ export interface NewList {
   id: string;
   name: string;
   icon: string;
+  theme: ListTheme | null;
 }
 
 export interface ListsClient {
@@ -39,6 +42,8 @@ export interface ListsClient {
   create: (list: NewList) => Promise<List>;
   rename: (listId: string, name: string) => Promise<List>;
   setIcon: (listId: string, icon: string) => Promise<List>;
+  /** Null takes the theme off. */
+  setTheme: (listId: string, theme: ListTheme | null) => Promise<List>;
   setMuted: (listId: string, muted: boolean) => Promise<List>;
   /** For the owner only. Also revokes the invites they sent. */
   removeMember: (listId: string, memberId: string) => Promise<void>;

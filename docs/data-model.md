@@ -18,7 +18,7 @@ one group, or a run of neighbours within it, so things that are read together sh
 | Errors the app reported in an hour | `USER#<user>` | `REPORTS#<hour>` | | | `count` | a day after the hour |
 | When someone was last active | `USER#<user>` | `ACTIVE` | | | `at`, written at most once an hour, and never while the account has a `DELETED` row | after a year |
 | Photo uploads this hour | `USER#<user>` | `UPLOADS#<hour>` | | | `count` | after the hour |
-| List | `LIST#<list>` | `META` | | | `name`, `icon`, `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
+| List | `LIST#<list>` | `META` | | | `name`, `icon`, `theme` (null for none), `ownerId`, `createdAt`, `memberCount`, `activeCount`, `starredCount` | |
 | Member | `LIST#<list>` | `MEMBER#<user>` | `USER#<user>` | `LIST#<list>` | `role`, `joinedAt`, `muted` | |
 | Item | `LIST#<list>` | `ITEM#<item>` | | | `created`, `fields`, `deleted`, `version` | see below |
 | Items added that people have not been told about | `LIST#<list>` | `ADDS` | | | `lastAt`, and a count for each person, `by#<user>` | after a day |

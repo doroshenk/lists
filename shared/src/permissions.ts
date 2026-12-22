@@ -14,6 +14,7 @@ export type Action =
   | { type: 'clearChecked' }
   | { type: 'renameList' }
   | { type: 'changeListIcon' }
+  | { type: 'changeListTheme' }
   | { type: 'invite' }
   /** The owner can revoke any invite; a member only the ones they sent. */
   | { type: 'revokeInvite'; sentByActor: boolean }
@@ -37,6 +38,7 @@ export function can(role: Role | null, action: Action): boolean {
     case 'clearChecked':
     case 'renameList':
     case 'changeListIcon':
+    case 'changeListTheme':
     case 'invite':
       return true;
     case 'revokeInvite':

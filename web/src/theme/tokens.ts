@@ -1,3 +1,5 @@
+import { listThemeCss } from './list-themes';
+
 /** Colors from the mockups in design/. Both themes define the same names. */
 export const light = {
   background: '#EEF2F6',
@@ -74,5 +76,5 @@ ${colors(light, '  ')}
 ${colors(dark, '    ')}
   }
 }
-`;
+${listThemeCss()}`;
 }

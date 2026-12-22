@@ -84,6 +84,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectAccessible(page);
     });
 
+    test('a list with a theme', async ({ page }) => {
+      await page.goto('/lists/11111111-1111-4111-8111-111111111111/settings');
+      await page.getByRole('radio', { name: 'Amber' }).check();
+      await expectAccessible(page);
+
+      await page.getByRole('link', { name: 'Back to the list' }).click();
+      await expect(page.locator('.list-view[data-list-theme="amber"]')).toBeVisible();
+      await expectAccessible(page);
+
+      await page.getByRole('link', { name: 'Back to My Lists' }).click();
+      await expect(page.locator('[data-list-theme="amber"]')).toBeVisible();
+      await expectAccessible(page);
+    });
+
     test('an item', async ({ page }) => {
       await page.goto('/lists/11111111-1111-4111-8111-111111111111/items/item-bananas');
       await page.getByLabel('Name').fill('');
