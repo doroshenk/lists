@@ -17,7 +17,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "@lists/shared": "workspace:*",
     "@smithy/signature-v4": "^5.7.6",
-    "web-push": "^3.6.7"
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.166",
