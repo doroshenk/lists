@@ -7,13 +7,13 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
-    "aws-cdk": "^2.1150.0",
+    "aws-cdk": "^2.1151.0",
     "tsx": "^4.23.16",
     "yaml": "^2.9.1"
   },
   "dependencies": {
-    "@aws-sdk/client-iam": "^3.1189.0",
-    "@aws-sdk/client-lambda": "^3.1189.0",
+    "@aws-sdk/client-iam": "^3.1194.0",
+    "@aws-sdk/client-lambda": "^3.1194.0",
     "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.8.1"
   }
